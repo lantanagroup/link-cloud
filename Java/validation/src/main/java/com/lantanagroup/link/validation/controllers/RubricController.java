@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
@@ -23,6 +24,7 @@ import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionExcept
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
+import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.CheckTestRequestDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.PageParams;
@@ -49,6 +51,8 @@ import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
+import com.lantanagroup.link.validation.utils.BoundedErrors;
+import com.lantanagroup.link.validation.utils.DecimalYamlFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -126,6 +130,7 @@ public class RubricController {
     private final int maxPayloadBytes;
     // $test-checks can carry a whole FHIR resource, so it takes the sample's limit (see RubricPayloadLimitConfig)
     private final long testChecksMaxPayloadBytes;
+    private final int maxChecks;
 
     public RubricController(RubricRegistryService registry,
                             RubricSettingsService settings,
@@ -135,7 +140,8 @@ public class RubricController {
                             Validator validator,
                             @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
                             @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
-                            long testChecksMaxPayloadBytes) {
+                            long testChecksMaxPayloadBytes,
+                            @Value("${link.rubric.max-checks:200}") int maxChecks) {
         this.registry = registry;
         this.settings = settings;
         this.samples = samples;
@@ -144,10 +150,15 @@ public class RubricController {
         this.validator = validator;
         this.maxPayloadBytes = maxPayloadBytes;
         this.testChecksMaxPayloadBytes = testChecksMaxPayloadBytes;
+        this.maxChecks = maxChecks;
         this.strictJsonMapper = objectMapper.copy()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        // The shared mapper ignores capitals in names (application.yml). Here they must be exact, as they already are
+        // in YAML: otherwise "weight" and "WEIGHT" are one field given twice, and the last one wins.
+        this.strictJsonMapper.configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES, false);
+        this.strictJsonMapper.configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, false);
         this.strictJsonMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
-        this.strictYamlMapper = new YAMLMapper();
+        this.strictYamlMapper = new YAMLMapper(new DecimalYamlFactory());
         this.strictYamlMapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.strictYamlMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
         refuseConversions(this.strictJsonMapper);
@@ -206,7 +217,7 @@ public class RubricController {
 
     // "checks[0].weight: must be a number (got \"50\")", or for a name "status[0]: 'X' is not one of [...]"
     private static String typeError(MismatchedInputException e, String expected, JsonParser parser) throws IOException {
-        String sent = parser.getText();
+        String sent = BoundedErrors.shown(parser.getText());
         if (e.getTargetType().isEnum()) {
             return jsonPath(e) + ": '" + sent + "' is not one of " + expected;
         }
@@ -313,7 +324,7 @@ public class RubricController {
                     error -> new InvalidRubricRequestException(INVALID_SEARCH, List.of(error)));
         } catch (UnrecognizedPropertyException e) {
             throw new InvalidRubricRequestException(INVALID_SEARCH,
-                    List.of("unknown property '" + e.getPropertyName() + "'"));
+                    List.of("unknown property '" + BoundedErrors.shown(e.getPropertyName()) + "'"));
         } catch (JacksonException e) {
             throw new PayloadParseException("Malformed JSON search request: " + e.getOriginalMessage(), e);
         } catch (IOException e) {
@@ -468,6 +479,7 @@ public class RubricController {
         CheckTestRequestDto request = parseStrictly(rawBody, false, CheckTestRequestDto.class, "request", INVALID_CHECKS);
         // a body of just null reads as no request: it has no checks, which the checks' own rules refuse
         if (request != null) {
+            requireWithinMaxChecks(request.getChecks(), INVALID_CHECKS);
             validateBean(request, INVALID_CHECKS);
         }
         return ResponseEntity.ok(ApiResponse.ok("Checks tested",
@@ -768,7 +780,7 @@ public class RubricController {
                     error -> new InvalidRubricDefinitionException(invalid, List.of(error)));
         } catch (UnrecognizedPropertyException e) {
             throw new InvalidRubricDefinitionException(invalid,
-                    List.of(pathOf(e) + ": unknown property '" + e.getPropertyName() + "'"));
+                    List.of(pathOf(e) + ": unknown property '" + BoundedErrors.shown(e.getPropertyName()) + "'"));
         } catch (JacksonException e) {
             throw new PayloadParseException(
                     "Malformed " + (isYaml ? "YAML" : "JSON") + " " + what + ": " + e.getOriginalMessage(), e);
@@ -794,7 +806,17 @@ public class RubricController {
 
     // Manual binding (raw String body) bypasses @Valid, so run bean validation explicitly.
     private void validatePayload(RubricVersionPayloadDto payload) {
+        requireWithinMaxChecks(payload.getChecks(), "Invalid rubric definition");
         validateBean(payload, "Invalid rubric definition");
+    }
+
+    // Before bean validation, which reports every missing field of every check: a small body can hold millions of
+    // empty ones. The message is the one RubricDefinitionValidator gives.
+    private void requireWithinMaxChecks(List<CheckDto> checks, String invalid) {
+        if (checks != null && checks.size() > maxChecks) {
+            throw new InvalidRubricDefinitionException(invalid,
+                    List.of("checks: at most " + maxChecks + " checks are allowed (got " + checks.size() + ")"));
+        }
     }
 
     private void validateBean(Object body, String invalid) {

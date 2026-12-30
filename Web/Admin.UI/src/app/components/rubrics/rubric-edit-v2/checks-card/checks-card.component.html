@@ -7,16 +7,18 @@
     <span class="spacer"></span>
     @if (checks().length) {
       <div class="bulk">
-        <app-search-popover [query]="query()" (queryChange)="query.set($event)" [matchCount]="visibleChecks().length" noun="check"
+        <app-search-popover [query]="query()" (queryChange)="query.set($event)" [matchCount]="visibleChecks().length" [noun]="text.searchNoun"
           [label]="text.search" [placeholder]="text.searchPlaceholder" [hint]="text.searchHint"></app-search-popover>
         <button type="button" class="link" (click)="anyOpen() ? collapseAll() : expandAll()">{{ anyOpen() ? text.collapseAll : text.expandAll }}</button>
         <span class="vsep" aria-hidden="true"></span>
         <button type="button" class="link" (click)="toggleSelectAll()">{{ allSelected() ? text.deselectAll : text.selectAll }}</button>
         @if (!readOnly()) {
           <button type="button" class="link danger" [disabled]="!selectedCount()" [title]="selectedCount() ? '' : text.selectFirst"
-                  (click)="removeSelected()">{{ text.deleteSelected(selectedCount()) }}</button>
+                  (click)="removeSelected()">{{ text.deleteSelected(deleteCount()) }}</button>
         }
-        <button type="button" class="btn-test" disabled [title]="text.testComesLater">
+        <button type="button" class="btn-test" [disabled]="!selectedCount() || testBlocked() || selectedEditing()"
+          [title]="testBlocked() ? text.fixScoringFirst : !selectedCount() ? text.selectFirst : selectedEditing() ? text.saveSelectedFirst : text.testChecksHint"
+          (click)="testShown()">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testChecks }}
         </button>
       </div>
@@ -46,15 +48,16 @@
   }
 
   <div class="list" cdkDropList [cdkDropListDisabled]="readOnly() || !!matching()" (cdkDropListDropped)="reorder($event)">
-    @for (check of checks(); track check; let i = $index) {
+    @for (check of checks(); track rowKey(check); let i = $index) {
       @if (!matching() || matching()!.has(check)) {
         @let entry = editors().get(check);
         <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!matching() || !!entry?.open" [attr.data-check-index]="i"
           [check]="check" [entry]="entry" [index]="i" [selected]="selected().has(check)" [readOnly]="readOnly()" [atLimit]="atLimit()"
           [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
-          [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)" [serverIssues]="rowServerIssues(i)"
+          [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)" [serverIssues]="rowServerIssues(i)" [testBlocked]="testBlocked()"
           (toggleOpen)="toggle(check, i)" (toggleSelected)="toggleSelected(check)" (duplicate)="duplicate(i)" (remove)="confirmRemove([check])"
-          (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)" />
+          (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)"
+          (test)="test.emit([check])" />
       }
     }
   </div>
@@ -62,10 +65,10 @@
   @if (newRows().length) {
     <div class="list new">
       @for (row of newRows(); track row.key) {
-        <rb-check-row [check]="row.entry.draft" [entry]="row.entry" [index]="row.index" [isNew]="true" [dimensions]="dimensions()"
-          [numeric]="numeric()" [settings]="settings()" [problems]="problemsFor(row.entry.draft, checks().length)"
+        <rb-check-row [attr.data-new-key]="row.key" [check]="row.entry.draft" [entry]="row.entry" [index]="row.index" [isNew]="true" [dimensions]="dimensions()"
+          [numeric]="numeric()" [settings]="settings()" [problems]="problemsFor(row.entry.draft, checks().length)" [testBlocked]="testBlocked()"
           (toggleOpen)="toggle(row.key, row.index)" (edit)="edit(row.key, $event)" (saveCheck)="save(row.key, row.index)"
-          (discard)="discard(row.key)" (addDimension)="addDimension($event)" />
+          (discard)="discard(row.key)" (addDimension)="addDimension($event)" (test)="test.emit([row.entry.draft])" />
       }
     </div>
   }

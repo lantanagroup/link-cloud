@@ -9,20 +9,24 @@ import { IRubricVersionSummary } from '../../../interfaces/validation/rubric.int
 import { RubricCompareComponent } from '../rubric-compare/rubric-compare.component';
 import { dimensionLabel, severityLabel, statusLabel } from '../rubric-display';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
+import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
+
+const TEXT = RUBRIC_V2_TEXT.compare;
+const LABEL = TEXT.fieldLabels;
 
 /** Settings whose value is a comma-separated list: shown as tokens, the added and removed ones marked. */
-const LIST_SETTINGS = ['Dimensions', 'Applies to', 'Tags'];
+const FIELD = RUBRIC_V2_TEXT.labels.compareFields;
+const LIST_SETTINGS = [FIELD.dimensions, FIELD.resourceTypes, FIELD.workflowTags].map(key => LABEL[key]);
 
-/** The words this page uses for what the shared comparison calls these. */
-const DISPLAY_LABELS: Record<string, string> = { 'Resource types': 'Applies to', 'Workflow tags': 'Tags', Scoring: 'Scored by', Enabled: 'Turned on' };
 /** The order of the rubric's settings, and of what changed in a check; anything else follows. */
-const SETTING_ORDER = ['Title', 'Owner', 'Dimensions', 'Applies to', 'Tags', 'Scored by', 'Acceptable at or above', 'With warnings at or above', 'Warning credit'];
-const CHECK_ORDER = ['Type', 'Dimension', 'Severity', 'Weight', 'Turned on'];
+const SETTING_ORDER = [FIELD.title, FIELD.owner, FIELD.dimensions, FIELD.resourceTypes, FIELD.workflowTags, FIELD.scoring,
+  FIELD.acceptable, FIELD.withWarnings, FIELD.warningCredit].map(key => LABEL[key]);
+const CHECK_ORDER = [FIELD.type, FIELD.dimension, FIELD.severity, FIELD.weight, FIELD.enabled].map(key => LABEL[key]);
 
 /** The changes as this page shows them: relabelled, then in the given order (the rest keep theirs, after). */
 export function displayChanges(changes: RubricChange[], order: string[]): RubricChange[] {
   const rank = (label: string) => order.includes(label) ? order.indexOf(label) : order.length;
-  return changes.map(c => ({ ...c, label: DISPLAY_LABELS[c.label] ?? c.label }))
+  return changes.map(c => ({ ...c, label: LABEL[c.label] ?? c.label }))
     .map((c, i) => ({ c, i })).sort((a, b) => rank(a.c.label) - rank(b.c.label) || a.i - b.i).map(x => x.c);
 }
 
@@ -56,6 +60,8 @@ export class RubricCompareV2Component extends RubricCompareComponent {
   readonly dimensionLabel = dimensionLabel;
   readonly severityLabel = severityLabel;
   readonly listTokens = listTokens;
+  protected readonly text = TEXT;
+  protected readonly dash = RUBRIC_V2_TEXT.none;
 
   showUnchanged = false;
   readonly settingOrder = SETTING_ORDER;
@@ -64,7 +70,7 @@ export class RubricCompareV2Component extends RubricCompareComponent {
 
   /** "v1.0.2 · Draft", as the mockup's version pickers say it. */
   optionLabel(version: IRubricVersionSummary): string {
-    return `v${version.semver} · ${statusLabel(version.status)}`;
+    return TEXT.option(version.semver, statusLabel(version.status));
   }
 
   constructor() {

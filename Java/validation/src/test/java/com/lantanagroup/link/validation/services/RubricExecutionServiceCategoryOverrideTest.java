@@ -115,7 +115,7 @@ class RubricExecutionServiceCategoryOverrideTest {
             List<Result> results = invocation.getArgument(0);
             results.forEach(r -> r.setCategories(List.of(acceptableWarning("cat-a"))));
             return null;
-        }).when(categorizationService).categorize(anyList());
+        }).when(categorizationService).categorizeSingleQuery(anyList());
 
         ValidationResultEnvelope envelope = service.evaluate("piqi.core", "1.0.0", request(), false, "test-correlation-id");
 
@@ -156,7 +156,7 @@ class RubricExecutionServiceCategoryOverrideTest {
             List<Result> results = invocation.getArgument(0);
             results.forEach(r -> r.setCategories(List.of(acceptableWarning("cat-a"))));
             return null;
-        }).when(categorizationService).categorize(anyList());
+        }).when(categorizationService).categorizeSingleQuery(anyList());
 
         ValidationResultEnvelope envelope = service.evaluate("piqi.core", "1.0.0", request(), false, "test-correlation-id");
 

@@ -169,7 +169,7 @@ abstract class RubricSampleDataTestBase {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         RubricController controller = new RubricController(registry, null, null, null, mapper, (Validator) validator, 262144,
-                RubricSampleService.DEFAULT_MAX_BYTES);
+                RubricSampleService.DEFAULT_MAX_BYTES, 200);
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new StringHttpMessageConverter(StandardCharsets.UTF_8),

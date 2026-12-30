@@ -9,6 +9,7 @@ import {
 } from '../../interfaces/validation/rubric.interface';
 import { orderedChecks } from './rubric-display';
 import { SCORING_TYPES } from './scoring-types';
+import { RUBRIC_V2_TEXT } from './rubric-v2-shared/rubric-v2-text.constants';
 
 // What the draft editor and the import know about a rubric definition without asking the service: how to
 // start one, how to number its next version, what the service will refuse, and how to send it. The service
@@ -43,15 +44,14 @@ const DEFAULT_LIMITS = {
   maxApplicableContextEntries: 50
 };
 
-const MAX_ID = 128;
-const MAX_TITLE = 256;
-const MAX_OWNER = 128;
 const MAX_SEMVER = 32;
 const MAX_CODE = 128;
 const MAX_REGEX = 512;
 const MAX_WORKFLOW_TAG = 128;
 const RUBRIC_ID_PATTERN = /^[a-z0-9]+([.-][a-z0-9]+)*$/;
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/;
+// A part with a leading zero (01.0.0, 1.01.0): the service strips the zeros, so it would save another number.
+const SEMVER_LEADING_ZERO = /(^|\.)0\d/;
 // An absolute URI, optionally followed by |version: what the service calls a canonical URL.
 const CANONICAL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:[^\s|]+(\|\S+)?$/;
 
@@ -97,15 +97,15 @@ export function customChecksSupported(settings: IRubricSettings | null | undefin
 export function readOnlyReason(check: IRubricCheck, customEditable = false): string | null {
   const kind = checkKind(check);
   if (kind === 'custom' && !customEditable) {
-    return 'Custom checks cannot be edited here.';
+    return RUBRIC_ISSUE_TEXT.customReadOnly;
   }
   if (kind === 'combined') {
     const children = check.parameters?.checks ?? [];
     if (children.some(child => checkKind(child) === 'combined')) {
-      return 'This check combines checks that are themselves combined. Checks nested this deep cannot be edited here.';
+      return RUBRIC_ISSUE_TEXT.nestedReadOnly;
     }
     if (!customEditable && children.some(child => checkKind(child) === 'custom')) {
-      return 'This check combines a custom check, which cannot be edited here.';
+      return RUBRIC_ISSUE_TEXT.customChildReadOnly;
     }
   }
   return null;
@@ -135,11 +135,14 @@ export function newCheck(type: RubricCheckType, definition: IRubricDefinition, s
 // ------------------------------------------------------------------------------------------------
 // Definitions
 
+/** The version every new rubric starts at. */
+export const FIRST_SEMVER = '1.0.0';
+
 /** An empty definition for a new rubric. */
 export function newDefinition(): IRubricDefinition {
   return {
     id: '',
-    semver: '1.0.0',
+    semver: FIRST_SEMVER,
     title: '',
     owner: '',
     dimensions: ['CONFORMANCE'],
@@ -381,6 +384,29 @@ function parseVersion(semver: string): [number, number, number] | null {
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
+/**
+ * What is wrong with a typed version number, or null when it is fine. Shared by the editor's Version field and the
+ * New version popup, so both refuse the same numbers. Leading zeros are refused because the service strips them
+ * (01.0.0 is saved as 1.0.0), and the user would get another number than the one typed.
+ */
+export function semverProblem(value: string): string | null {
+  const semver = value.trim();
+  const text = RUBRIC_ISSUE_TEXT;
+  if (!semver) {
+    return text.semverRequired;
+  }
+  if (!SEMVER_PATTERN.test(semver) || semver.length > MAX_SEMVER) {
+    return text.semverPattern;
+  }
+  if (SEMVER_LEADING_ZERO.test(semver)) {
+    return text.semverLeadingZeros(semver.split('.').map(part => part.replace(/^0+(?=\d)/, '')).join('.'));
+  }
+  if (compareVersions(semver, '0.0.0') === 0) {
+    return text.semverReserved;
+  }
+  return null;
+}
+
 /** Negative when a is the older version, positive when it is the newer, zero when they are the same. */
 export function compareVersions(a: string, b: string): number {
   const left = parseVersion(a);
@@ -411,7 +437,7 @@ export function bumpVersion(semver: string, part: VersionPart): string {
 export function nextVersion(existing: string[], part: VersionPart = 'patch'): string {
   const valid = existing.filter(semver => parseVersion(semver) !== null);
   if (valid.length === 0) {
-    return '1.0.0';
+    return FIRST_SEMVER;
   }
   const newest = valid.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b);
   return bumpVersion(newest, part);
@@ -458,70 +484,9 @@ export function issuesForCheck(issues: RubricIssue[], checkIndex: number): Rubri
   return issues.filter(candidate => candidate.checkIndex === checkIndex);
 }
 
-/**
- * The words of the problems found while typing, as the V8 mockup puts them: short, said on the field, and
- * specific about what to change ("Can't start or end with a dot or hyphen" rather than the whole rule).
- * Kept together so the wording stays consistent; the service's own problems keep the service's words.
- */
-export const RUBRIC_ISSUE_TEXT = {
-  idRequired: 'Rubric id is required',
-  idLength: (min: number, max: number) => `Must be ${min} to ${max} characters`,
-  idCharacters: 'Only lowercase letters, numbers, dots and hyphens',
-  idEnds: "Can't start or end with a dot or hyphen",
-  idDoubleSeparator: 'Use one dot or hyphen between words',
-  idPattern: 'Use lowercase letters and numbers, separated by . or -',
-  semverRequired: 'Version is required',
-  semverPattern: 'Use three numbers with dots, like 1.0.0',
-  semverReserved: '0.0.0 is reserved',
-  tooLong: (max: number) => `Must be ${max} characters or fewer`,
-  dimensionsRequired: 'Select at least one dimension',
-  scoringRequired: 'Pick how this rubric is scored',
-  rollupRequired: 'Pick how results are combined',
-  notAResource: (value: string) => `"${value}" isn't a FHIR R4 resource type`,
-  tooManyResources: (max: number) => `At most ${max} resource types`,
-  tooManyTags: (max: number) => `At most ${max} tags`,
-  alreadyAdded: (value: string) => `"${value}" is already added`,
-  tagTooLong: (value: string, max: number) => `"${value.slice(0, 20)}…" is longer than ${max} characters`,
-  checksRequired: 'Add at least one check',
-  tooManyChecks: (max: number) => `At most ${max} checks per version`,
-  noneTurnedOn: 'Turn on at least one check',
-  checkIdTaken: (id: string, position: number) => `Check id must be different. "${id}" is already used by check #${position}`,
-  checkIdRequired: 'Check id is required',
-  checkIdTooLong: (max: number) => `Check id must be ${max} characters or fewer`,
-  severityRequired: 'Pick a severity',
-  dimensionRequired: 'Pick a dimension',
-  dimensionPinned: (type: string, dimension: string) => `${type} checks always score ${dimension}`,
-  dimensionNotScored: (dimension: string) => `${dimension} isn't one of this checklist's dimensions`,
-  settingNotAllowed: (name: string) => `Setting "${name}" isn't allowed for this check type`,
-  codeTooLong: (max: number) => `Code must be ${max} characters or fewer`,
-  expressionRequired: 'A FHIRPath expression is required',
-  expressionUnbalanced: 'Expression has unbalanced brackets or quotes',
-  pathRequired: 'Field to check (path) is required',
-  valueSetRequired: 'Value set URL is required',
-  valueSetUrl: 'Value set must be a full URL (optional |version)',
-  systemUrl: 'Code system must be a full URL (optional |version)',
-  conditionsRequired: 'Add at least one condition to combine',
-  tooManyConditions: (max: number) => `At most ${max} conditions per group`,
-  tooDeep: (max: number) => `Groups can be nested at most ${max} levels deep`,
-  matchMode: (modes: string[]) => `Match mode must be ${modes.join(' or ')}`,
-  condition: (position: number, id: string) => `Condition ${position}${id ? ` (${id})` : ''}`,
-  conditionIdRequired: 'id is required',
-  conditionIdTooLong: 'id is too long',
-  conditionIdTaken: 'id is already used in this group',
-  tooManyProfiles: (max: number) => `At most ${max} profiles`,
-  profilesUnique: 'Profiles must be unique',
-  profileUrl: (url: string) => `Profile "${url}" must be a full URL (optional |version)`,
-  patternTooLong: (max: number) => `Pattern must be ${max} characters or fewer`,
-  patternInvalid: "Value-set pattern isn't a valid regular expression",
+/** The words of the problems found while typing; they live in the V2 text constants. */
+export const RUBRIC_ISSUE_TEXT = RUBRIC_V2_TEXT.fieldIssues;
 
-  // Custom checks
-  pluginRequired: 'Plug-in id is required',
-  pluginTooLong: (max: number) => `Plug-in id must be ${max} characters or fewer`,
-  notANumber: 'Must be a number',
-  rangeReversed: "Maximum can't be less than minimum"
-};
-
-const MIN_ID = 3;
 const DEFAULT_MATCH_MODES = ['ANY', 'ALL'];
 const DEFAULT_MAX_DEPTH = 5;
 
@@ -538,6 +503,22 @@ function idProblem(id: string): string {
     return text.idDoubleSeparator;
   }
   return text.idPattern;
+}
+
+/**
+ * What is wrong with a rubric, check or condition id, or null: all three follow the rubric id's rules (agreed
+ * 28 Dec), though the service only limits a check's length. The length limits are the service's own, from its
+ * settings; when the settings could not be read the service judges the length on save.
+ */
+function idIssue(id: string, settings: IRubricSettings | null | undefined, required: string): string | null {
+  if (!id) {
+    return required;
+  }
+  const min = settings?.idMinLength, max = settings?.idMaxLength;
+  if (min && max && (id.length < min || id.length > max)) {
+    return RUBRIC_ISSUE_TEXT.idLength(min, max);
+  }
+  return RUBRIC_ID_PATTERN.test(id) ? null : idProblem(id);
 }
 
 /** Brackets and quotes that are not closed: the one FHIRPath mistake that can be seen without parsing it. */
@@ -593,33 +574,24 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
   const issues: RubricIssue[] = [];
   const limits = { ...DEFAULT_LIMITS, ...(settings ?? {}) };
   const text = RUBRIC_ISSUE_TEXT;
-  const minId = settings?.idMinLength || MIN_ID;
-  const maxId = settings?.idMaxLength || MAX_ID;
 
-  const id = definition.id.trim();
-  if (!id) {
-    issues.push(issue('id', text.idRequired, 'id'));
-  } else if (id.length < minId || id.length > maxId) {
-    issues.push(issue('id', text.idLength(minId, maxId), 'id'));
-  } else if (!RUBRIC_ID_PATTERN.test(id)) {
-    issues.push(issue('id', idProblem(id), 'id'));
+  const idText = idIssue(definition.id.trim(), settings, text.idRequired);
+  if (idText) {
+    issues.push(issue('id', idText, 'id'));
   }
 
-  const semver = definition.semver.trim();
-  if (!semver) {
-    issues.push(issue('semver', text.semverRequired, 'semver'));
-  } else if (!SEMVER_PATTERN.test(semver) || semver.length > MAX_SEMVER) {
-    issues.push(issue('semver', text.semverPattern, 'semver'));
-  } else if (compareVersions(semver, '0.0.0') === 0) {
-    issues.push(issue('semver', text.semverReserved, 'semver'));
+  const semverIssue = semverProblem(definition.semver);
+  if (semverIssue) {
+    issues.push(issue('semver', semverIssue, 'semver'));
   }
 
-  const maxTitle = settings?.titleMaxLength || MAX_TITLE;
-  const maxOwner = settings?.ownerMaxLength || MAX_OWNER;
-  if ((definition.title?.trim().length ?? 0) > maxTitle) {
+  // the service's limits, from its settings; without them the service judges the lengths on save
+  const maxTitle = settings?.titleMaxLength;
+  const maxOwner = settings?.ownerMaxLength;
+  if (maxTitle && (definition.title?.trim().length ?? 0) > maxTitle) {
     issues.push(issue('title', text.tooLong(maxTitle), 'title'));
   }
-  if ((definition.owner?.trim().length ?? 0) > maxOwner) {
+  if (maxOwner && (definition.owner?.trim().length ?? 0) > maxOwner) {
     issues.push(issue('owner', text.tooLong(maxOwner), 'owner'));
   }
 
@@ -702,10 +674,9 @@ function findCheckIssues(
   const at = (suffix: string) => `checks[${label}]${suffix}`;
   const add = (field: string, message: string) => issues.push(issue(at(field ? `.${field}` : ''), message, field, index));
 
-  if (!check.id.trim()) {
-    add('id', text.checkIdRequired);
-  } else if (check.id.trim().length > MAX_ID) {
-    add('id', text.checkIdTooLong(MAX_ID));
+  const checkIdText = idIssue(check.id.trim(), settings, text.checkIdRequired);
+  if (checkIdText) {
+    add('id', checkIdText);
   }
   if (!check.severityOverride) {
     add('severityOverride', text.severityRequired);
@@ -796,12 +767,9 @@ function findParameterIssues(
         // the mockup names the condition, so the problem is clear in the issues card as well as on the field
         const named = `${issueText.condition(childIndex + 1, childId)}: `;
         const addToChild = (childField: string, message: string) => add(childField, named + message);
-        if (!childId) {
-          add(`${childPrefix}id`, named + issueText.conditionIdRequired);
-        } else if (childId.length > MAX_ID) {
-          add(`${childPrefix}id`, named + issueText.conditionIdTooLong);
-        } else if (seen.has(childId)) {
-          add(`${childPrefix}id`, named + issueText.conditionIdTaken);
+        const childIdText = idIssue(childId, settings, issueText.conditionIdRequired);
+        if (childIdText || seen.has(childId)) {
+          add(`${childPrefix}id`, named + (childIdText ?? issueText.conditionIdTaken));
         }
         seen.add(childId);
         findParameterIssues(child, settings, limits, addToChild, childPrefix, depth + 1);

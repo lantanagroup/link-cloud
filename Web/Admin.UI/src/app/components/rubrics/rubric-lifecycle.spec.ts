@@ -1,5 +1,5 @@
 import { IRubricDetail, IRubricSettings } from '../../interfaces/validation/rubric.interface';
-import { actionsFor, activeAfterRetiring, deletingRemovesRubric, planAction, PlannedVersion } from './rubric-lifecycle';
+import { actionsFor, activeAfterRetiring, deletingRemovesRubric, latestPublished, planAction, PlannedVersion } from './rubric-lifecycle';
 
 const rubric: IRubricDetail = {
   rubricId: 'piqi.core',
@@ -98,24 +98,32 @@ describe('rubric lifecycle', () => {
   });
 
   describe('retiring', () => {
-    it('makes the most recently published of the others active again', () => {
+    it('makes the published one with the highest number among the others active', () => {
       expect(activeAfterRetiring(rubric, '1.1.0')).toBe('1.0.0');
       expect(activeAfterRetiring(rubric, '1.0.0')).toBe('1.1.0');
       expect(activeAfterRetiring({ ...rubric, versions: rubric.versions!.slice(0, 2) }, '1.1.0')).toBeUndefined();
     });
 
-    it('goes by when a version was published, not by its number', () => {
+    it('goes by the version number, as the service does, not by when a version was published', () => {
       const hotfix: IRubricDetail = {
         rubricId: 'piqi.core',
-        latestPublishedSemver: '1.0.1',
+        latestPublishedSemver: '2.0.0',
         versions: [
           { rubricVersionId: 3, rubricId: 'piqi.core', semver: '2.0.0', status: 'PUBLISHED', checksum: 'c', publishedAt: '2026-09-01T00:00:00Z' },
-          { rubricVersionId: 2, rubricId: 'piqi.core', semver: '1.0.1', status: 'PUBLISHED', checksum: 'b', publishedAt: '2026-09-05T00:00:00Z' },
-          { rubricVersionId: 1, rubricId: 'piqi.core', semver: '1.0.0', status: 'PUBLISHED', checksum: 'a', publishedAt: '2026-08-01T00:00:00Z' }
+          { rubricVersionId: 2, rubricId: 'piqi.core', semver: '1.5.0', status: 'PUBLISHED', checksum: 'b', publishedAt: '2026-08-01T00:00:00Z' },
+          { rubricVersionId: 1, rubricId: 'piqi.core', semver: '1.0.1', status: 'PUBLISHED', checksum: 'a', publishedAt: '2026-09-05T00:00:00Z' }
         ]
       };
 
-      expect(activeAfterRetiring(hotfix, '1.0.1')).toBe('2.0.0');
+      expect(activeAfterRetiring(hotfix, '2.0.0')).toBe('1.5.0');
+      expect(activeAfterRetiring({ versions: [{ semver: '1.10.0', status: 'PUBLISHED' }, { semver: '1.9.0', status: 'PUBLISHED' }] }, '2.0.0'))
+        .toBe('1.10.0');
+    });
+
+    it('works from version numbers and statuses alone', () => {
+      expect(latestPublished([{ semver: '1.2.0', status: 'DRAFT' }, { semver: '1.1.0', status: 'PUBLISHED' }, { semver: '1.0.0', status: 'PUBLISHED' }]))
+        .toBe('1.1.0');
+      expect(latestPublished([{ semver: '1.0.0', status: 'RETIRED' }])).toBeUndefined();
     });
 
     it('says which version becomes active when the active one is retired', () => {

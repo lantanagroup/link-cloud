@@ -1,20 +1,20 @@
 package com.lantanagroup.link.validation.services;
 
-import java.util.Locale;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
+import com.lantanagroup.link.validation.utils.BoundedErrors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -25,11 +25,15 @@ import java.util.Set;
 import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
 
+import static com.lantanagroup.link.validation.utils.BoundedErrors.shown;
+
 
 @Service
 public class RubricDefinitionValidator {
 
     public static final int MAX_CODE_LENGTH = 128;
+    // A finding repeats the check's text (failureMessage, expression, path), once for every resource that fails it
+    public static final int MAX_TEXT_PARAMETER_LENGTH = 4000;
     public static final int MAX_PROFILES = 20;
     private static final int MAX_SEMVER_LENGTH = RubricVersionPayloadDto.SEMVER_MAX_LENGTH;
     // the form of an id: a rubric's, a check's, and a combinator's checks'
@@ -51,6 +55,10 @@ public class RubricDefinitionValidator {
             CheckType.VALUESET, Set.of("path", "valueSet", "system", "checks", "matchMode", "failureMessage", "code"),
             CheckType.CUSTOM, Set.of("customCheckId", "className", "path", "min", "max", "code", "failureMessage")
     );
+
+    // The fields of a check (CheckDto), which a combinator's child may have; weight is refused with the policy's rules.
+    private static final Set<String> CHILD_CHECK_KEYS = Set.of("id", "type", "dimension", "parameters",
+            "severityOverride", "ordinal", "enabled", "weight");
 
     // Parameters whose value is text. A number or true/false there is refused, not read as text.
     private static final Set<String> TEXT_PARAMETER_KEYS = Set.of("expression", "failureMessage", "code",
@@ -116,7 +124,7 @@ public class RubricDefinitionValidator {
     }
 
     public void validate(RubricVersionPayloadDto payload) {
-        List<String> errors = new ArrayList<>();
+        List<String> errors = new BoundedErrors();
 
         if (payload.getId() == null || payload.getId().isBlank()) {
             errors.add("id: must not be blank");
@@ -159,7 +167,7 @@ public class RubricDefinitionValidator {
      * @throws InvalidRubricDefinitionException listing every rule broken, the policy's with the checks'
      */
     public void validateChecks(List<CheckDto> checks, JsonNode scoringPolicy) {
-        List<String> errors = new ArrayList<>();
+        List<String> errors = new BoundedErrors();
         if (checks == null || checks.isEmpty()) {
             errors.add("checks: at least one check is required");
         } else {
@@ -291,7 +299,7 @@ public class RubricDefinitionValidator {
             return;
         }
         rejectUnknownParameterKeys(check.getType(), params, label, errors);
-        rejectNonTextParameters(params, label, errors);
+        validateTextParameters(params, label, errors);
 
         switch (check.getType()) {
             case FHIRPATH, COMPLETENESS, PLAUSIBILITY, CURRENCY -> {
@@ -332,7 +340,7 @@ public class RubricDefinitionValidator {
                     errors.add("checks[" + label + "]: CUSTOM requires parameters.customCheckId or parameters.className");
                 } else if (!customCheckExecutor.canResolve(customCheckId, className)) {
                     errors.add("checks[" + label + "]: no CustomCheck plug-in found for "
-                            + (customCheckId != null ? "customCheckId '" + customCheckId + "'" : "className '" + className + "'"));
+                            + (customCheckId != null ? "customCheckId '" + shown(customCheckId) + "'" : "className '" + shown(className) + "'"));
                 }
                 String path = text(params, "path");
                 if (path != null) {
@@ -383,9 +391,9 @@ public class RubricDefinitionValidator {
     private void validateValueSetCombinator(CheckDto check, JsonNode params, JsonNode children, String label,
                                              List<String> errors, int depth) {
         String matchMode = text(params, "matchMode");
-        if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode.toUpperCase(Locale.ROOT))) {
+        if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode)) {
             errors.add("checks[" + label + "].parameters.matchMode: must be one of " + COMBINATOR_MATCH_MODES
-                    + " (got '" + matchMode + "')");
+                    + " (got '" + shown(matchMode) + "')");
         }
         validateCodeLength(params, label, errors);
 
@@ -407,6 +415,13 @@ public class RubricDefinitionValidator {
                 errors.add("checks[" + childLabel + "]: must be a JSON object");
                 continue;
             }
+            child.fieldNames().forEachRemaining(key -> {
+                if (!CHILD_CHECK_KEYS.contains(key)) {
+                    errors.add("checks[" + childLabel + "]: unknown property '" + shown(key) + "'");
+                }
+            });
+            validateChildName(child, "dimension", PiqiDimension.values(), childLabel, errors);
+            validateChildName(child, "severityOverride", Severity.values(), childLabel, errors);
             String childTypeText = child.path("type").asText(null);
             if (childTypeText == null || childTypeText.isBlank()) {
                 errors.add("checks[" + childLabel + "]: type is required");
@@ -414,14 +429,14 @@ public class RubricDefinitionValidator {
             }
             CheckType childType;
             try {
-                childType = CheckType.valueOf(childTypeText.trim().toUpperCase(Locale.ROOT));
+                childType = CheckType.valueOf(childTypeText);
             } catch (IllegalArgumentException e) {
-                errors.add("checks[" + childLabel + "]: unknown type '" + childTypeText + "'");
+                errors.add("checks[" + childLabel + "]: unknown type '" + shown(childTypeText) + "'");
                 continue;
             }
             String childId = child.path("id").asText(null);
             if (!isTextOrAbsent(child.get("id"))) {
-                errors.add("checks[" + childLabel + "].id: must be text (got " + child.get("id") + ")");
+                errors.add("checks[" + childLabel + "].id: must be text (got " + shown(child.get("id")) + ")");
             } else if (childId == null || childId.isBlank()) {
                 errors.add("checks[" + childLabel + "]: id is required");
             } else if (!isValidId(childId)) {
@@ -439,6 +454,16 @@ public class RubricDefinitionValidator {
         }
     }
 
+    // Optional on a child, which otherwise takes its parent's. The executor also takes the parent's when it does not
+    // know the name, so a wrong one has to be refused here.
+    private void validateChildName(JsonNode child, String field, Enum<?>[] names, String childLabel, List<String> errors) {
+        if (child.hasNonNull(field)
+                && Arrays.stream(names).noneMatch(name -> name.name().equals(child.get(field).asText()))) {
+            errors.add("checks[" + childLabel + "]." + field + ": must be one of " + Arrays.toString(names)
+                    + " (got " + shown(child.get(field)) + ")");
+        }
+    }
+
     private void rejectUnknownParameterKeys(CheckType type, JsonNode params, String label, List<String> errors) {
         if (params == null || !params.isObject()) {
             return;
@@ -449,19 +474,23 @@ public class RubricDefinitionValidator {
         }
         params.fieldNames().forEachRemaining(key -> {
             if (!allowed.contains(key)) {
-                errors.add("checks[" + label + "].parameters: unknown property '" + key + "'");
+                errors.add("checks[" + label + "].parameters: unknown property '" + shown(key) + "'");
             }
         });
     }
 
-    private void rejectNonTextParameters(JsonNode params, String label, List<String> errors) {
+    private void validateTextParameters(JsonNode params, String label, List<String> errors) {
         if (params == null || !params.isObject()) {
             return;
         }
         params.fields().forEachRemaining(field -> {
             if (TEXT_PARAMETER_KEYS.contains(field.getKey()) && !isTextOrAbsent(field.getValue())) {
                 errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be text (got "
-                        + field.getValue() + ")");
+                        + shown(field.getValue()) + ")");
+            } else if (TEXT_PARAMETER_KEYS.contains(field.getKey())
+                    && field.getValue().asText().length() > MAX_TEXT_PARAMETER_LENGTH) {
+                errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be at most "
+                        + MAX_TEXT_PARAMETER_LENGTH + " characters (got " + field.getValue().asText().length() + ")");
             }
         });
     }
@@ -503,7 +532,7 @@ public class RubricDefinitionValidator {
                 errors.add("checks[" + label + "].parameters.profiles[" + i
                         + "]: must be a canonical URL (absolute URI, optionally versioned with |version)");
             } else if (!seen.add(profile.asText())) {
-                errors.add("checks[" + label + "].parameters.profiles: duplicate profile '" + profile.asText() + "'");
+                errors.add("checks[" + label + "].parameters.profiles: duplicate profile '" + shown(profile.asText()) + "'");
             }
         }
     }

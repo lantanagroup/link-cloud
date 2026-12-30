@@ -62,10 +62,14 @@ public class CheckDto {
     // writes a whole weight as an integer. without this, valueToTree (used by $validate) strips the
     // trailing zeros and 10 comes out as 1E+1
     static class WeightSerializer extends JsonSerializer<BigDecimal> {
+        // POST /api/validation/rubrics/$validate also returns weights that were refused. 1e999999999 written out as
+        // an integer overflows, so one with more trailing zeros than this keeps its exponent
+        private static final int MAX_TRAILING_ZEROS = 20;
+
         @Override
         public void serialize(BigDecimal value, JsonGenerator gen, SerializerProvider serializers) throws IOException {
             BigDecimal stripped = value.stripTrailingZeros();
-            if (stripped.scale() <= 0) {
+            if (stripped.scale() <= 0 && stripped.scale() >= -MAX_TRAILING_ZEROS) {
                 gen.writeNumber(stripped.toBigIntegerExact());
             } else {
                 gen.writeNumber(value);

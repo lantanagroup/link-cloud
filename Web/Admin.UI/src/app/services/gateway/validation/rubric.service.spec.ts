@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 
+import { IRubricCheck, IRubricRunResult } from '../../../interfaces/validation/rubric.interface';
 import { AppConfigService } from '../../app-config.service';
 import { RubricApiError, RubricService } from './rubric.service';
 
@@ -122,6 +123,15 @@ describe('RubricService', () => {
     expect(second).toEqual([]);
   });
 
+  it('getVersionOwners returns the owners the versions have', () => {
+    let received: unknown;
+
+    service.getVersionOwners().subscribe(result => received = result);
+    http.expectOne(`${BASE}/$rubric-owners`).flush(envelope(['QA team', 'Radiology']));
+
+    expect(received).toEqual(['QA team', 'Radiology']);
+  });
+
   it('getOwners returns the owners', () => {
     let received: unknown;
 
@@ -166,6 +176,15 @@ describe('RubricService', () => {
 
       expect(first).toBeNull();
       expect(second).toEqual({ pipelineRubricId: 'piqi.core' });
+    });
+
+    it('remembers why the settings could not be read, and forgets it once they are', () => {
+      service.getSettings().subscribe();
+      http.expectOne(`${BASE}/$settings`).flush('nope', { status: 503, statusText: 'Unavailable' });
+      expect(service.settingsError).toBe('The Validation service returned an error (503).');
+      service.getSettings().subscribe();
+      http.expectOne(`${BASE}/$settings`).flush(envelope({ pipelineRubricId: 'piqi.core' }));
+      expect(service.settingsError).toBeNull();
     });
   });
 
@@ -423,6 +442,30 @@ describe('RubricService', () => {
       const error = failure(() => http.expectOne(`${BASE}/nope`).flush({ status: 200, message: 'OK', timestamp: 't' }));
 
       expect(error.message).toBe('The Validation service returned no data.');
+    });
+  });
+
+  describe('testChecks', () => {
+    it('posts the checks, the policy and the sample text, and answers in a dry run shape', () => {
+      let run: IRubricRunResult | undefined;
+      const checks = [{ id: 'name', type: 'COMPLETENESS' }, { id: 'vs', type: 'VALUESET' }] as IRubricCheck[];
+      service.testChecks(checks, { type: 'piqi-check-status' }, '{"resourceType":"Patient"}').subscribe(r => run = r);
+
+      const request = http.expectOne(`${BASE}/$test-checks`);
+      expect(request.request.method).toBe('POST');
+      expect(request.request.body).toEqual({ checks, scoringPolicy: { type: 'piqi-check-status' }, bundle: '{"resourceType":"Patient"}' });
+      request.flush({ success: true, data: {
+        status: 'UNACCEPTABLE', score: { interpretation: 'UNACCEPTABLE', byCheck: { name: 'UNACCEPTABLE' } },
+        results: [
+          { checkId: 'name', outcome: 'FAIL', durationMs: 3, findings: [{ severity: 'ERROR', message: 'no name' }] },
+          { checkId: 'vs', outcome: 'SKIPPED', durationMs: 1, children: [{ checkId: 'c1', outcome: 'SKIPPED', durationMs: 1, findings: [{ severity: 'INFORMATION', message: 'unresolved' }] }] }
+        ]
+      } });
+
+      expect(run?.status).toBe('UNACCEPTABLE');
+      expect(run?.score?.byCheck).toEqual({ name: 'UNACCEPTABLE', vs: 'INCONCLUSIVE' });
+      expect(run?.findings?.map(f => [f.checkId, f.message])).toEqual([['name', 'no name'], ['vs', 'unresolved']]);
+      expect(run?.trace?.checkDurationsMs).toEqual({ name: 3, vs: 1 });
     });
   });
 });

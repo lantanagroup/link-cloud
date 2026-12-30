@@ -9,6 +9,9 @@ import ca.uhn.fhir.validation.FhirValidator;
 import com.lantanagroup.link.validation.providers.ValidationCacheService;
 import com.lantanagroup.link.validation.services.ArtifactService;
 import com.lantanagroup.link.validation.services.ValidationService;
+import com.lantanagroup.link.validation.hapi.AnalysisCachingWorkerContext;
+import com.lantanagroup.link.validation.hapi.HapiFastPath;
+import com.lantanagroup.link.validation.hapi.HapiSpeedups;
 import com.lantanagroup.link.validation.services.execution.ThreadLocalFhirPath;
 import org.hl7.fhir.common.hapi.validation.support.CachingValidationSupport;
 import org.hl7.fhir.common.hapi.validation.support.SnapshotGeneratingValidationSupport;
@@ -42,6 +45,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Configuration
 public class FhirConfig {
     private static final Logger logger = LoggerFactory.getLogger(FhirConfig.class);
+
+    // Raised from HAPI's default of 5000, as the legacy validator's chain is: the terminology set has 45k+ codes, and
+    // with several rubrics in use answers were pushed out before the next evaluation needed them.
+    static final int RUBRIC_CHAIN_CACHE_SIZE = 50_000;
 
     /**
      * Shared {@link FhirContext} whose REST clients retry transient failures (connection errors,
@@ -93,6 +100,7 @@ public class FhirConfig {
     public ValidationSupportChain validationSupportChain(FhirContext fhirContext, LinkConfig linkConfig,
             ArtifactService artifactService, ValidationCacheService validationCacheService) {
         ValidationSupportChain chain = new ValidationSupportChain(
+                ValidationSupportChain.CacheConfiguration.defaultValues().setCacheSize(RUBRIC_CHAIN_CACHE_SIZE),
                 new DefaultProfileValidationSupport(fhirContext),
                 new LazyArtifactValidationSupport(fhirContext, artifactService),
                 new SnapshotGeneratingValidationSupport(fhirContext)
@@ -186,15 +194,55 @@ public class FhirConfig {
      */
     @Bean(name = "conformanceValidationExecutor", destroyMethod = "shutdown")
     public ExecutorService conformanceValidationExecutor(
-            @Value("${vaas.checks.conformance-parallelism:4}") int conformanceParallelism) {
+            @Value("${vaas.checks.conformance-parallelism:4}") int conformanceParallelism,
+            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups) {
         int parallelism = Math.max(1, conformanceParallelism);
         AtomicInteger threadIndex = new AtomicInteger();
         logger.info("Rubric conformance validation runs on {} dedicated thread(s)", parallelism);
+        logHapiSpeedups(hapiSpeedups);
         return Executors.newFixedThreadPool(parallelism, runnable -> {
-            Thread thread = new Thread(runnable, "rubric-conformance-" + threadIndex.incrementAndGet());
+            // Only these threads use the speed-ups, so the legacy engine keeps HAPI's own behaviour.
+            Thread thread = new Thread(() -> {
+                if (hapiSpeedups) {
+                    HapiFastPath.enableOnThisThread();
+                }
+                runnable.run();
+            }, "rubric-conformance-" + threadIndex.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         });
+    }
+
+    /**
+     * Threads the TERMINOLOGY and VALUESET checks look codes up on. Not shared with the conformance validation, whose
+     * entries can keep every thread of its pool busy for seconds.
+     */
+    @Bean(name = "terminologyLookupExecutor", destroyMethod = "shutdown")
+    public ExecutorService terminologyLookupExecutor(
+            @Value("${vaas.checks.terminology-parallelism:4}") int terminologyParallelism) {
+        AtomicInteger threadIndex = new AtomicInteger();
+        return Executors.newFixedThreadPool(Math.max(1, terminologyParallelism), runnable -> {
+            Thread thread = new Thread(runnable, "rubric-terminology-" + threadIndex.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    private static void logHapiSpeedups(boolean enabled) {
+        if (!enabled) {
+            logger.info("HAPI speed-ups are switched off (vaas.checks.hapi-speedups=false)");
+            return;
+        }
+        for (HapiSpeedups.Status status : HapiSpeedups.statuses()) {
+            if (status.applied()) {
+                logger.info("HAPI speed-up in use: {}", status.name());
+            } else if (status.fixedByHapi()) {
+                logger.info("HAPI speed-up no longer needed: {}. {}", status.name(), status.detail());
+            } else {
+                logger.warn("HAPI speed-up not in use: {}. Rubric results are the same but validation is slower. {}",
+                        status.name(), status.detail());
+            }
+        }
     }
 
     /**
@@ -202,9 +250,13 @@ public class FhirConfig {
      */
     @Bean
     public FhirValidator fhirValidator(FhirContext fhirContext, ValidationSupportChain validationSupportChain,
-            @Qualifier("conformanceValidationExecutor") ExecutorService conformanceValidationExecutor) {
+            @Qualifier("conformanceValidationExecutor") ExecutorService conformanceValidationExecutor,
+            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups) {
         CachingValidationSupport cachingSupport = new CachingValidationSupport(validationSupportChain);
         FhirInstanceValidator instanceValidator = new FhirInstanceValidator(cachingSupport);
+        if (hapiSpeedups) {
+            instanceValidator.setWrappedWorkerContext(cachingSupport, new AnalysisCachingWorkerContext(cachingSupport));
+        }
         instanceValidator.setAnyExtensionsAllowed(true);
         FhirValidator validator = fhirContext.newValidator();
         validator.registerValidatorModule(instanceValidator);

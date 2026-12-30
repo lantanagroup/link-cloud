@@ -17,12 +17,13 @@ import {
   readOnlyReason,
   requiredDimension,
   rollupRequired,
-  sameDefinition
+  sameDefinition,
+  semverProblem
 } from './rubric-draft';
 
 function check(overrides: Partial<IRubricCheck> = {}): IRubricCheck {
   return {
-    id: 'c1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', enabled: true,
+    id: 'ck-1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', enabled: true,
     parameters: { expression: 'Patient.name.exists()' }, ...overrides
   };
 }
@@ -281,7 +282,7 @@ describe('rubric draft', () => {
 
       expect(normalized).toEqual(whole);
       normalized.checks[0].id = 'changed';
-      expect(whole.checks[0].id).toBe('c1');
+      expect(whole.checks[0].id).toBe('ck-1');
     });
   });
 
@@ -322,6 +323,28 @@ describe('rubric draft', () => {
     });
   });
 
+  describe('semverProblem', () => {
+    it('accepts three plain numbers, zero included', () => {
+      for (const ok of ['1.0.0', '0.1.0', '10.20.30', '1.0.10', ' 2.0.0 ']) {
+        expect(semverProblem(ok)).withContext(ok).toBeNull();
+      }
+    });
+
+    it('says what to change, the same words in the editor and the New version popup', () => {
+      expect(semverProblem('')).toBe('Version is required');
+      expect(semverProblem('v1.0.0')).toBe('Use three numbers with dots, like 1.0.0');
+      expect(semverProblem('1.0')).toBe('Use three numbers with dots, like 1.0.0');
+      expect(semverProblem('0.0.0')).toBe('0.0.0 is reserved');
+    });
+
+    it('refuses leading zeros and shows the number the user meant', () => {
+      expect(semverProblem('01.0.0')).toBe('Remove the leading zeros: 1.0.0');
+      expect(semverProblem('1.01.01')).toBe('Remove the leading zeros: 1.1.1');
+      expect(semverProblem('1.0.007')).toBe('Remove the leading zeros: 1.0.7');
+      expect(semverProblem('00.0.0')).withContext('cleaned, it is still 0.0.0').toBe('Remove the leading zeros: 0.0.0');
+    });
+  });
+
   describe('findIssues', () => {
     it('finds nothing wrong with a complete definition', () => {
       expect(findIssues(definition())).toEqual([]);
@@ -332,10 +355,11 @@ describe('rubric draft', () => {
     });
 
     it('checks the id', () => {
-      expect(fields(definition({ id: 'ab' }))).toEqual(['|id']);
+      const limits = { idMinLength: 3, idMaxLength: 128 } as IRubricSettings;
+      expect(fields(definition({ id: 'ab' }), limits)).toEqual(['|id']);
       expect(fields(definition({ id: 'Has Spaces' }))).toEqual(['|id']);
       expect(fields(definition({ id: 'trailing.' }))).toEqual(['|id']);
-      expect(fields(definition({ id: 'a'.repeat(129) }))).toEqual(['|id']);
+      expect(fields(definition({ id: 'a'.repeat(129) }), limits)).toEqual(['|id']);
       expect(fields(definition({ id: 'bundle-all-dimensions-v1' }))).toEqual([]);
     });
 
@@ -345,10 +369,15 @@ describe('rubric draft', () => {
       expect(fields(definition({ semver: '1.0.0-beta' }))).toEqual(['|semver']);
       expect(fields(definition({ semver: '0.0.0' }))).toEqual(['|semver']);
       expect(fields(definition({ semver: '0.0.1' }))).toEqual([]);
+      expect(fields(definition({ semver: '01.0.0' }))).withContext('the service would strip the zero').toEqual(['|semver']);
     });
 
-    it('checks the lengths of the title and the owner', () => {
-      expect(fields(definition({ title: 't'.repeat(257), owner: 'o'.repeat(129) }))).toEqual(['|title', '|owner']);
+    it('checks the lengths of the title and the owner against the service\'s limits', () => {
+      const limits = { titleMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings;
+      const long = definition({ title: 't'.repeat(601), owner: 'o'.repeat(129) });
+      expect(fields(long, limits)).toEqual(['|title', '|owner']);
+      expect(fields(definition({ title: 't'.repeat(600), owner: 'o'.repeat(128) }), limits)).toEqual([]);
+      expect(fields(long)).withContext('without settings the service judges the lengths on save').toEqual([]);
     });
 
     it('needs a dimension, a scoring policy, and a roll-up where the policy has one', () => {
@@ -373,7 +402,7 @@ describe('rubric draft', () => {
     it('needs a check, at least one enabled, and no more than the limit', () => {
       expect(fields(definition({ checks: [] }))).toEqual(['|checks']);
       expect(fields(definition({ checks: [check({ enabled: false })] }))).toEqual(['|checks']);
-      const many = Array.from({ length: 3 }, (_, i) => check({ id: `c${i}` }));
+      const many = Array.from({ length: 3 }, (_, i) => check({ id: `ck-${i}` }));
       expect(fields(definition({ checks: many }), { maxChecks: 2 } as IRubricSettings)).toEqual(['|checks']);
     });
 
@@ -436,17 +465,42 @@ describe('rubric draft', () => {
         expect(messages(definition({ id: 'Has-Caps' }))).toEqual(['Only lowercase letters, numbers, dots and hyphens']);
         expect(messages(definition({ id: 'sampl-' }))).toEqual(["Can't start or end with a dot or hyphen"]);
         expect(messages(definition({ id: 'two--hyphens' }))).toEqual(['Use one dot or hyphen between words']);
-        expect(messages(definition({ id: 'ab' }))).toEqual(['Must be 3 to 128 characters']);
       });
 
       it('takes the id length limits from the service', () => {
         expect(messages(definition({ id: 'abc' }), settings)).toEqual(['Must be 4 to 10 characters']);
         expect(messages(definition({ id: 'abcd' }), settings)).toEqual([]);
+        expect(messages(definition({ id: 'ab' }))).withContext('without settings the service judges the length').toEqual([]);
+      });
+
+      it('holds a check id to the rubric id\'s rules', () => {
+        const checkId = (id: string, given?: IRubricSettings) => messages(definition({ checks: [check({ id })] }), given);
+        expect(checkId(' ')).toEqual(['Check id is required']);
+        expect(checkId('Name_Present')).toEqual(['Only lowercase letters, numbers, dots and hyphens']);
+        expect(checkId('-name')).toEqual(["Can't start or end with a dot or hyphen"]);
+        expect(checkId('name..present')).toEqual(['Use one dot or hyphen between words']);
+        expect(checkId('name-present')).toEqual([]);
+        expect(checkId('name.v2')).toEqual([]);
+        expect(checkId('abc', settings)).withContext('the service\'s id limits apply too').toEqual(['Must be 4 to 10 characters']);
+        expect(checkId('a'.repeat(11), settings)).toEqual(['Must be 4 to 10 characters']);
+      });
+
+      it('holds a condition id to the rubric id\'s rules', () => {
+        const conditionIds = (ids: string[], given?: IRubricSettings) => messages(definition({ checks: [check({ id: 'combo',
+          type: 'VALUESET', dimension: 'TERMINOLOGY',
+          parameters: { checks: ids.map(id => ({ id, type: 'FHIRPATH' as const, parameters: { expression: 'true' } })) } })] }), given);
+        expect(conditionIds([''])).toEqual(['Condition 1: id is required']);
+        expect(conditionIds(['Has Text'])).toEqual(['Condition 1 (Has Text): Only lowercase letters, numbers, dots and hyphens']);
+        expect(conditionIds(['has-text-'])).toEqual(["Condition 1 (has-text-): Can't start or end with a dot or hyphen"]);
+        expect(conditionIds(['has..text'])).toEqual(['Condition 1 (has..text): Use one dot or hyphen between words']);
+        expect(conditionIds(['abc'], settings)).toEqual(['Condition 1 (abc): Must be 4 to 10 characters']);
+        expect(conditionIds(['has-text', 'has-text'])).toEqual(['Condition 2 (has-text): id is already used in this group']);
+        expect(conditionIds(['has-text', 'has.code'])).toEqual([]);
       });
 
       it('names the first check that already uses an id', () => {
         expect(messages(definition({ checks: [check(), check()] })))
-          .toEqual(['Check id must be different. "c1" is already used by check #1']);
+          .toEqual(['Check id must be different. "ck-1" is already used by check #1']);
       });
 
       it('names a pinned dimension by the service\'s labels', () => {
@@ -491,7 +545,7 @@ describe('rubric draft', () => {
   });
 
   describe('issuesFor and issuesForCheck', () => {
-    const issues = findIssues(definition({ id: '', checks: [check({ id: '' }), check({ id: 'ok', parameters: {} })] }));
+    const issues = findIssues(definition({ id: '', checks: [check({ id: '' }), check({ id: 'ok-check', parameters: {} })] }));
 
     it('picks out the problems of one field, of the rubric or of a check', () => {
       expect(issuesFor(issues, 'id').length).toBe(1);

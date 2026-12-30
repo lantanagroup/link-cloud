@@ -11,71 +11,19 @@ import {
   RubricSeverity,
   RubricVersionStatus
 } from '../../interfaces/validation/rubric.interface';
-import { SCORING_TYPES } from './scoring-types';
+import { RUBRIC_V2_TEXT } from './rubric-v2-shared/rubric-v2-text.constants';
 
-// How the rubric screens word what the Validation service returns. One place, so the list, the rubric
-// page and the version page say the same thing for the same value.
-
-const STATUS_LABELS: Record<RubricVersionStatus, string> = {
-  DRAFT: 'Draft',
-  PUBLISHED: 'Published',
-  RETIRED: 'Retired'
-};
-
-const DIMENSION_LABELS: Record<RubricDimension, string> = {
-  CONFORMANCE: 'Conformance',
-  TERMINOLOGY: 'Terminology',
-  COMPLETENESS: 'Completeness',
-  PLAUSIBILITY: 'Plausibility',
-  CURRENCY: 'Currency'
-};
-
-const CHECK_TYPE_LABELS: Record<RubricCheckType, string> = {
-  FHIR_CONFORMANCE: 'FHIR conformance',
-  TERMINOLOGY: 'Terminology',
-  FHIRPATH: 'FHIRPath',
-  VALUESET: 'Value set',
-  PLAUSIBILITY: 'Plausibility',
-  COMPLETENESS: 'Completeness',
-  CURRENCY: 'Currency',
-  CUSTOM: 'Custom'
-};
-
-const SEVERITY_LABELS: Record<RubricSeverity, string> = {
-  ERROR: 'Error',
-  WARNING: 'Warning',
-  INFORMATION: 'Information'
-};
-
-const RESULT_LABELS: Record<RubricResultStatus, string> = {
-  ACCEPTABLE: 'Acceptable',
-  ACCEPTABLE_WITH_WARNINGS: 'Acceptable with warnings',
-  UNACCEPTABLE: 'Unacceptable',
-  INCONCLUSIVE: 'Inconclusive'
-};
-
-const ACTION_LABELS: Record<RubricLifecycleAction, string> = {
-  REGISTERED: 'Saved as draft',
-  PUBLISHED: 'Published',
-  RETIRED: 'Retired',
-  DELETED: 'Draft deleted'
-};
-
-const SCORING_LABELS: Record<string, string> = {
-  [SCORING_TYPES.dimensionStatus]: 'Dimension status',
-  [SCORING_TYPES.checkStatus]: 'Check status',
-  [SCORING_TYPES.passFail]: 'Pass/fail',
-  [SCORING_TYPES.dimensionScore]: 'Dimension score',
-  [SCORING_TYPES.checkScore]: 'Check score'
-};
-
-const ROLLUP_LABELS: Record<string, string> = {
-  'worst-of': 'Worst of',
-  'best-of': 'Best of',
-  'pass-fail': 'Pass/fail',
-  'majority': 'Majority',
-  'all-must-pass': 'All must pass'
-};
+// How the rubric screens word what the Validation service returns. The words live in the V2 text constants, so
+// the list, the rubric page and the version page say the same thing for the same value.
+const LABELS = RUBRIC_V2_TEXT.labels;
+const STATUS_LABELS = LABELS.status;
+const DIMENSION_LABELS = LABELS.dimension;
+const CHECK_TYPE_LABELS = LABELS.checkType;
+const SEVERITY_LABELS = LABELS.severity;
+const RESULT_LABELS = LABELS.result;
+const ACTION_LABELS = LABELS.action;
+const SCORING_LABELS = LABELS.scoring;
+const ROLLUP_LABELS = LABELS.rollup;
 
 /** A value the screens have no wording for is shown as it came, so a new one is visible, not blank. */
 function label<T extends string>(labels: Record<T, string>, value: T | null | undefined): string {
@@ -126,11 +74,9 @@ export function pipelineUse(settings: IRubricSettings | null | undefined, rubric
 export function pipelineUseTitle(use: RubricPipelineUse | null): string {
   switch (use) {
     case 'decides':
-      return 'The reporting pipeline validates patient data against this rubric\'s newest published version, '
-        + 'and its result decides whether the data passes.';
+      return LABELS.pipelineDecides;
     case 'compared':
-      return 'The reporting pipeline runs this rubric\'s newest published version beside the validator that '
-        + 'decides, to compare the two. Its result does not decide whether the data passes.';
+      return LABELS.pipelineCompared;
     default:
       return '';
   }
@@ -145,9 +91,9 @@ export function newestInStatus(
 /** "Not run", or the outcome of the last dry run against the version's current definition. */
 export function dryRunLabel(version: Pick<IRubricVersionSummary, 'dryRunCompletedAt' | 'dryRunStatus'>): string {
   if (!version.dryRunCompletedAt) {
-    return 'Not run';
+    return LABELS.notRun;
   }
-  return resultLabel(version.dryRunStatus) || 'Completed';
+  return resultLabel(version.dryRunStatus) || LABELS.completed;
 }
 
 /** A check is enabled unless it says otherwise. */
@@ -162,21 +108,20 @@ export function checkSummary(check: IRubricCheck): string {
 
   if (isCombinedCheck(check)) {
     const children = parameters.checks ?? [];
-    const mode = parameters.matchMode === 'ALL' ? 'All' : 'Any';
-    return `${mode} of ${children.length} ${children.length === 1 ? 'check' : 'checks'}`;
+    return LABELS.combinedSummary(parameters.matchMode === 'ALL', children.length);
   }
 
   switch (check.type) {
     case 'FHIR_CONFORMANCE':
       return parameters.profiles?.length
         ? parameters.profiles.join(', ')
-        : 'Each resource against its own profile';
+        : LABELS.ownProfile;
     case 'VALUESET':
-      return [parameters.path, parameters.valueSet].filter(Boolean).join(' in ');
+      return [parameters.path, parameters.valueSet].filter(Boolean).join(LABELS.valueSetIn);
     case 'TERMINOLOGY':
       return parameters.valueSetWhitelistRegex
-        ? `Value sets matching ${parameters.valueSetWhitelistRegex}`
-        : 'Codings against terminology';
+        ? LABELS.valueSetsMatching(parameters.valueSetWhitelistRegex)
+        : LABELS.terminologyAny;
     case 'CUSTOM':
       return String(parameters['customCheckId'] ?? parameters['className'] ?? '');
     default:
@@ -203,22 +148,7 @@ export interface CheckSetting {
   value: string;
 }
 
-const SETTING_LABELS: Record<string, string> = {
-  expression: 'Expression',
-  failureMessage: 'Failure message',
-  code: 'Code',
-  profiles: 'Profiles',
-  path: 'Path',
-  valueSet: 'Value set',
-  system: 'Code system',
-  validateCodings: 'Validate codings',
-  valueSetWhitelistRegex: 'Value sets matching',
-  matchMode: 'Passes when',
-  customCheckId: 'Plug-in id',
-  className: 'Plug-in class',
-  min: 'Minimum',
-  max: 'Maximum'
-};
+const SETTING_LABELS = LABELS.setting;
 
 /** The name of a check's setting; one the screens have no wording for is shown as it is written. */
 export const settingLabel = (key: string): string => SETTING_LABELS[key] ?? key;
@@ -226,10 +156,10 @@ export const settingLabel = (key: string): string => SETTING_LABELS[key] ?? key;
 /** A setting's value as text. */
 export function settingValue(key: string, value: unknown): string {
   if (key === 'matchMode') {
-    return value === 'ALL' ? 'All of its checks pass' : 'Any of its checks passes';
+    return value === 'ALL' ? LABELS.matchAll : LABELS.matchAny;
   }
   if (typeof value === 'boolean') {
-    return value ? 'Yes' : 'No';
+    return value ? LABELS.yes : LABELS.no;
   }
   if (Array.isArray(value)) {
     return value.join('\n');

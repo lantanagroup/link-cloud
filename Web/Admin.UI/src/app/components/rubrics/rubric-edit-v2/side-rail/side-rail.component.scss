@@ -48,4 +48,8 @@
   &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
   &:disabled { background: t.$tint; border-color: t.$line; color: t.$ink-mute; cursor: not-allowed; }
 }
-.later { margin: 8px 0 0; font-size: 13px; color: t.$ink-mute; }
+// why Dry run is off: the orange "unsaved" notice colour; a blocked dry run item click focuses it
+.later {
+  margin: 8px -8px 0; padding: 4px 8px; border-radius: 6px; font-size: 13px; color: t.$warning-ink;
+  &:focus { outline: none; background: t.$warning-soft; }
+}

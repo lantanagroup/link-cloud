@@ -4,6 +4,7 @@ import { map, of, switchMap, throwError, timer } from 'rxjs';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from '../data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
+import { SETTINGS_RETRY_MS } from '../../rubric-v2-shared/settings-labels';
 import { RubricEditorStore } from './rubric-editor.store';
 
 describe('RubricEditorStore', () => {
@@ -32,6 +33,33 @@ describe('RubricEditorStore', () => {
     expect(store.versionCount()).toBe(3);
     expect(store.menuSections().length).toBe(3);
     expect(store.settings()).not.toBeNull();
+  }));
+
+  it('loads in one request for the version: its rubric\'s versions and active version come with it', fakeAsync(() => {
+    const getRubric = spyOn(api, 'getRubric').and.callThrough();
+    const getVersion = spyOn(api, 'getVersion').and.callThrough();
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+
+    expect(getRubric).not.toHaveBeenCalled();
+    expect(getVersion).toHaveBeenCalledOnceWith('piqi.patient', '1.2.0');
+    expect(store.rubric()).toEqual({
+      rubricId: 'piqi.patient',
+      versions: [{ semver: '1.2.0', status: 'DRAFT' }, { semver: '1.1.0', status: 'PUBLISHED' }, { semver: '1.0.0', status: 'RETIRED' }],
+      latestPublishedSemver: '1.1.0'
+    });
+  }));
+
+  it('still opens a version when the service leaves out its rubric\'s versions, saying less about them', fakeAsync(() => {
+    const real = api.getVersion.bind(api);
+    spyOn(api, 'getVersion').and.callFake((id: string, semver: string) =>
+      real(id, semver).pipe(map(version => ({ ...version, rubricVersions: undefined }))));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+
+    expect(store.status()).toBe('DRAFT');
+    expect(store.rubric()).toBeNull();
+    expect(store.versionCount()).toBe(0);
   }));
 
   it('imports into a draft: keeps its id and version, leaves it unsaved, and starts a new load (which resets open check forms)', fakeAsync(() => {
@@ -78,12 +106,68 @@ describe('RubricEditorStore', () => {
     expect(store.loading()).toBeFalse();
   }));
 
-  it('still loads when the settings cannot be read', fakeAsync(() => {
-    spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+  it('shows a draft read-only while the settings cannot be read, and editable once Try again reads them', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.load('piqi.patient', '1.2.0');
     tick(300);
+    expect(store.version()).withContext('the settings are asked for again before anything shows').toBeNull();
+    tick(SETTINGS_RETRY_MS);
+    expect(settings).toHaveBeenCalledTimes(2);
     expect(store.version()).not.toBeNull();
     expect(store.settings()).toBeNull();
+    expect(store.settingsFailed()).toBeTrue();
+    expect(store.settingsReason()).toBe('down');
+    expect(store.settingsRetried()).toBeFalse();
+    expect(store.readOnly()).withContext('no editing against guessed rules').toBeTrue();
+    expect(store.canPublish()).toBeFalse();
+    expect(store.dirty()).toBeFalse();
+    const before = store.draft();
+    store.setDraft({ ...before!, title: 'Changed' });
+    expect(store.draft()).toBe(before);
+
+    store.retrySettings();
+    tick(0);
+    expect(store.settingsFailed()).withContext('Try again asks once, with no quiet retry').toBeTrue();
+    expect(store.settingsRetried()).toBeTrue();
+
+    settings.and.callFake(real);
+    store.retrySettings();
+    tick(300);
+    expect(store.settings()).not.toBeNull();
+    expect(store.settingsRetried()).toBeFalse();
+    expect(store.settingsReason()).toBeNull();
+    expect(store.readOnly()).toBeFalse();
+    expect(store.dirty()).withContext('reading the settings changes nothing').toBeFalse();
+  }));
+
+  it('keeps a new rubric unsaved and read-only until the settings are read', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    const copy = { ...store.draft()!, id: 'piqi.new', semver: '1.0.0' };
+    const real = api.getSettings.bind(api);
+    const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+    store.loadNew(copy);
+    tick(300 + SETTINGS_RETRY_MS);
+    expect(store.settingsFailed()).toBeTrue();
+    expect(store.readOnly()).toBeTrue();
+    expect(store.dirty()).withContext('leaving still warns: the copy is not saved').toBeTrue();
+    settings.and.callFake(real);
+    store.retrySettings();
+    tick(300);
+    expect(store.readOnly()).toBeFalse();
+    expect(store.dirty()).toBeTrue();
+  }));
+
+  it('shows nothing wrong when the settings fail once and the quiet second read gets them', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    let calls = 0;
+    spyOn(api, 'getSettings').and.callFake(() => ++calls === 1 ? throwError(() => new RubricApiError('blip', 0)) : real());
+    store.load('piqi.patient', '1.2.0');
+    tick(SETTINGS_RETRY_MS + 300);
+    expect(calls).toBe(2);
+    expect(store.settingsFailed()).toBeFalse();
+    expect(store.readOnly()).toBeFalse();
   }));
 
   it('drops the answer of an older load when a newer one starts', fakeAsync(() => {
@@ -140,10 +224,41 @@ describe('RubricEditorStore', () => {
     expect(store.canPublish()).toBeTrue();
   }));
 
+  it('lists numeric scoring problems with the other issues, so the issues card, its count and Publish agree', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    spyOn(api, 'getSettings').and.callFake(() => real().pipe(map(settings => settings && { ...settings, dryRunRequiredForPublish: false })));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    store.setDraft({
+      ...store.draft()!,
+      scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
+    });
+    const numeric = store.issues().filter(issue => issue.field.startsWith('scoringPolicy.'));
+    expect(numeric.map(issue => issue.message)).toEqual(['With warnings must be lower than Acceptable']);
+    expect(store.numericProblems()).withContext('the settings box shows the same words').toEqual(['With warnings must be lower than Acceptable']);
+    expect(store.canPublish()).toBeFalse();
+
+    store.setDraft({ ...store.draft()!, scoringPolicy: { ...store.draft()!.scoringPolicy, thresholds: { acceptable: 90, acceptableWithWarnings: 70 } } });
+    expect(store.issues().filter(issue => issue.field.startsWith('scoringPolicy.'))).toEqual([]);
+  }));
+
+  it('marks the scoring invalid while the policy has a problem, so checks can\'t be tested', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.scoringInvalid()).toBeFalse();
+    store.setDraft({
+      ...store.draft()!,
+      scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
+    });
+    expect(store.scoringInvalid()).toBeTrue();
+    store.setDraft({ ...store.draft()!, scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } });
+    expect(store.scoringInvalid()).toBeFalse();
+  }));
+
   it('still asks for a dry run when the settings cannot be read', fakeAsync(() => {
     spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.load('piqi.patient', '1.2.0');
-    tick(300);
+    tick(300 + SETTINGS_RETRY_MS);
     expect(store.dryRunRequired()).toBeTrue();
     expect(store.readiness().map(item => item.key)).toContain('dryRun');
   }));
@@ -195,6 +310,9 @@ describe('RubricEditorStore', () => {
     expect(outcome).toEqual({ kind: 'saved', semver: '1.0.0' });
 
     store.loadNew({ ...copy, id: 'piqi.patient', semver: '1.2.0' });
+    store.save().then(result => outcome = result);
+    tick(300);
+    expect(outcome).withContext('nothing is saved before the settings are read').toEqual({ kind: 'failed', message: 'There is nothing to save.' });
     store.save().then(result => outcome = result);
     tick(300);
     expect(outcome).toEqual({ kind: 'conflict' });
@@ -343,7 +461,6 @@ describe('RubricEditorStore', () => {
       tick(300);
       expect(store.canPublish()).toBeTrue();
       const getVersion = spyOn(api, 'getVersion').and.callThrough();
-      const getRubric = spyOn(api, 'getRubric').and.callThrough();
 
       let outcome: unknown;
       void store.publish().then(o => outcome = o);
@@ -359,15 +476,13 @@ describe('RubricEditorStore', () => {
       expect(store.rubric()?.versions?.find(v => v.semver === '1.2.0')?.status).toBe('PUBLISHED');
       expect(store.dirty()).toBeFalse();
       expect(getVersion).withContext('nothing asked again').not.toHaveBeenCalled();
-      expect(getRubric).not.toHaveBeenCalled();
     }));
 
     it('keeps a higher-numbered default when a lower version is published', fakeAsync(() => {
-      const real = api.getRubric.bind(api);
+      const real = api.getVersion.bind(api);
       // a published 2.0.0 beside the others: the default, having the highest number
-      spyOn(api, 'getRubric').and.callFake((id: string) => real(id).pipe(map(rubric => ({
-        ...rubric, latestPublishedSemver: '2.0.0',
-        versions: [...rubric.versions ?? [], { ...rubric.versions![0], semver: '2.0.0', status: 'PUBLISHED' as const }]
+      spyOn(api, 'getVersion').and.callFake((id: string, semver: string) => real(id, semver).pipe(map(version => ({
+        ...version, rubricVersions: [{ semver: '2.0.0', status: 'PUBLISHED' as const }, ...version.rubricVersions ?? []]
       }))));
       api.completeDryRun('piqi.patient', '1.2.0');
       store.load('piqi.patient', '1.2.0');
@@ -474,7 +589,7 @@ describe('RubricEditorStore', () => {
   });
 
   describe('deleteDraft', () => {
-    it('deletes the draft as it was read, and names the rubric\'s newest remaining version to open', fakeAsync(() => {
+    it('deletes the draft as it was read; the rubric stays, having other versions', fakeAsync(() => {
       store.load('piqi.patient', '1.2.0');
       tick(300);
       spyOn(api, 'deleteDraft').and.callThrough();
@@ -482,16 +597,16 @@ describe('RubricEditorStore', () => {
       void store.deleteDraft().then(o => outcome = o);
       tick(300);
       expect(api.deleteDraft).toHaveBeenCalledWith('piqi.patient', '1.2.0', store.checksum());
-      expect(outcome).toEqual({ kind: 'done', semver: '1.2.0', next: '1.1.0' });
+      expect(outcome).toEqual({ kind: 'done', semver: '1.2.0', rubricGone: false });
     }));
 
-    it('names no version to open when it was the rubric\'s only one', fakeAsync(() => {
+    it('says the rubric went with it when it was the rubric\'s only version', fakeAsync(() => {
       store.load('piqi.labs', '0.1.0');
       tick(300);
       let outcome: unknown;
       void store.deleteDraft().then(o => outcome = o);
       tick(300);
-      expect(outcome).toEqual({ kind: 'done', semver: '0.1.0', next: null });
+      expect(outcome).toEqual({ kind: 'done', semver: '0.1.0', rubricGone: true });
     }));
 
     it('keeps a draft someone saved again since it was read, and loads theirs', fakeAsync(() => {

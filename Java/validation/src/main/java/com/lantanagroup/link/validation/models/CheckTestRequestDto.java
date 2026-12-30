@@ -3,6 +3,8 @@ package com.lantanagroup.link.validation.models;
 import com.lantanagroup.link.validation.services.CheckTestInputReader;
 import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.lantanagroup.link.validation.utils.ExactNumberDeserializer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import lombok.AllArgsConstructor;
@@ -30,6 +32,7 @@ public class CheckTestRequestDto {
      * The scoring policy to score the checks with: the one of the rubric being edited, as its definition gives it.
      * Required, and held to a save's rules with the rest of the checks' rules.
      */
+    @JsonDeserialize(using = ExactNumberDeserializer.class)
     private JsonNode scoringPolicy;
 
     /**

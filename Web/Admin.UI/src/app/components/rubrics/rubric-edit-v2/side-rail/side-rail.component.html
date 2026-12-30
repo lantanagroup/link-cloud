@@ -15,7 +15,7 @@
     <span>{{ done() }}/{{ total() }}</span>
   </div>
   @for (item of items(); track item.key) {
-    <button type="button" class="item" [class.done]="item.ok" (click)="go.emit(item.target)">
+    <button type="button" class="item" [class.done]="item.ok" (click)="open(item)">
       <span class="ic" aria-hidden="true">
         @if (item.ok) {
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
@@ -46,6 +46,6 @@
   <button type="button" class="btn primary" [disabled]="!canRun()" [attr.aria-describedby]="canRun() ? null : 'dry-run-why'"
           (click)="dryRun.emit()">{{ dryRunCompletedAt() ? text.dryRunAgain : text.dryRun }}</button>
   @if (!canRun()) {
-    <p id="dry-run-why" class="later">{{ text.saveFirst }}</p>
+    <p #why id="dry-run-why" class="later" tabindex="-1">{{ text.saveFirst }}</p>
   }
 </section>

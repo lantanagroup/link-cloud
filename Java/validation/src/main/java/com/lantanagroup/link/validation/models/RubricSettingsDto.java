@@ -117,11 +117,13 @@ public class RubricSettingsDto {
     }
 
     /**
-     * @param thresholds    each of scoringPolicy.thresholds
-     * @param warningCredit scoringPolicy.warningCredit
-     * @param weight        a check's weight
+     * @param acceptable             scoringPolicy.thresholds.acceptable
+     * @param acceptableWithWarnings scoringPolicy.thresholds.acceptableWithWarnings, which must also be below acceptable
+     * @param warningCredit          scoringPolicy.warningCredit
+     * @param weight                 a check's weight
      */
-    public record NumericRanges(NumericRange thresholds, NumericRange warningCredit, NumericRange weight) {
+    public record NumericRanges(NumericRange acceptable, NumericRange acceptableWithWarnings,
+                                NumericRange warningCredit, NumericRange weight) {
     }
 
     /**

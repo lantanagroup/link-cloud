@@ -9,6 +9,9 @@ import { checkTypeLabel, dimensionLabel } from '../rubric-display';
 
 type Settings = IRubricSettings | null | undefined;
 
+/** How long a screen waits before asking for the settings a second time, quietly: most failures are brief. */
+export const SETTINGS_RETRY_MS = 2000;
+
 export function checkTypeName(type: RubricCheckType, settings: Settings): string {
   return settings?.checkTypes?.find(t => t.type === type)?.label || checkTypeLabel(type);
 }

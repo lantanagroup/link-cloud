@@ -123,4 +123,26 @@ describe('CheckParametersComponent', () => {
     expect(el().textContent).toContain('Enter a FHIRPath expression.');
     expect(el().textContent).not.toContain('Not mine');
   });
+
+  it('shows a condition id\'s problem as soon as it is typed in, before Save check', () => {
+    const problem = { path: 'checks[combo]', message: 'Condition 1 (Bad Id): Only lowercase letters, numbers, dots and hyphens',
+      field: 'parameters.checks[0].id', checkIndex: 0 };
+    create('VALUESET', { checks: [{ id: 'bad', type: 'FHIRPATH', parameters: { expression: 'true' } }] }, { problems: [problem] });
+    expect(el().textContent).withContext('not shown before it is edited').not.toContain(problem.message);
+
+    const id = el().querySelector('#p-c0-id') as HTMLInputElement;
+    id.value = 'Bad Id';
+    id.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(last().checks?.[0].id).toBe('Bad Id');
+    expect(el().textContent).toContain(problem.message);
+  });
+
+  it('limits a condition id to the service\'s length, and to none without its settings', () => {
+    create('VALUESET', { checks: [{ id: 'has-text', type: 'FHIRPATH', parameters: { expression: 'true' } }] });
+    expect(el().querySelector('#p-c0-id')?.hasAttribute('maxlength')).toBeFalse();
+    fixture.componentRef.setInput('idMaxLength', 64);
+    fixture.detectChanges();
+    expect(el().querySelector('#p-c0-id')?.getAttribute('maxlength')).toBe('64');
+  });
 });

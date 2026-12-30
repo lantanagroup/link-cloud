@@ -390,17 +390,17 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         search400("{\"status\":[null]}");
     }
 
-    // application.yml sets spring.jackson.mapper.accept-case-insensitive-enums and ...-properties to true, so the
-    // body is read without regard to case. The contract is silent on this; recorded so a change is noticed.
+    // application.yml has the shared mapper ignore case; the rubric endpoints read names exactly.
     @Test
-    void enumValuesAreReadWithoutRegardToCase_asConfiguredInApplicationYml() throws Exception {
-        assertThat(searchOk("{\"status\":[\"published\"],\"size\":100}").get("totalElements").asInt()).isEqualTo(5);
-        assertThat(ids(searchOk("{\"dimension\":[\"currency\"]}"))).containsExactly(CURRENCY_ONLY);
+    void enumValuesMustBeExact() throws Exception {
+        search400("{\"status\":[\"published\"],\"size\":100}");
+        search400("{\"dimension\":[\"currency\"]}");
     }
 
     @Test
-    void fieldNamesAreReadWithoutRegardToCase_asConfiguredInApplicationYml() throws Exception {
-        assertThat(searchOk("{\"STATUS\":[\"PUBLISHED\"],\"Size\":100}").get("totalElements").asInt()).isEqualTo(5);
+    void fieldNamesMustBeExact() throws Exception {
+        search400("{\"STATUS\":[\"PUBLISHED\"]}");
+        search400("{\"Size\":100}");
     }
 
     // Jackson trims the spaces around a name.

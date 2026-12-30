@@ -51,6 +51,8 @@ export class CheckRowComponent {
   readonly issues = input<RubricIssue[]>([]);
   /** What the service found wrong with this check; shown in the open form beside the client's problems. */
   readonly serverIssues = input<RubricIssue[]>([]);
+  /** Test check is off: the scoring policy has a problem. */
+  readonly testBlocked = input(false);
   /**
    * What the open form shows: the copy's own problems, then the service's for any field the copy does not already
    * flag. Only the copy's own block Save check, so a fix can always be saved.
@@ -74,6 +76,8 @@ export class CheckRowComponent {
   readonly saveCheck = output<void>();
   readonly discard = output<void>();
   readonly addDimension = output<RubricDimension>();
+  /** Test check: try this saved check against a sample (off while its form has edits not saved). */
+  readonly test = output<void>();
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
   protected readonly open = computed(() => !!this.entry()?.open);

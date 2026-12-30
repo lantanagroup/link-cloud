@@ -64,6 +64,29 @@ describe('CheckEditorComponent', () => {
     expect(el().querySelector('#t-profile')).not.toBeNull();
   });
 
+  it('Test check is off, with the reason, while the scoring settings have a problem', () => {
+    create();
+    const button = () => el().querySelector('.btn.test') as HTMLButtonElement;
+    expect(button().disabled).toBeFalse();
+    expect(button().title).toBe('Try this check against a sample');
+    fixture.componentRef.setInput('testBlocked', true);
+    fixture.detectChanges();
+    expect(button().disabled).toBeTrue();
+    expect(button().title).toBe('Fix the scoring settings first');
+  });
+
+  it('Test check is off, with the reason, while the form has edits not saved', () => {
+    create();
+    const button = () => el().querySelector('.btn.test') as HTMLButtonElement;
+    fixture.componentRef.setInput('changed', true);
+    fixture.detectChanges();
+    expect(button().disabled).toBeTrue();
+    expect(button().title).toBe('Save the check first');
+    fixture.componentRef.setInput('testBlocked', true);
+    fixture.detectChanges();
+    expect(button().title).withContext('the scoring problem is named first').toBe('Fix the scoring settings first');
+  });
+
   it('turns a check off', () => {
     create();
     (el().querySelector('.switch') as HTMLButtonElement).click();
@@ -80,12 +103,16 @@ describe('CheckEditorComponent', () => {
 
   it('takes a weight only for numeric scoring', () => {
     create();
+    const label = () => el().querySelector('label[for="t-weight"]') as HTMLElement;
     expect((el().querySelector('#t-weight') as HTMLInputElement).disabled).toBeTrue();
+    expect(label().querySelector('.req')).withContext('not asked for: no required mark').toBeNull();
 
     fixture.componentRef.setInput('numeric', true);
     fixture.detectChanges();
     const weight = el().querySelector('#t-weight') as HTMLInputElement;
     expect(weight.disabled).toBeFalse();
+    expect(label().querySelector('.req')?.textContent).toBe('*');
+    expect(weight.getAttribute('aria-required')).toBe('true');
     expect(weight.value).toBe('1');
     weight.value = '40';
     weight.dispatchEvent(new Event('input'));
@@ -112,6 +139,22 @@ describe('CheckEditorComponent', () => {
     expect(el().textContent?.split('Enter an id for the check.').length).toBe(2);
     expect(el().querySelector('.problems')).toBeNull();
     expect((el().querySelector('#t-id') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('shows the id\'s problems as it is typed, before Save check, and only the id\'s', () => {
+    const problems = [
+      { path: 'checks[c1].id', message: 'Only lowercase letters, numbers, dots and hyphens', field: 'id', checkIndex: 0 },
+      { path: 'checks[c1].parameters.expression', message: 'Expression is required', field: 'parameters.expression', checkIndex: 0 }
+    ];
+    create({ problems });
+    expect(el().textContent).not.toContain('Only lowercase letters');
+    const idBox = el().querySelector('#t-id') as HTMLInputElement;
+    idBox.value = 'Bad_Id';
+    idBox.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Only lowercase letters, numbers, dots and hyphens');
+    expect(idBox.getAttribute('aria-invalid')).toBe('true');
+    expect(el().textContent).withContext('the other fields wait for Save check').not.toContain('Expression is required');
   });
 
   it('shows the type, dimension and severity in dropdowns, and changes the severity', () => {

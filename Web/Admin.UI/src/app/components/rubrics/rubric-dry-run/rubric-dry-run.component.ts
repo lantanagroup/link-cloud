@@ -210,6 +210,8 @@ export class RubricDryRunComponent implements OnInit, OnDestroy {
     switch (status) {
       case 'ACCEPTABLE':
         return 'rubric-chip rubric-chip--published';
+      case 'ACCEPTABLE_WITH_INFORMATION':
+        return 'rubric-chip rubric-chip--information';
       case 'ACCEPTABLE_WITH_WARNINGS':
         return 'rubric-chip rubric-chip--warning';
       case 'UNACCEPTABLE':

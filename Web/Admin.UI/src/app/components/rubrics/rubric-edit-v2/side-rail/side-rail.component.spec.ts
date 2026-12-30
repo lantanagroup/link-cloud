@@ -57,6 +57,25 @@ describe('SideRailComponent', () => {
     expect(targets).toEqual(['checks']);
   });
 
+  it('the dry run item opens the dry run when it can run, and shows its card while there are unsaved edits', () => {
+    create({ status: 'DRAFT', readiness: draftReadiness, canRun: true });
+    const targets: string[] = [];
+    let runs = 0;
+    fixture.componentInstance.go.subscribe(target => targets.push(target));
+    fixture.componentInstance.dryRun.subscribe(() => runs++);
+    const dryRunItem = () => el().querySelectorAll('.item')[2] as HTMLButtonElement;
+    dryRunItem().click();
+    expect(runs).toBe(1);
+    expect(targets).toEqual([]);
+
+    fixture.componentRef.setInput('canRun', false);
+    fixture.detectChanges();
+    dryRunItem().click();
+    expect(runs).withContext('a dry run runs the saved version').toBe(1);
+    expect(targets).toEqual(['dryRun']);
+    expect(document.activeElement).withContext('the reason it can\'t run is pointed at').toBe(el().querySelector('#dry-run-why'));
+  });
+
   it('shows a published version as done, with Dry run again', () => {
     create({ status: 'PUBLISHED', readiness: draftReadiness.map(item => ({ ...item, ok: true })), dryRunCompletedAt: '2026-12-01T11:50:00Z' });
     expect(el().querySelector('.big')?.textContent).toContain('done · Published');

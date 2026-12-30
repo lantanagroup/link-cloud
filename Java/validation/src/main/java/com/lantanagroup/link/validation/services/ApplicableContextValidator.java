@@ -8,6 +8,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import static com.lantanagroup.link.validation.utils.BoundedErrors.shown;
+
 /**
  * Validates the declarative {@code applicableContext} block of a rubric definition
  * (see Rubric JSON Field Reference §3): where/when the rubric is meant to be applied.
@@ -44,7 +46,7 @@ public class ApplicableContextValidator {
 
         applicableContext.fieldNames().forEachRemaining(key -> {
             if (!ALLOWED_KEYS.contains(key)) {
-                errors.add("applicableContext: unknown property '" + key + "'");
+                errors.add("applicableContext: unknown property '" + shown(key) + "'");
             }
         });
 
@@ -53,7 +55,7 @@ public class ApplicableContextValidator {
             validateStringArray(resources, "applicableContext.fhirResources", Integer.MAX_VALUE, errors,
                     (value, path) -> {
                         if (!fhirResourceTypes.contains(value)) {
-                            errors.add(path + ": '" + value + "' is not a valid FHIR R4 resource type");
+                            errors.add(path + ": '" + shown(value) + "' is not a valid FHIR R4 resource type");
                         }
                     });
         }
@@ -97,7 +99,7 @@ public class ApplicableContextValidator {
                 continue;
             }
             if (!seen.add(value)) {
-                errors.add(path + ": duplicate value '" + value + "'");
+                errors.add(path + ": duplicate value '" + shown(value) + "'");
                 continue;
             }
             elementCheck.check(value, elementPath);

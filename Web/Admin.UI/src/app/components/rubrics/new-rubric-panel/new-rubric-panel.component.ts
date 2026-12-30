@@ -17,23 +17,19 @@ import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 const MIN_SEARCH_LENGTH = 3;
 
 /**
- * Where an imported definition opens, or why it cannot: a version already saved is changed from its own page,
- * so only a new rubric or a new version of one opens in the editor. Problems with the definition itself do not
- * stop it; the editor shows them.
+ * Where an imported definition opens, or why it cannot: import only creates a rubric, so an id that already exists is
+ * refused, whatever the version (a new version is made from that rubric's own page). Problems with the definition
+ * itself do not stop it; the editor shows them.
  */
 export function importTarget(result: IRubricValidationResult): { path: string[] } | { error: string } {
   const definition = result.definition;
   if (!definition) {
-    return { error: result.errors.length ? result.errors.join('; ') : 'This could not be read as a rubric definition.' };
+    return { error: result.errors.length ? result.errors.join('; ') : RUBRIC_V2_TEXT.newRubric.unreadable };
   }
-  const { id, semver } = definition;
-  if (result.existingStatus === 'DRAFT') {
-    return { error: `Version ${semver} of ${id} already exists as a draft. Open that draft to change it.` };
+  // $validate looks the id up on both its valid and invalid paths; a saved version means the rubric exists too
+  if (result.rubricExists || result.existingStatus) {
+    return { error: RUBRIC_V2_TEXT.newRubric.rubricExists(definition.id) };
   }
-  if (result.existingStatus) {
-    return { error: `Version ${semver} of ${id} is ${result.existingStatus.toLowerCase()} and cannot be changed. Use a new version number.` };
-  }
-  // a new version of an existing rubric opens the same way: the V2 editor saves whatever id and version it holds
   return { path: ['/rubrics-v2', '-', 'new'] };
 }
 
@@ -65,6 +61,7 @@ export class NewRubricPanelComponent {
   readonly definitionFileTypes = DEFINITION_FILE_TYPES;
   readonly sampleDefinition = SAMPLE_DEFINITION_TEXT;
   readonly definitionBoxText = RUBRIC_V2_TEXT.definitionBox;
+  protected readonly text = RUBRIC_V2_TEXT.newRubric;
 
   /** The copy screen is open: search for a rubric and pick it, then pick a version. */
   copyOpen = false;
@@ -130,11 +127,11 @@ export class NewRubricPanelComponent {
       next: detail => {
         this.copying = false;
         if (!detail.definition) {
-          this.copyError = 'This version\'s definition could not be read.';
+          this.copyError = this.text.definitionUnreadable;
           return;
         }
         void openInEditor(this.router, { ...detail.definition, id: '', semver: '1.0.0' },
-          `Copy of ${rubricId} v${semver}. Enter an id for the new rubric, then save.`, rubricId);
+          this.text.copyNotice(rubricId, semver), rubricId);
       },
       error: (error: RubricApiError) => {
         this.copying = false;
@@ -150,7 +147,7 @@ export class NewRubricPanelComponent {
       return;
     }
     if (!text) {
-      this.importError = 'Paste a rubric definition first.';
+      this.importError = this.text.pasteFirst;
       return;
     }
     this.importing = true;
@@ -166,7 +163,7 @@ export class NewRubricPanelComponent {
         const { id, semver } = result.definition!;
         void this.router.navigate(target.path, { state: {
           [EDITOR_DEFINITION_STATE]: result.definition,
-          [EDITOR_NOTICE_STATE]: `Imported ${id} v${semver}. Review it, then save it as a draft.`
+          [EDITOR_NOTICE_STATE]: this.text.importNotice(id, semver)
         } });
       },
       error: (error: RubricApiError) => {

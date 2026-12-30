@@ -305,6 +305,19 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
     return this.mode === 'new-rubric' && !this.savedChecksum;
   }
 
+  /** The service's limits, from its settings; without them a box takes any length and the service judges it on save. */
+  get idMaxLength(): number | null {
+    return this.settings?.idMaxLength ?? null;
+  }
+
+  get titleMax(): number | null {
+    return this.settings?.titleMaxLength ?? null;
+  }
+
+  get ownerMax(): number | null {
+    return this.settings?.ownerMaxLength ?? null;
+  }
+
   get dimensions(): RubricDimension[] {
     return this.settings?.dimensions?.length ? this.settings.dimensions : DEFAULT_DIMENSIONS;
   }

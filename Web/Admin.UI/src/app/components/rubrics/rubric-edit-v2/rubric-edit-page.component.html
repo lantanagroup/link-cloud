@@ -6,7 +6,7 @@
       [menuSections]="store.menuSections()"
       [dirty]="store.dirty()"
       [canPublish]="store.canPublish()"
-      [busy]="store.busy()"
+      [busy]="store.busy() || !store.settings()"
       (action)="onAction($event)"
       (saveDraft)="saveDraft()"
       (publish)="publish()"
@@ -14,6 +14,16 @@
 
     <div class="container page-grid">
       <div class="main">
+        @if (store.settingsFailed()) {
+          <div class="settings-alert" role="alert">
+            <div class="settings-alert__text">
+              <p><strong>{{ alertText.heading }}</strong> {{ store.isNew() ? alertText.newRubric : alertText.version }}</p>
+              @if (store.settingsRetried()) { <p>{{ alertText.keepsFailing }}</p> }
+              <details><summary>{{ alertText.details }}</summary>{{ alertText.reason(store.settingsReason()) }}</details>
+            </div>
+            <button type="button" class="btn" (click)="store.retrySettings()">{{ alertText.tryAgain }}</button>
+          </div>
+        }
         @if (showIssues()) {
           <rb-issues-card id="rv2-issues" [issues]="store.issues()" [checks]="store.checks()"
             (goTo)="goToIssue($event)" (hide)="closeIssues()" />
@@ -35,13 +45,15 @@
             [issues]="store.issues()"
             [serverIssues]="store.serverIssues()"
             [resetKey]="store.loadId()"
-            (definitionChange)="store.setDraft($event)" />
+            [testBlocked]="store.scoringInvalid()"
+            (definitionChange)="store.setDraft($event)"
+            (test)="testChecks($event)" />
         }
       </div>
       <rb-side-rail class="side"
         [status]="version.status"
         [readiness]="store.readiness()"
-        [issueCount]="store.issues().length + store.numericProblems().length"
+        [issueCount]="store.issues().length"
         [checkCount]="store.checks().length"
         [dirty]="store.dirty()"
         [dryRunCompletedAt]="version.dryRunCompletedAt"

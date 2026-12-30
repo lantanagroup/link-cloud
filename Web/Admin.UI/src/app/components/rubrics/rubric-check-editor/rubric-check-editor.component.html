@@ -25,7 +25,7 @@
     <div class="check-editor-grid">
       <div class="check-editor-field check-editor-field--wide">
         <label for="checkId">Check id</label>
-        <input id="checkId" type="text" [(ngModel)]="draft.id" (ngModelChange)="onChanged()" maxlength="128"
+        <input id="checkId" type="text" [(ngModel)]="draft.id" (ngModelChange)="onChanged()" [maxlength]="settings?.idMaxLength ?? null"
           autocomplete="off" [attr.aria-invalid]="errors('id').length > 0" aria-describedby="checkIdHelp checkIdError">
         <span id="checkIdHelp" class="check-editor-help">Stamped on every finding this check produces.</span>
         <span id="checkIdError" class="check-editor-error">
@@ -200,7 +200,7 @@
                   <div class="check-editor-field check-editor-field--wide">
                     <label [for]="'childId' + childIndex">Id</label>
                     <input [id]="'childId' + childIndex" type="text" [(ngModel)]="child.id" (ngModelChange)="onChanged()"
-                      maxlength="128" autocomplete="off" [attr.aria-invalid]="childErrors(childIndex, 'id').length > 0">
+                      [maxlength]="settings?.idMaxLength ?? null" autocomplete="off" [attr.aria-invalid]="childErrors(childIndex, 'id').length > 0">
                     <span class="check-editor-error">
                       @for (error of childErrors(childIndex, 'id'); track $index) { {{ error.message }} }
                     </span>

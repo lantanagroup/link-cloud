@@ -22,6 +22,7 @@ input[type=range] { width: 100%; margin: 0; accent-color: t.$primary-dark; }
 input.value { background: t.$panel; color: t.$ink; border-color: t.$line-strong; text-align: center; padding: 0 6px; }
 input.value:disabled { background: t.$tint; border-color: t.$line; color: t.$ink-soft; }
 input.value:focus-visible, input[type=range]:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+.req { color: t.$danger-ink; font-weight: 400; }
 .not-counted { width: 84px; text-align: center; font-size: 13.5px; color: t.$ink-mute; }
 .problem { margin: 8px 0 0; font-size: 14px; color: #a3324d; }
   

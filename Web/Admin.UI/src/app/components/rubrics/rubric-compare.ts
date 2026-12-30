@@ -1,4 +1,5 @@
 import { IRubricCheck, IRubricDefinition } from '../../interfaces/validation/rubric.interface';
+import { RUBRIC_V2_TEXT } from './rubric-v2-shared/rubric-v2-text.constants';
 import {
   checkSettings,
   checkTypeLabel,
@@ -10,6 +11,9 @@ import {
   settingLabel,
   severityLabel
 } from './rubric-display';
+
+const LABELS = RUBRIC_V2_TEXT.labels;
+const FIELD = LABELS.compareFields;
 
 // What differs between two versions of a rubric, worded as the screens word a version: a reviewer reads
 // what changed, not two files side by side.
@@ -64,12 +68,12 @@ function childrenText(check: IRubricCheck): string {
   return (check.parameters?.checks ?? [])
     .map(child => {
       const details = [
-        child.dimension ? `Dimension: ${dimensionLabel(child.dimension)}` : '',
-        child.severityOverride ? `Severity: ${severityLabel(child.severityOverride)}` : '',
-        child.enabled === false ? 'Enabled: No' : '',
+        child.dimension ? LABELS.childDetail(FIELD.dimension, dimensionLabel(child.dimension)) : '',
+        child.severityOverride ? LABELS.childDetail(FIELD.severity, severityLabel(child.severityOverride)) : '',
+        child.enabled === false ? LABELS.childDetail(FIELD.enabled, LABELS.no) : '',
         ...checkSettings(child)
           .sort((a, b) => a.key.localeCompare(b.key))
-          .map(setting => `${setting.label}: ${setting.value.replace(/\n/g, ', ')}`)
+          .map(setting => LABELS.childDetail(setting.label, setting.value.replace(/\n/g, ', ')))
       ].filter(Boolean);
       const nested = isCombinedCheck(child) ? ` [${childrenText(child).replace(/\n/g, '; ')}]` : '';
       return `${child.id} (${checkTypeLabel(child.type)}): ${details.join('; ')}${nested}`;
@@ -79,11 +83,11 @@ function childrenText(check: IRubricCheck): string {
 
 function compareCheck(before: IRubricCheck, after: IRubricCheck): RubricChange[] {
   const changes: RubricChange[] = [
-    ...change('Type', checkTypeLabel(before.type), checkTypeLabel(after.type)),
-    ...change('Dimension', dimensionLabel(before.dimension), dimensionLabel(after.dimension)),
-    ...change('Severity', severityLabel(before.severityOverride), severityLabel(after.severityOverride)),
-    ...change('Enabled', isCheckEnabled(before) ? 'Yes' : 'No', isCheckEnabled(after) ? 'Yes' : 'No'),
-    ...change('Weight', String(before.weight ?? ''), String(after.weight ?? ''))
+    ...change(FIELD.type, checkTypeLabel(before.type), checkTypeLabel(after.type)),
+    ...change(FIELD.dimension, dimensionLabel(before.dimension), dimensionLabel(after.dimension)),
+    ...change(FIELD.severity, severityLabel(before.severityOverride), severityLabel(after.severityOverride)),
+    ...change(FIELD.enabled, isCheckEnabled(before) ? LABELS.yes : LABELS.no, isCheckEnabled(after) ? LABELS.yes : LABELS.no),
+    ...change(FIELD.weight, String(before.weight ?? ''), String(after.weight ?? ''))
   ];
 
   const beforeSettings = new Map(checkSettings(before).map(setting => [setting.key, setting.value]));
@@ -94,23 +98,23 @@ function compareCheck(before: IRubricCheck, after: IRubricCheck): RubricChange[]
     changes.push(...change(settingLabel(key), beforeSettings.get(key) ?? '', afterSettings.get(key) ?? ''));
   }
 
-  changes.push(...change('Child checks', childrenText(before), childrenText(after)));
+  changes.push(...change(FIELD.childChecks, childrenText(before), childrenText(after)));
   return changes;
 }
 
 /** What differs going from `before` to `after`. The rubric id and the version number are not compared. */
 export function compareDefinitions(before: IRubricDefinition, after: IRubricDefinition): RubricComparison {
   const settings: RubricChange[] = [
-    ...change('Title', before.title ?? '', after.title ?? ''),
-    ...change('Owner', before.owner ?? '', after.owner ?? ''),
-    ...change('Dimensions', list(before.dimensions?.map(dimensionLabel)), list(after.dimensions?.map(dimensionLabel))),
-    ...change('Scoring', scoringLabel(before.scoringPolicy), scoringLabel(after.scoringPolicy)),
+    ...change(FIELD.title, before.title ?? '', after.title ?? ''),
+    ...change(FIELD.owner, before.owner ?? '', after.owner ?? ''),
+    ...change(FIELD.dimensions, list(before.dimensions?.map(dimensionLabel)), list(after.dimensions?.map(dimensionLabel))),
+    ...change(FIELD.scoring, scoringLabel(before.scoringPolicy), scoringLabel(after.scoringPolicy)),
     // numeric scoring only; empty on the other types
-    ...change('Acceptable at or above', String(before.scoringPolicy?.thresholds?.acceptable ?? ''), String(after.scoringPolicy?.thresholds?.acceptable ?? '')),
-    ...change('With warnings at or above', String(before.scoringPolicy?.thresholds?.acceptableWithWarnings ?? ''), String(after.scoringPolicy?.thresholds?.acceptableWithWarnings ?? '')),
-    ...change('Warning credit', String(before.scoringPolicy?.warningCredit ?? ''), String(after.scoringPolicy?.warningCredit ?? '')),
-    ...change('Resource types', list(before.applicableContext?.fhirResources), list(after.applicableContext?.fhirResources)),
-    ...change('Workflow tags', list(before.applicableContext?.workflowTags), list(after.applicableContext?.workflowTags))
+    ...change(FIELD.acceptable, String(before.scoringPolicy?.thresholds?.acceptable ?? ''), String(after.scoringPolicy?.thresholds?.acceptable ?? '')),
+    ...change(FIELD.withWarnings, String(before.scoringPolicy?.thresholds?.acceptableWithWarnings ?? ''), String(after.scoringPolicy?.thresholds?.acceptableWithWarnings ?? '')),
+    ...change(FIELD.warningCredit, String(before.scoringPolicy?.warningCredit ?? ''), String(after.scoringPolicy?.warningCredit ?? '')),
+    ...change(FIELD.resourceTypes, list(before.applicableContext?.fhirResources), list(after.applicableContext?.fhirResources)),
+    ...change(FIELD.workflowTags, list(before.applicableContext?.workflowTags), list(after.applicableContext?.workflowTags))
   ];
 
   const beforeChecks = orderedChecks(before);

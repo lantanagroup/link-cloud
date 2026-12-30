@@ -1,20 +1,22 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { catchError, forkJoin, Observable, of, Subscription } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, Subscription, switchMap, timer } from 'rxjs';
 
 import {
   IRubricDefinition,
-  IRubricDetail,
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
-import { compareVersions, findIssues, mergeIssues, placeServerError, RubricIssue } from '../../rubric-draft';
+import { findIssues, mergeIssues, placeServerError, RubricIssue } from '../../rubric-draft';
+import { latestPublished, RubricVersionList } from '../../rubric-lifecycle';
 import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
+import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { SETTINGS_RETRY_MS } from '../../rubric-v2-shared/settings-labels';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { issueOptions } from './checks';
 import { intoDraft } from './import';
-import { definitionKey, isNumericScoring, numericProblems, toDraft, toSaved } from './scoring';
+import { definitionKey, isNumericScoring, numericIssues, numericProblems, toDraft, toSaved } from './scoring';
 
 /** One line of the "Before you can publish" checklist. */
 export interface ReadinessItem {
@@ -40,8 +42,8 @@ export type SaveOutcome =
  * asking again; after `refused` and `changed` it is loaded again, since what stopped it is only known to the service.
  */
 export type LifecycleOutcome =
-  /** For a delete, `next` is the version to open now: the rubric's newest remaining one, null when none is left. */
-  | { kind: 'done'; semver: string; next?: string | null }
+  /** For a delete, `rubricGone` says the rubric went with it (it was the only version), so the toast names the rubric. */
+  | { kind: 'done'; semver: string; rubricGone?: boolean }
   /** HTTP 409: not allowed in its current status (published or retired meanwhile, no dry run, the pipeline's last version). */
   | { kind: 'refused'; message: string }
   /** HTTP 412: the draft was saved again by someone after it was read (delete only). */
@@ -53,6 +55,20 @@ export type LifecycleOutcome =
  * in flight, and the working copy (`draft`) the form edits. Provided by the editor page, so each visit gets
  * its own instance (like a React context provider placed at the route).
  */
+/** One read of the settings: what came back, or why nothing did. */
+interface SettingsAnswer {
+  settings: IRubricSettings | null;
+  reason: string | null;
+}
+
+const NO_SETTINGS_PROBLEM = { settingsFailed: false, settingsReason: null, settingsRetried: false };
+
+/** The store's settings fields after a read; `retried` when the read was Try again. */
+function settingsState(answer: SettingsAnswer, retried: boolean) {
+  const failed = !answer.settings;
+  return { settings: answer.settings, settingsFailed: failed, settingsReason: failed ? answer.reason : null, settingsRetried: failed && retried };
+}
+
 @Injectable()
 export class RubricEditorStore {
   private readonly api = inject(RUBRIC_EDITOR_API);
@@ -60,16 +76,33 @@ export class RubricEditorStore {
   private last: { rubricId: string; semver: string } | null = null;
 
   private readonly state = signal<{
-    rubric: IRubricDetail | null;
     version: IRubricVersionDetail | null;
     settings: IRubricSettings | null;
+    /** The settings could not be read: the version is shown, but cannot be changed until they are. */
+    settingsFailed: boolean;
+    /** Why the settings could not be read, for the banner's details; null when no reason was given. */
+    settingsReason: string | null;
+    /** Try again was used and the settings still could not be read. */
+    settingsRetried: boolean;
     loading: boolean;
     error: RubricApiError | null;
-  }>({ rubric: null, version: null, settings: null, loading: false, error: null });
+  }>({ ...NO_SETTINGS_PROBLEM, version: null, settings: null, loading: false, error: null });
 
-  readonly rubric = computed(() => this.state().rubric);
+  /**
+   * The rubric's versions (numbers and statuses) and its active version, for the lifecycle rules, History and
+   * + New version. They come with the version's own read (`rubricVersions`), so the page needs no second request.
+   * Null for a new rubric, and when the service left them out: the rules then say less, and the service decides.
+   */
+  readonly rubric = computed<(RubricVersionList & { rubricId: string }) | null>(() => {
+    const version = this.version();
+    const versions = version?.rubricVersions;
+    return version && versions ? { rubricId: version.rubricId, versions, latestPublishedSemver: latestPublished(versions) } : null;
+  });
   readonly version = computed(() => this.state().version);
   readonly settings = computed(() => this.state().settings);
+  readonly settingsFailed = computed(() => this.state().settingsFailed);
+  readonly settingsReason = computed(() => this.state().settingsReason);
+  readonly settingsRetried = computed(() => this.state().settingsRetried);
   readonly loading = computed(() => this.state().loading);
   readonly error = computed(() => this.state().error);
 
@@ -103,18 +136,23 @@ export class RubricEditorStore {
   private readonly serverCheck = signal<{ key: string; issues: RubricIssue[] } | null>(null);
   readonly status = computed(() => this.version()?.status ?? null);
   /** Published and retired versions are locked; only a draft can be edited. */
-  readonly readOnly = computed(() => this.status() !== 'DRAFT');
+  private readonly locked = computed(() => this.status() !== 'DRAFT');
+  /**
+   * What the form may change. A draft also waits for the service's settings: its rules (limits, types, scoring)
+   * come only from there, so nothing is edited or saved against guessed ones.
+   */
+  readonly readOnly = computed(() => this.locked() || this.settings() === null);
   /** Sent as If-Match with the next save, so a save based on an old copy is refused (HTTP 412). */
   readonly checksum = computed(() => this.version()?.checksum ?? null);
   /** A draft with edits that are not saved yet. */
-  readonly dirty = computed(() => !this.readOnly() && this.draftKey() !== null && this.draftKey() !== this.savedKey());
+  readonly dirty = computed(() => !this.locked() && this.draftKey() !== null && this.draftKey() !== this.savedKey());
   /**
    * The working copy as it would be stored, worked out once per edit and shared by everything that compares
    * drafts (unsaved changes, whether the service's last answer still applies).
    */
   private readonly draftKey = computed(() => {
     const draft = this.draft();
-    return draft ? definitionKey(draft) : null;
+    return draft ? definitionKey(draft, this.settings()) : null;
   });
   /** What the service would refuse in the draft, found as the user types. None for a locked version. */
   private readonly clientIssues = computed(() => {
@@ -122,20 +160,26 @@ export class RubricEditorStore {
     if (!draft || this.readOnly()) {
       return [];
     }
-    // the V1 check asks a roll-up of any type it does not know; a numeric type has none
-    const numeric = isNumericScoring(draft.scoringPolicy.type);
-    return findIssues(draft, this.settings(), issueOptions(this.settings())).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
+    // the V1 check asks a roll-up of any type it does not know; a numeric type has none, but thresholds and a credit
+    const numeric = isNumericScoring(draft.scoringPolicy.type, this.settings());
+    return [
+      ...findIssues(draft, this.settings(), issueOptions(this.settings())).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup')),
+      ...numericIssues(draft.scoringPolicy, this.settings())
+    ];
   });
   /** The service's findings from a refused save, while the draft is still as it was sent; empty after any edit. */
   readonly serverIssues = computed(() => {
     const check = this.serverCheck();
     return check && check.key === this.draftKey() ? check.issues : NO_ISSUES;
   });
-  /** Everything to fix: the service's findings, then the client's it did not already cover. */
+  /** Everything to fix, numeric scoring settings included: the service's findings, then the client's it did not cover. */
   readonly issues = computed(() => mergeIssues(this.serverIssues(), this.clientIssues()));
+  /** The scoring policy has a problem, so checks can't be tested: a test is scored with it. */
+  readonly scoringInvalid = computed(() => this.issues().some(issue => issue.path.startsWith('scoringPolicy')));
+  /** The numeric scoring problems again, as words for the settings box (they are in `issues` too). */
   readonly numericProblems = computed(() => {
     const draft = this.draft();
-    return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy) : [];
+    return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy, this.settings()) : [];
   });
   /** The editor's heading: the rubric id, as typed for a new rubric. */
   readonly heading = computed(() => (this.draft()?.id ?? this.version()?.rubricId ?? '').trim());
@@ -151,7 +195,7 @@ export class RubricEditorStore {
   /** The checklist in the side rail. A published or retired version already went through every step. */
   readonly readiness = computed<ReadinessItem[]>(() => {
     const draft = this.draft();
-    const locked = this.readOnly();
+    const locked = this.locked();
     const dryRunDone = !!this.version()?.dryRunCompletedAt && !this.dirty();
     const items: ReadinessItem[] = [
       { key: 'dimensions', ok: locked || (draft?.dimensions.length ?? 0) > 0, target: 'overview' },
@@ -164,7 +208,7 @@ export class RubricEditorStore {
   });
   /** Every step done and nothing to fix: Publish can be offered. */
   readonly canPublish = computed(() =>
-    this.readiness().every(item => item.ok) && !this.issues().length && !this.numericProblems().length);
+    !this.readOnly() && this.readiness().every(item => item.ok) && !this.issues().length);
   readonly versionCount = computed(() => this.rubric()?.versions?.length ?? 0);
   readonly menuSections = computed(() => {
     const status = this.status();
@@ -180,7 +224,10 @@ export class RubricEditorStore {
     });
   }
 
-  /** Loads a version, its rubric and the service settings together. A newer call cancels an older one. */
+  /**
+   * Loads a version (with its rubric's version list) and the service settings together. A newer call cancels an
+   * older one.
+   */
   load(rubricId: string, semver: string): void {
     this.last = { rubricId, semver };
     this.isNewState.set(false);
@@ -192,22 +239,22 @@ export class RubricEditorStore {
     this.serverCheck.set(null);
     this.state.update(s => ({ ...s, loading: true, error: null }));
     this.request = forkJoin({
-      rubric: this.api.getRubric(rubricId),
       version: this.api.getVersion(rubricId, semver),
-      // the editor works with its defaults when the settings cannot be read
-      settings: this.api.getSettings().pipe(catchError(() => of(null)))
+      // without the settings the version is still shown, read-only, with a way to try them again
+      settings: this.settingsAnswer(true)
     }).subscribe({
-      next: ({ rubric, version, settings }) => {
-        const draft = version.definition ? toDraft(version.definition) : null;
+      next: ({ version, settings: answer }) => {
+        const settings = answer.settings;
+        const draft = version.definition ? toDraft(version.definition, settings) : null;
         this.draftState.set(draft);
-        this.savedKey.set(draft ? definitionKey(draft) : null);
-        this.state.set({ rubric, version, settings, loading: false, error: null });
+        this.savedKey.set(draft ? definitionKey(draft, settings) : null);
+        this.state.set({ version, ...settingsState(answer, false), loading: false, error: null });
         this.loads.update(n => n + 1);
       },
       error: (error: RubricApiError) => {
         this.draftState.set(null);
         this.savedKey.set(null);
-        this.state.set({ rubric: null, version: null, settings: null, loading: false, error });
+        this.state.set({ ...NO_SETTINGS_PROBLEM, version: null, settings: null, loading: false, error });
       }
     });
   }
@@ -226,13 +273,49 @@ export class RubricEditorStore {
     this.actingState.set(false);
     this.serverCheck.set(null);
     const version = { rubricId: definition.id, semver: definition.semver, status: 'DRAFT', definition } as IRubricVersionDetail;
-    this.draftState.set(toDraft(definition));
+    this.draftState.set(toDraft(definition, this.settings()));
     // nothing saved: the draft counts as unsaved changes from the start
     this.savedKey.set(null);
-    this.state.set({ rubric: null, version, settings: null, loading: true, error: null });
+    this.state.set({ ...NO_SETTINGS_PROBLEM, version, settings: null, loading: true, error: null });
     this.loads.update(n => n + 1);
-    this.request = this.api.getSettings().pipe(catchError(() => of(null))).subscribe(settings =>
-      this.state.update(s => ({ ...s, settings, loading: false })));
+    this.readSettings(false);
+  }
+
+  /** Reads the settings again after they failed, so the version can be edited. */
+  retrySettings(): void {
+    if (this.settingsFailed()) {
+      this.state.update(s => ({ ...s, settingsFailed: false, loading: true }));
+      this.readSettings(true);
+    }
+  }
+
+  /**
+   * Reads the settings for the version already open. Nothing could be edited without them, so the working copy
+   * is only brought in line with them (as a load does) and a saved version's key is worked out again.
+   */
+  private readSettings(retried: boolean): void {
+    this.request?.unsubscribe();
+    // Try again asks once; the first read also asks again quietly
+    this.request = this.settingsAnswer(!retried).subscribe(answer => {
+      const settings = answer.settings;
+      const draft = this.draftState();
+      if (settings && draft) {
+        const aligned = toDraft(draft, settings);
+        this.draftState.set(aligned);
+        if (!this.isNew()) {
+          this.savedKey.set(definitionKey(aligned, settings));
+        }
+      }
+      this.state.update(s => ({ ...s, ...settingsState(answer, retried), loading: false }));
+    });
+  }
+
+  /** Reads the settings; when `quietRetry`, a failed read is asked once more after a short wait before it counts. */
+  private settingsAnswer(quietRetry: boolean): Observable<SettingsAnswer> {
+    const once = (): Observable<SettingsAnswer> => this.api.getSettings().pipe(
+      map(settings => ({ settings, reason: null })),
+      catchError((error: unknown) => of({ settings: null, reason: error instanceof RubricApiError && error.message ? error.message : null })));
+    return once().pipe(switchMap(answer => answer.settings || !quietRetry ? of(answer) : timer(SETTINGS_RETRY_MS).pipe(switchMap(once))));
   }
 
   /** Replaces the working copy with an edited one. Ignored for a published or retired version. */
@@ -264,10 +347,10 @@ export class RubricEditorStore {
     const draft = this.draft();
     const version = this.version();
     if (!draft || !version || this.readOnly() || this.saving()) {
-      return Promise.resolve({ kind: 'failed', message: 'There is nothing to save.' });
+      return Promise.resolve({ kind: 'failed', message: RUBRIC_V2_TEXT.messages.nothingToSave });
     }
-    const sent = toSaved(draft);
-    const sentKey = definitionKey(draft);
+    const sent = toSaved(draft, this.settings());
+    const sentKey = definitionKey(draft, this.settings());
     this.savingState.set(true);
     return new Promise(resolve => {
       const isNew = this.isNew();
@@ -298,7 +381,7 @@ export class RubricEditorStore {
   publish(): Promise<LifecycleOutcome> {
     const version = this.version();
     if (!version || this.isNew() || !this.canPublish() || this.busy()) {
-      return Promise.resolve({ kind: 'failed', message: 'This version is not ready to publish.' });
+      return Promise.resolve({ kind: 'failed', message: RUBRIC_V2_TEXT.messages.notReadyToPublish });
     }
     return this.act(version, this.api.publish(version.rubricId, version.semver), summary => this.applyLifecycle(summary));
   }
@@ -307,28 +390,29 @@ export class RubricEditorStore {
   retire(): Promise<LifecycleOutcome> {
     const version = this.version();
     if (!version || this.isNew() || version.status !== 'PUBLISHED' || this.busy()) {
-      return Promise.resolve({ kind: 'failed', message: 'Only a published version can be retired.' });
+      return Promise.resolve({ kind: 'failed', message: RUBRIC_V2_TEXT.messages.onlyPublishedRetire });
     }
     return this.act(version, this.api.retire(version.rubricId, version.semver), summary => this.applyLifecycle(summary));
   }
 
   /**
-   * Deletes the draft, only if it is still the one read (its checksum). The outcome names the version to open next:
-   * the rubric's newest remaining one, or none when this was its only version and the rubric went with it.
+   * Deletes the draft, only if it is still the one read (its checksum). The outcome says whether the rubric went
+   * with it, being its only version.
    */
   deleteDraft(): Promise<LifecycleOutcome> {
     const version = this.version();
     if (!version || this.isNew() || version.status !== 'DRAFT' || this.busy()) {
-      return Promise.resolve({ kind: 'failed', message: 'Only a saved draft can be deleted.' });
+      return Promise.resolve({ kind: 'failed', message: RUBRIC_V2_TEXT.messages.onlyDraftDelete });
     }
-    const others = (this.rubric()?.versions ?? []).map(row => row.semver).filter(semver => semver !== version.semver);
-    const next = others.length ? others.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b) : null;
-    return this.act(version, this.api.deleteDraft(version.rubricId, version.semver, version.checksum), () => undefined, next);
+    const rubric = this.rubric();
+    // unknown when the service left out the version list: then only the version is named
+    const rubricGone = !!rubric && !rubric.versions?.some(row => row.semver !== version.semver);
+    return this.act(version, this.api.deleteDraft(version.rubricId, version.semver, version.checksum), () => undefined, rubricGone);
   }
 
   /** Runs a lifecycle request, one at a time. A refusal is expected and reported, not thrown. */
   private act<T>(version: IRubricVersionDetail, request: Observable<T>, onDone: (answer: T) => void,
-                 next?: string | null): Promise<LifecycleOutcome> {
+                 rubricGone?: boolean): Promise<LifecycleOutcome> {
     const { rubricId, semver } = version;
     this.actingState.set(true);
     return new Promise(resolve => {
@@ -336,7 +420,7 @@ export class RubricEditorStore {
         next: answer => {
           this.actingState.set(false);
           onDone(answer);
-          resolve(next === undefined ? { kind: 'done', semver } : { kind: 'done', semver, next });
+          resolve(rubricGone === undefined ? { kind: 'done', semver } : { kind: 'done', semver, rubricGone });
         },
         error: (error: unknown) => {
           this.actingState.set(false);
@@ -354,11 +438,7 @@ export class RubricEditorStore {
 
   /** The service's answer to a publish or retire, applied to what the page holds. */
   private applyLifecycle(summary: IRubricVersionSummary): void {
-    this.state.update(s => ({
-      ...s,
-      version: s.version && withLifecycle(s.version, summary),
-      rubric: s.rubric && rubricWithVersion(s.rubric, summary)
-    }));
+    this.state.update(s => ({ ...s, version: s.version && withLifecycle(s.version, summary) }));
   }
 
   /** Loads the last requested version again, for Try again. */
@@ -401,19 +481,10 @@ function withLifecycle(version: IRubricVersionDetail, answer: IRubricVersionSumm
     retiredBy: answer.retiredBy,
     retiredFrom: answer.retiredFrom,
     updatedAt: answer.updatedAt ?? version.updatedAt,
-    updatedBy: answer.updatedBy ?? version.updatedBy
+    updatedBy: answer.updatedBy ?? version.updatedBy,
+    // its row in the rubric's version list too, so the active version is worked out again without asking
+    rubricVersions: version.rubricVersions?.map(row => row.semver === version.semver ? { ...row, status: answer.status } : row)
   };
-}
-
-/**
- * The rubric after one of its versions changed status: that row updated, and the default version worked out again as
- * the service does it (the published version with the highest number), so it stays right without asking again.
- */
-function rubricWithVersion(rubric: IRubricDetail, answer: IRubricVersionSummary): IRubricDetail {
-  const versions = (rubric.versions ?? []).map(row => row.semver === answer.semver ? { ...row, ...answer } : row);
-  const published = versions.filter(row => row.status === 'PUBLISHED').map(row => row.semver);
-  const latestPublishedSemver = published.length ? published.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b) : undefined;
-  return { ...rubric, versions, latestPublishedSemver };
 }
 
 function saveFailure(error: unknown): SaveOutcome {

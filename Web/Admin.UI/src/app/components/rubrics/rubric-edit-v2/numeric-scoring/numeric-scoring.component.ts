@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import { IRubricScoringPolicy } from '../../../../interfaces/validation/rubric.interface';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
-import { NUMERIC_DEFAULTS } from '../state/scoring';
+import { NUMERIC_DEFAULTS, NUMERIC_LIMITS } from '../state/scoring';
 
 type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
 
@@ -20,7 +20,7 @@ type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
         @for (slider of sliders(); track slider.key) {
           <div class="slider">
             <div class="top"><label [for]="'ns-' + slider.key">{{ slider.label }}</label><b>{{ slider.value }}</b></div>
-            <input type="range" min="0" max="100" step="1" [id]="'ns-' + slider.key" [value]="slider.value" [disabled]="disabled()"
+            <input type="range" [min]="slider.min" [max]="limits.thresholdMax" step="1" [id]="'ns-' + slider.key" [value]="slider.value" [disabled]="disabled()"
                    (input)="setThreshold(slider.key, $any($event.target).value)">
           </div>
         }
@@ -29,8 +29,8 @@ type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
         <h3>{{ text.creditPerStatus }}</h3>
         <div class="row"><span class="pill ok">{{ text.acceptable }}</span><span class="value">1</span></div>
         <div class="row">
-          <label class="pill warn" for="ns-credit">{{ text.withWarnings }}</label>
-          <input id="ns-credit" class="value" type="number" min="0" max="1" step="0.01" inputmode="decimal"
+          <span><label class="pill warn" for="ns-credit">{{ text.withWarnings }}</label> <span class="req" aria-hidden="true">*</span></span>
+          <input id="ns-credit" class="value" type="number" min="0" max="1" [step]="creditStep" inputmode="decimal" aria-required="true"
                  [value]="credit()" [disabled]="disabled()" (input)="setCredit($any($event.target).value)">
         </div>
         <div class="row"><span class="pill bad">{{ text.unacceptable }}</span><span class="value">0</span></div>
@@ -50,12 +50,17 @@ export class NumericScoringComponent {
   readonly policyChange = output<IRubricScoringPolicy>();
 
   protected readonly text = RUBRIC_V2_TEXT.numeric;
+  protected readonly limits = NUMERIC_LIMITS;
+  protected readonly creditStep = 10 ** -NUMERIC_LIMITS.creditDecimals;
   protected readonly sliders = computed(() => {
     const thresholds = this.policy().thresholds;
     return [
-      { key: 'acceptable' as const, label: this.text.acceptableAtOrAbove, value: thresholds?.acceptable ?? NUMERIC_DEFAULTS.acceptable },
       {
-        key: 'acceptableWithWarnings' as const, label: this.text.withWarningsAtOrAbove,
+        key: 'acceptable' as const, label: this.text.acceptableAtOrAbove, min: NUMERIC_LIMITS.acceptableMin,
+        value: thresholds?.acceptable ?? NUMERIC_DEFAULTS.acceptable
+      },
+      {
+        key: 'acceptableWithWarnings' as const, label: this.text.withWarningsAtOrAbove, min: NUMERIC_LIMITS.withWarningsMin,
         value: thresholds?.acceptableWithWarnings ?? NUMERIC_DEFAULTS.acceptableWithWarnings
       }
     ];

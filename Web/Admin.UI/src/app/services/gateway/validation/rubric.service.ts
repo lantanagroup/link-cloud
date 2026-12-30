@@ -5,6 +5,9 @@ import { catchError, map, Observable, of, shareReplay, throwError } from 'rxjs';
 import { AppConfigService } from '../../app-config.service';
 import {
   IRubricApiResponse,
+  IRubricCheck,
+  IRubricCheckTestResult,
+  IRubricCheckTestRun,
   IRubricCopySource,
   IRubricDefinition,
   IRubricDetail,
@@ -51,6 +54,25 @@ export class RubricApiError extends Error {
 }
 
 /**
+ * A $test-checks answer in a dry run's shape, so the dry run page shows it as it is: each finding carries its check's
+ * id (a child check's findings count as its parent's), and a check that could not be evaluated or failed while
+ * running is inconclusive unless the scorecard says otherwise.
+ */
+export function checkTestToRun(test: IRubricCheckTestRun): IRubricRunResult {
+  const results = test.results ?? [];
+  const findingsOf = (result: IRubricCheckTestResult): NonNullable<IRubricCheckTestResult['findings']> =>
+    [...result.findings ?? [], ...(result.children ?? []).flatMap(findingsOf)];
+  const inconclusive = Object.fromEntries(results.filter(r => r.outcome === 'SKIPPED' || r.outcome === 'ERROR')
+    .map(r => [r.checkId, 'INCONCLUSIVE' as const]));
+  return {
+    rubricId: '', rubricVersion: '', status: test.status ?? 'INCONCLUSIVE',
+    score: { ...test.score, byCheck: { ...inconclusive, ...test.score?.byCheck } },
+    findings: results.flatMap(r => findingsOf(r).map(finding => ({ ...finding, checkId: r.checkId }))),
+    trace: { checkDurationsMs: Object.fromEntries(results.map(r => [r.checkId, r.durationMs])) }
+  };
+}
+
+/**
  * The Validation service's rubric registry. Every endpoint answers with an envelope; the methods here
  * return what is inside it, and fail with a {@link RubricApiError}.
  */
@@ -59,6 +81,12 @@ export class RubricApiError extends Error {
 })
 export class RubricService {
   private settings$?: Observable<IRubricSettings | null>;
+  private lastSettingsError: string | null = null;
+
+  /** Why the last read of the settings failed, in the words of a RubricApiError; null once they are read. */
+  get settingsError(): string | null {
+    return this.lastSettingsError;
+  }
 
   constructor(private http: HttpClient, private appConfigService: AppConfigService) {
   }
@@ -148,6 +176,14 @@ export class RubricService {
   }
 
   /** The owners rubrics have, in order. */
+  /** Every owner a rubric version has, once each, in order: the values the search's owner filter matches. */
+  getVersionOwners(): Observable<string[]> {
+    return this.http.get<IRubricApiResponse<string[]>>(`${this.baseUrl}/$rubric-owners`).pipe(
+      map(response => response?.data ?? []),
+      catchError(RubricService.toApiError)
+    );
+  }
+
   getOwners(): Observable<string[]> {
     return this.http.get<IRubricApiResponse<string[]>>(`${this.baseUrl}/$owners`).pipe(
       map(response => response?.data ?? []),
@@ -163,9 +199,13 @@ export class RubricService {
   getSettings(): Observable<IRubricSettings | null> {
     if (!this.settings$) {
       this.settings$ = this.http.get<IRubricApiResponse<IRubricSettings>>(`${this.baseUrl}/$settings`).pipe(
-        map(response => response?.data ?? null),
-        catchError(() => {
+        map(response => {
+          this.lastSettingsError = null;
+          return response?.data ?? null;
+        }),
+        catchError((error: unknown) => {
           this.settings$ = undefined;
+          this.lastSettingsError = RubricService.apiError(error).message;
           return of(null);
         }),
         shareReplay(1)
@@ -268,6 +308,17 @@ export class RubricService {
     );
   }
 
+  /**
+   * Tries checks that need not be saved against a FHIR resource or Bundle (its text), scored with the draft's policy,
+   * and answers in a dry run's shape. Nothing is saved and nothing counts as a dry run.
+   */
+  testChecks(checks: IRubricCheck[], scoringPolicy: IRubricDefinition['scoringPolicy'], bundle: string): Observable<IRubricRunResult> {
+    return this.http.post<IRubricApiResponse<IRubricCheckTestRun>>(`${this.baseUrl}/$test-checks`, { checks, scoringPolicy, bundle }).pipe(
+      map(response => checkTestToRun(RubricService.required(response))),
+      catchError(RubricService.toApiError)
+    );
+  }
+
   private lifecycle(rubricId: string, semver: string, action: string): Observable<IRubricVersionSummary> {
     return this.http.post<IRubricApiResponse<IRubricVersionSummary>>(
       `${this.baseUrl}/${encodeURIComponent(rubricId)}/versions/${encodeURIComponent(semver)}/${action}`, null).pipe(
@@ -281,8 +332,13 @@ export class RubricService {
   }
 
   private static toApiError(error: unknown): Observable<never> {
+    return throwError(() => RubricService.apiError(error));
+  }
+
+  /** Any failure of a call, as the RubricApiError the screens show. */
+  private static apiError(error: unknown): RubricApiError {
     if (error instanceof RubricApiError) {
-      return throwError(() => error);
+      return error;
     }
     if (error instanceof HttpErrorResponse) {
       const body = RubricService.errorBodyOf(error.error);
@@ -293,9 +349,9 @@ export class RubricService {
           ? 'The Validation service could not be reached.'
           : `The Validation service returned an error (${error.status}).`;
       const errors = Array.isArray(body?.errors) ? body.errors.filter(e => typeof e === 'string') : [];
-      return throwError(() => new RubricApiError(message, error.status, errors));
+      return new RubricApiError(message, error.status, errors);
     }
-    return throwError(() => new RubricApiError(error instanceof Error ? error.message : 'An unknown error occurred.', 0));
+    return new RubricApiError(error instanceof Error ? error.message : 'An unknown error occurred.', 0);
   }
 
   // HttpClient returns the error as text when the request expects a text response.

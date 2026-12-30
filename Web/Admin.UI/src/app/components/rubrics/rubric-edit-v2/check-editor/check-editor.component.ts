@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import {
   IRubricCheck,
@@ -15,6 +15,7 @@ import { checkKind, customChecksSupported, issuesFor, requiredDimension, RubricI
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { checkTypeOption, dimensionName, dimensionOption } from '../../rubric-v2-shared/settings-labels';
 import { checkTypes, DEFAULT_MAX_DEPTH, matchModes, severities, withCheckType } from '../state/checks';
+import { NUMERIC_DEFAULTS } from '../state/scoring';
 import { CheckParametersComponent, shownByParameters } from './check-parameters.component';
 
 /**
@@ -46,14 +47,20 @@ export class CheckEditorComponent {
   /** The copy differs from the saved check, so Save check has something to do. */
   readonly changed = input(false);
   readonly uid = input.required<string>();
+  /** Test check is off: the scoring policy has a problem, and a test is scored with it. */
+  readonly testBlocked = input(false);
 
   readonly checkChange = output<IRubricCheck>();
   readonly saveCheck = output<void>();
   /** Cancel or Close. Not named `cancel`, which is also a DOM event. */
   readonly discard = output<void>();
   readonly addDimension = output<RubricDimension>();
+  /** Test check: try this check against a sample. Off while the form has edits not saved (`changed`). */
+  readonly test = output<void>();
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
+  /** The weight shown, and sent on save, when the check has none yet. */
+  protected readonly defaultWeight = NUMERIC_DEFAULTS.weight;
   protected readonly types = computed(() => checkTypes(this.settings()));
   protected readonly severities = computed(() => severities(this.settings()));
   protected readonly pinned = computed(() => requiredDimension(this.check().type, this.settings()));
@@ -77,6 +84,8 @@ export class CheckEditorComponent {
 
   protected readonly enabled = computed(() => this.check().enabled !== false);
   protected readonly maxDepth = computed(() => this.settings()?.maxCombinatorDepth || DEFAULT_MAX_DEPTH);
+  /** The service's id limit, for the check and its conditions; none when its settings could not be read. */
+  protected readonly idMaxLength = computed(() => this.settings()?.idMaxLength ?? null);
   protected readonly maxConditions = computed(() => this.settings()?.maxCombinatorChecks || 20);
   protected readonly maxProfiles = computed(() => this.settings()?.maxProfiles || 20);
   protected readonly matchModes = computed(() => matchModes(this.settings()));
@@ -94,6 +103,11 @@ export class CheckEditorComponent {
     const kind = checkKind(this.check());
     return this.shown().filter(problem => !OWN_FIELDS.has(problem.field) && !shownByParameters(kind, problem.field));
   });
+
+  /** The id has been typed in: its problems show as it is typed, like the rubric id's, not only after Save check. */
+  protected readonly idEdited = signal(false);
+  protected readonly idProblems = computed(() => this.showProblems() ? this.problemsOf('id')
+    : this.idEdited() ? issuesFor(this.problems(), 'id', this.index()) : []);
 
   protected problemsOf(field: string): RubricIssue[] {
     return issuesFor(this.shown(), field, this.index());

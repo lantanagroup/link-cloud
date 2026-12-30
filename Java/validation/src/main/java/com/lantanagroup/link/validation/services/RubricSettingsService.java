@@ -133,7 +133,9 @@ public class RubricSettingsService {
                         NumericScoreAggregator.DEFAULT_WARNING_CREDIT,
                         NumericScoreAggregator.DEFAULT_WEIGHT))
                 .numericRanges(new RubricSettingsDto.NumericRanges(
-                        wholeNumbers(ScoringPolicyValidator.THRESHOLD_MIN, ScoringPolicyValidator.THRESHOLD_MAX),
+                        wholeNumbers(ScoringPolicyValidator.ACCEPTABLE_MIN, ScoringPolicyValidator.THRESHOLD_MAX),
+                        wholeNumbers(ScoringPolicyValidator.ACCEPTABLE_WITH_WARNINGS_MIN,
+                                ScoringPolicyValidator.THRESHOLD_MAX),
                         new RubricSettingsDto.NumericRange(ScoringPolicyValidator.WARNING_CREDIT_MIN,
                                 ScoringPolicyValidator.WARNING_CREDIT_MAX, false,
                                 ScoringPolicyValidator.WARNING_CREDIT_MAX_DECIMALS),

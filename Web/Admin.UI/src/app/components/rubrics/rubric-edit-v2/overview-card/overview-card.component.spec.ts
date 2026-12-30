@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 
-import { IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
+import { IRubricDefinition, IRubricSettings } from '../../../../interfaces/validation/rubric.interface';
 import { OverviewCardComponent } from './overview-card.component';
 
 describe('OverviewCardComponent', () => {
@@ -39,6 +39,18 @@ describe('OverviewCardComponent', () => {
     title.value = 'Patient basics';
     title.dispatchEvent(new Event('input'));
     expect(last().title).toBe('Patient basics');
+  });
+
+  it('limits the title and owner to the service\'s lengths, and to none without its settings', () => {
+    create();
+    const title = () => el().querySelector('#ov-title') as HTMLTextAreaElement;
+    const owner = () => el().querySelector('#ov-owner') as HTMLInputElement;
+    expect(title().hasAttribute('maxlength')).toBeFalse();
+    expect(owner().hasAttribute('maxlength')).toBeFalse();
+    fixture.componentRef.setInput('settings', { titleMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings);
+    fixture.detectChanges();
+    expect(title().getAttribute('maxlength')).toBe('600');
+    expect(owner().getAttribute('maxlength')).toBe('128');
   });
 
   it('shows all five dimensions, and toggles one in the service order', () => {

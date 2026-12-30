@@ -1,7 +1,7 @@
 // The Validation service's rubric registry (api/validation/rubrics), as it serializes it.
 
 export type RubricVersionStatus = 'DRAFT' | 'PUBLISHED' | 'RETIRED';
-export type RubricResultStatus = 'ACCEPTABLE' | 'ACCEPTABLE_WITH_WARNINGS' | 'UNACCEPTABLE' | 'INCONCLUSIVE';
+export type RubricResultStatus = 'ACCEPTABLE' | 'ACCEPTABLE_WITH_INFORMATION' | 'ACCEPTABLE_WITH_WARNINGS' | 'UNACCEPTABLE' | 'INCONCLUSIVE';
 export type RubricDimension = 'CONFORMANCE' | 'TERMINOLOGY' | 'COMPLETENESS' | 'PLAUSIBILITY' | 'CURRENCY';
 export type RubricCheckType =
   'FHIR_CONFORMANCE' | 'TERMINOLOGY' | 'FHIRPATH' | 'VALUESET' | 'PLAUSIBILITY' | 'COMPLETENESS' | 'CURRENCY' | 'CUSTOM';
@@ -90,14 +90,16 @@ export interface IRubricSummary {
 export interface IRubricSearchRequest {
   status?: RubricVersionStatus[];
   dimension?: RubricDimension[];
-  /** Rubrics with any of these owners. */
+  /** Versions whose own owner is any of these, case ignored, as $rubric-owners lists them. */
   owner?: string[];
-  /** Text in the id, title or owner of the rubric or its version. */
+  /** True to also keep the versions without an owner. */
+  noOwner?: boolean;
+  /** Text in the rubric's id or owner, or a version's own owner. Titles are not searched. */
   search?: string;
   /** Zero-based. */
   page?: number;
   size?: number;
-  /** `field,dir`, the field one of rubricId, rubricTitle, updatedAt; default updatedAt,desc. */
+  /** `field,dir`, the field a sortable list column's name (rubricId, updatedAt); default updatedAt,desc. */
   sort?: string;
 }
 
@@ -221,6 +223,14 @@ export interface IRubricVersionDetail {
   retiredFrom?: RubricVersionStatus;
   dryRunCompletedAt?: string;
   dryRunStatus?: RubricResultStatus;
+  /** Every version of the rubric, this one included, newest first. Only on the read of one version. */
+  rubricVersions?: IRubricVersionKey[];
+}
+
+/** A version's number and status, as the read of one version lists its rubric's versions. */
+export interface IRubricVersionKey {
+  semver: string;
+  status: RubricVersionStatus;
 }
 
 export interface IRubricLifecycleEvent {
@@ -271,6 +281,8 @@ export interface IRubricScoringPolicySetting {
   type: string;
   /** True when a roll-up must be given; false when it must be absent. */
   rollupRequired: boolean;
+  /** True for a type scored 0-100: thresholds, warning credit and check weights apply only to it. */
+  isNumeric?: boolean;
 }
 
 /** How the service treats rubrics: its limits, the values it accepts, and what changes what an action does. */
@@ -395,6 +407,24 @@ export interface IRubricRunResult {
     /** How long each enabled check took, by check id, in the order they ran. */
     checkDurationsMs?: Record<string, number>;
   };
+}
+
+/** One check's result from $test-checks; a VALUESET combinator also lists its child checks' results. */
+export interface IRubricCheckTestResult {
+  checkId: string;
+  outcome: 'PASS' | 'FAIL' | 'SKIPPED' | 'ERROR';
+  /** Why it could not be evaluated, or the error it failed with. */
+  note?: string;
+  durationMs: number;
+  findings?: Omit<IRubricFinding, 'checkId'>[];
+  children?: IRubricCheckTestResult[];
+}
+
+/** What $test-checks answers: the scoring of a dry run, and one result per check that ran. */
+export interface IRubricCheckTestRun {
+  status?: RubricResultStatus;
+  score?: IRubricRunResult['score'];
+  results?: IRubricCheckTestResult[];
 }
 
 /** What the rubric list can be asked for. */

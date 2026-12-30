@@ -1,4 +1,4 @@
-import { menuPlace, toggleValue } from './filter-menu.component';
+import { matching, menuPlace, toggleValue } from './filter-menu.component';
 
 describe('filter menu', () => {
   const order = ['DRAFT', 'PUBLISHED', 'RETIRED'];
@@ -9,6 +9,12 @@ describe('filter menu', () => {
 
   it('drops an unticked value', () => {
     expect(toggleValue(order, ['DRAFT', 'RETIRED'], 'DRAFT', false)).toEqual(['RETIRED']);
+  });
+
+  it('keeps the options whose label holds the search, whatever its case', () => {
+    const owners = ['QA team', 'arun', 'testdd'].map(o => ({ value: o, label: o }));
+    expect(matching(owners, ' qa ').map(o => o.value)).toEqual(['QA team']);
+    expect(matching(owners, '')).toBe(owners);
   });
 
   it('opens under the header, kept inside the window', () => {

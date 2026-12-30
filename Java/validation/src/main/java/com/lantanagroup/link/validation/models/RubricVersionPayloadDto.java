@@ -2,8 +2,10 @@ package com.lantanagroup.link.validation.models;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.utils.FreeText;
+import com.lantanagroup.link.validation.utils.ExactNumberDeserializer;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -65,6 +67,7 @@ public class RubricVersionPayloadDto {
     private JsonNode applicableContext;
 
     @NotNull
+    @JsonDeserialize(using = ExactNumberDeserializer.class)
     private JsonNode scoringPolicy;
 
     @Valid
