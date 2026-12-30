@@ -795,6 +795,8 @@
       "edited": "Edited",
       "backShort": "Back",
       "nextShort": "Next",
+      "nextTask": "Next: {{task}}",
+      "nextUnfinished": "Next unfinished: {{task}}",
       "backToHome": "Back to Home",
       "optional": "(optional)",
       "downloadWorksheet": "Download worksheet",
@@ -1425,7 +1427,6 @@
       "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
     },
     "previous": "Previous",
-    "next": "Next: Set Up Server Connection",
     "nextHint": "Select a facility time zone and acknowledge the reporting plan to continue.",
     "saved": {
       "complete": "Task complete",
@@ -1569,7 +1570,6 @@
     },
     "fixBeforeLeaving": "Fix the highlighted fields before leaving.",
     "previous": "Previous",
-    "next": "Next: Map Location Codes (HSLOC)",
     "saved": {
       "complete": "Task complete",
       "draft": "Draft saved"
@@ -1654,7 +1654,6 @@
     "remove": "Remove",
     "removeRow": "Remove mapping {{n}}",
     "viewReference": "View HSLOC Reference Table",
-    "next": "Next: Map Encounter Codes",
     "autofill": {
       "title": "Autofill Information",
       "body": "Upload the worksheet completed by IT to autofill the information below.",

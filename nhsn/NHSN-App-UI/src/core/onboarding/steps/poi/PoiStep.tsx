@@ -6,10 +6,11 @@ import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
+import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS, TASK_KEY, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {sha256Hex} from '../../../shared/sha256Hex';
 import {useTaskFooter} from '../../TaskFooterHost';
+import {useNextTask} from '../../useNextTask';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
@@ -251,10 +252,12 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     }
   };
 
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.POI, ready);
+
   useTaskFooter(
     {
       previousLabel: t('poi.previous'),
-      nextLabel: t('tasks.page.backToHome'),
+      ...nextLabels,
       nextDisabled: false,
       remaining: issues,
       pendingLabel: pullFound ? (review ? null : t(cerner ? 'poi.footer.acknowledge' : 'poi.footer.review')) : t('poi.footer.validate'),
@@ -263,7 +266,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     },
     {
       onPrevious: () => void goTo(ROUTE_ID.ENCOUNTER),
-      onNext: () => void goTo(ROUTE_ID.DASHBOARD),
+      onNext: () => void goTo(nextRoute),
       onShowIssues: form.showIssues
     }
   );

@@ -1,15 +1,16 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import i18n from 'i18next';
 import {beforeAll, beforeEach, vi} from 'vitest';
 import type {ApiClient} from '../../../api/ApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {CensusPullResponse, EhrVendor, OnboardingTaskDetail, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
+import type {CensusPullResponse, EhrVendor, OnboardingTaskDetail, OnboardingTaskKey, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
+import {queryClientWithTasks} from '../../taskStatusTestKit';
 import {POI_TASK} from './constants';
 import {PoiStep} from './PoiStep';
 
@@ -25,10 +26,11 @@ export function renderPoi(
   values: PoiTaskValues = {},
   evidence: TaskEvidence = {},
   status: OnboardingTaskDetail<typeof POI_TASK>['status'] = 'InProgress',
-  vendor: EhrVendor = 'Epic'
+  vendor: EhrVendor = 'Epic',
+  completed: OnboardingTaskKey[] = ['Facility', 'Server', 'Hsloc', 'Encounter']
 ) {
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={queryClientWithTasks(completed)}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>

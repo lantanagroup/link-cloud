@@ -184,6 +184,8 @@
       "edited": "Editado",
       "backShort": "Volver",
       "nextShort": "Siguiente",
+      "nextTask": "Siguiente: {{task}}",
+      "nextUnfinished": "Siguiente sin terminar: {{task}}",
       "backToHome": "Volver al inicio",
       "optional": "(opcional)",
       "downloadWorksheet": "Descargar hoja de trabajo",
@@ -855,7 +857,6 @@
       "savedExit": "Progreso guardado. Vuelva cuando NHSN haya respondido a la corrección de su plan de informes."
     },
     "previous": "Anterior",
-    "next": "Siguiente: Configurar la conexión del servidor",
     "nextHint": "Seleccione una zona horaria del centro y confirme el plan de informes para continuar.",
     "saved": {
       "complete": "Tarea completa",
@@ -999,7 +1000,6 @@
     },
     "fixBeforeLeaving": "Corrija los campos resaltados antes de salir.",
     "previous": "Anterior",
-    "next": "Siguiente: Asignar códigos de ubicación (HSLOC)",
     "saved": {
       "complete": "Tarea completa",
       "draft": "Borrador guardado"
@@ -1043,7 +1043,6 @@
     "title": "Asignar códigos de ubicación",
     "lead": "Asigne cada área de atención de su EHR a un código de ubicación de los CDC (HSLOC).",
     "previous": "Anterior",
-    "next": "Siguiente: Asignar códigos de encuentro",
     "add": "Agregar asignación",
     "viewReference": "Ver la tabla de referencia HSLOC",
     "option": "{{code}} · {{name}}",

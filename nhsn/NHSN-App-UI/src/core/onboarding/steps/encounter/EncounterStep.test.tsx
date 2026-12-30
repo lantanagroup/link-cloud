@@ -1,4 +1,4 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {QueryClientProvider} from '@tanstack/react-query';
 import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
@@ -12,6 +12,7 @@ import {NotificationProvider} from '../../../notifications/NotificationProvider'
 import {ROUTE_ID} from '../../../routing/constants';
 import {ENCOUNTER_TASK, MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
+import {queryClientWithTasks} from '../../taskStatusTestKit';
 import {EncounterStep} from './EncounterStep';
 import type {EncounterStepProps} from './types';
 
@@ -52,7 +53,7 @@ function renderStep(values: EncounterTaskValues = {}, client = new MockApiClient
   };
   const onSaved = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={queryClientWithTasks(['Facility', 'Server', 'Hsloc'])}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>
@@ -356,7 +357,7 @@ describe('EncounterStep', () => {
     await user.click(screen.getByRole('button', {name: 'Previous'}));
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
     await user.click(next);
-    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.POI}}));
   });
 
   it('downloads the worksheet, and says when it could not', async () => {

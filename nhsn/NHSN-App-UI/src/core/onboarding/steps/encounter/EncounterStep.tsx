@@ -4,7 +4,6 @@ import type {EncounterTaskValues, OnboardingTaskState} from '../../../api/contra
 import {Alert, Button, Chip, Link, PageHeader} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
-import {routeForTask} from '../../../routing/routes';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {
   ALERT_TONE,
@@ -28,6 +27,7 @@ import {useTaskFooter} from '../../TaskFooterHost';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {headerStatus} from '../../tasks/headerStatus';
 import {taskOverline} from '../../taskSteps';
+import {useNextTask} from '../../useNextTask';
 import {
   ADD_SYSTEM_NOTE_ID,
   ENCOUNTER_DEPENDENTS,
@@ -153,19 +153,21 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
     }
   };
 
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.ENCOUNTER);
+
   const goNext = () => {
     if (issues > 0) {
       form.showIssues();
       revealRow(check);
     } else {
-      void goTo(routeForTask(TASK_KEY.POI) ?? ROUTE_ID.DASHBOARD);
+      void goTo(nextRoute);
     }
   };
 
   useTaskFooter(
     {
       previousLabel: t('mapEncounterCodes.previous'),
-      nextLabel: t('tasks.page.nextTask', {task: t('tasks.titles.Poi')}),
+      ...nextLabels,
       nextDisabled: false,
       remaining: issues,
       pendingLabel: null,
