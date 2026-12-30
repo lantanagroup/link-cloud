@@ -32,6 +32,19 @@ describe('EditorHeaderComponent', () => {
     expect(heading().textContent?.trim()).toBe('lab-results-conformance');
   });
 
+  it('marks unsaved work by the status, and sets itself apart once the page scrolls under it', () => {
+    show('DRAFT', 'lab-results-conformance');
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.querySelector('.unsaved')).toBeNull();
+    expect(host.classList).not.toContain('stuck');
+    fixture.componentRef.setInput('unsaved', true);
+    fixture.componentRef.setInput('stuck', true);
+    fixture.detectChanges();
+    expect(host.querySelector('.unsaved')?.textContent?.trim()).toBe(text.unsaved);
+    expect(host.querySelector('.unsaved')?.getAttribute('role')).toBe('status');
+    expect(host.classList).toContain('stuck');
+  });
+
   it('says New rubric until an id is typed', () => {
     show('DRAFT', '');
     expect(heading().textContent?.trim()).toBe(text.newRubric);

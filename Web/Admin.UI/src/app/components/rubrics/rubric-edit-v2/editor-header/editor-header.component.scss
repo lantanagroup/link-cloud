@@ -1,6 +1,13 @@
 @use '../../rubric-v2-shared/tokens' as t;
 
-:host { display: block; }
+:host {
+  // stays in view while the page scrolls (the window scrolls, not a box inside it), over the cards below. Its layer
+  // stays under the app's navigation menus (link-nav-bar's dropdown is z-index 10), which open over the top of
+  // this page; our own More menu opens in Material's overlay, above both.
+  display: block; position: sticky; top: 0; z-index: 5; background: t.$bg;
+  transition: box-shadow .15s;
+}
+:host(.stuck) { box-shadow: 0 1px 0 t.$line, 0 4px 12px rgba(16, 24, 40, .06); }
 
 .container { max-width: 1480px; margin: 0 auto; padding: 0 32px; }
 
@@ -23,6 +30,10 @@ h1 {
 
 .actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
 rb-status-badge { margin-right: 4px; }
+.unsaved {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 600; color: t.$warning-ink;
+  &::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+}
 
 .btn {
   height: 38px; padding: 0 14px; font: 600 15px t.$font; border-radius: t.$radius; cursor: pointer;

@@ -354,11 +354,21 @@ export class ChecksCardComponent {
 
   // ---- list actions
 
+  /**
+   * Opens a form for a new check after the others, brought up to just below the sticky header so the whole form
+   * shows, with focus in its first field (the check id), so the user can start typing.
+   */
   protected addCheck(): void {
     if (this.atLimit() || this.readOnly()) {
       return;
     }
-    this.patch(`new-${++this.newCount}`, { draft: startCheck(this.definition(), this.settings()), open: true, tried: false });
+    const key = `new-${++this.newCount}`;
+    this.patch(key, { draft: startCheck(this.definition(), this.settings()), open: true, tried: false });
+    afterNextRender(() => {
+      const row = this.rowElement(key, -1);
+      row?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      row?.querySelector<HTMLElement>('.editor .control:not(:disabled)')?.focus({ preventScroll: true });
+    }, { injector: this.injector });
   }
 
   protected duplicate(index: number): void {

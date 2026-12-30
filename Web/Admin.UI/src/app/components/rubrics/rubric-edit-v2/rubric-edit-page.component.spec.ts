@@ -336,7 +336,37 @@ describe('RubricEditPageComponent', () => {
       expect(saveButton().disabled).toBeTrue();
       tick(500);
     }));
+
   });
+
+  describe('the header while scrolling', () => {
+    it('stays at the top and says when there are unsaved changes', fakeAsync(() => {
+      create();
+      open('piqi.patient', '1.2.0');
+      const el = fixture.nativeElement as HTMLElement;
+      const header = el.querySelector('rb-editor-header') as HTMLElement;
+      expect(getComputedStyle(header).position).toBe('sticky');
+      expect(el.querySelector('.unsaved')).toBeNull();
+      const title = el.querySelector('#ov-title') as HTMLTextAreaElement;
+      title.value = 'Patient basics';
+      title.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(el.querySelector('.unsaved')?.textContent?.trim()).toBe('Unsaved changes');
+    }));
+
+    it('keeps scroll targets and the side rail clear of the header, and lets go on leaving', fakeAsync(() => {
+      create();
+      open('piqi.patient', '1.2.0');
+      tick(50);
+      fixture.detectChanges();
+      const height = (fixture.nativeElement as HTMLElement).querySelector('rb-editor-header')!.getBoundingClientRect().height;
+      expect(document.documentElement.style.scrollPaddingTop).toBe(`${Math.round(height) + 16}px`);
+      expect((fixture.nativeElement as HTMLElement).style.getPropertyValue('--rv2-head-h')).toBe(`${Math.round(height)}px`);
+      fixture.destroy();
+      expect(document.documentElement.style.scrollPaddingTop).toBe('');
+    }));
+  });
+
   describe('leaving the page', () => {
     let api: FakeRubricEditorApi;
     const page = () => fixture.nativeElement as HTMLElement;

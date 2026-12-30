@@ -239,6 +239,8 @@ export const RUBRIC_V2_TEXT = {
     newRubric: 'New rubric',
     saveDraft: 'Save draft',
     nothingToSave: 'No changes to save',
+    /** Next to the status while the draft has edits not saved yet, so it shows wherever the page is scrolled. */
+    unsaved: 'Unsaved changes',
     publish: 'Publish version',
     publishHint: 'Publish this version',
     notReadyHint: 'Not ready to publish yet',

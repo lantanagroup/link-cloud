@@ -1,5 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, signal, viewChild
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, Subscription } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
@@ -61,6 +63,11 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly checksCard = viewChild(ChecksCardComponent);
+  private readonly header = viewChild(EditorHeaderComponent, { read: ElementRef });
+  private readonly headSentinel = viewChild<ElementRef<HTMLElement>>('headSentinel');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The page has scrolled past the top: the header sits over the cards. */
+  protected readonly headStuck = signal(false);
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly text = RUBRIC_V2_TEXT.page;
@@ -90,6 +97,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   constructor() {
     // the mockup's Figtree and Montserrat, as on the list page (opening the editor straight from a link skips the list)
     loadFonts(this.document);
+    effect(onCleanup => this.followHeader(onCleanup));
     inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
       // the route reuses this page for another version (e.g. after + New version)
       this.leaveWithoutAsking = false;
@@ -469,6 +477,36 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       // older Chromium and Safari still need returnValue set to show the prompt
       event.returnValue = '';
     }
+  }
+
+  /**
+   * Keeps what sits under the sticky header clear of it: the side rail sticks below it (--rv2-head-h), and every
+   * scroll into view (the rail's checklist, Go to, a revealed check, a focused field) stops below it, through the
+   * window's scroll-padding. Also tells the header once the page has scrolled under it.
+   */
+  private followHeader(onCleanup: (cleanup: () => void) => void): void {
+    const header = this.header()?.nativeElement as HTMLElement | undefined;
+    const sentinel = this.headSentinel()?.nativeElement;
+    if (!header || !sentinel) {
+      return;
+    }
+    const root = this.document.documentElement;
+    const measure = () => {
+      const height = header.offsetHeight;
+      this.host.nativeElement.style.setProperty('--rv2-head-h', `${height}px`);
+      root.style.scrollPaddingTop = `${height + 16}px`;
+    };
+    // now, then whenever the header changes height (its buttons wrap on a narrow window, the unsaved mark comes and goes)
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(header);
+    const scrolled = new IntersectionObserver(([entry]) => this.headStuck.set(!entry.isIntersecting));
+    scrolled.observe(sentinel);
+    onCleanup(() => {
+      resize.disconnect();
+      scrolled.disconnect();
+      root.style.removeProperty('scroll-padding-top');
+    });
   }
 
   /** Shows the issues card and moves focus to it, so a keyboard or screen-reader user lands on the list. */

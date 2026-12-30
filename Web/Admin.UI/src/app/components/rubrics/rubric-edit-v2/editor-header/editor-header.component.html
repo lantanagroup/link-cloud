@@ -5,6 +5,9 @@
       <!-- The rubric id names the version here; its description is edited in the Overview card. -->
       <h1 [class.is-placeholder]="!heading()">{{ heading() || text.newRubric }}</h1>
       <div class="actions">
+        @if (unsaved()) {
+          <span class="unsaved" role="status">{{ text.unsaved }}</span>
+        }
         <rb-status-badge [status]="status()" />
         <app-actions-menu [sections]="menuSections()" [label]="text.moreActions" (action)="action.emit($event)" />
         @if (status() === 'DRAFT') {

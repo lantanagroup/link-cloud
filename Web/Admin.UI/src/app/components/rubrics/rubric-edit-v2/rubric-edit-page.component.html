@@ -1,6 +1,10 @@
 <div class="rv2">
   @if (store.version(); as version) {
+    <!-- leaves the window as the header sticks: the header then gets the line that sets it apart from the cards -->
+    <div #headSentinel aria-hidden="true"></div>
     <rb-editor-header
+      [stuck]="headStuck()"
+      [unsaved]="hasUnsavedWork()"
       [heading]="store.heading()"
       [status]="version.status"
       [menuSections]="store.menuSections()"

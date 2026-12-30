@@ -153,11 +153,13 @@ describe('ChecksCardComponent', () => {
     expect(toasts).toEqual(['Check id must be different']);
   });
 
-  it('adds a new check after the others once it is filled in', () => {
+  it('adds a new check after the others once it is filled in', async () => {
     create();
     button('+ Add a check').click();
     fixture.detectChanges();
+    await fixture.whenStable();
     expect(rows().length).toBe(4);
+    expect(document.activeElement?.id).withContext('focus in the new check\'s first field, its id').toBe('ckn3-id');
     typeInto('#ckn3-id', 'fourth');
     typeInto('#ckn3-expression', 'Patient.active');
     button('Save check').click();
