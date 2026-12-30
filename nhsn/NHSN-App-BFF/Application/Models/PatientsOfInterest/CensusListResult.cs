@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 
 public class CensusListResult
@@ -14,6 +16,9 @@ public class CensusPatient
     public string? Name { get; set; }
     public string? LastName { get; set; }
     public string? FirstName { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? AdmitDate { get; set; }
 }
 
 public class CensusListSummary

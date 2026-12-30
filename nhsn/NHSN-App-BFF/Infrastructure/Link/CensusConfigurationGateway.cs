@@ -33,7 +33,7 @@ internal sealed class CensusConfigurationGateway : ICensusConfigurationGateway
 
         if (current is null)
         {
-            var created = new CensusConfigApiModel { FacilityId = facilityId, ScheduledTrigger = scheduledTrigger };
+            var created = new CensusConfigApiModel { FacilityId = facilityId, ScheduledTrigger = scheduledTrigger, Enabled = false };
             var createResponse = await _censusClient.CreateCensusConfigAsync(created, cancellationToken);
             LinkResponseHandler.Require(createResponse, ServiceName, nameof(SaveAcquisitionFrequencyAsync));
             return;

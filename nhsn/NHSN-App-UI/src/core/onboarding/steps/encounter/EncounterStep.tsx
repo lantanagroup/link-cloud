@@ -1,10 +1,9 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useState, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {EncounterTaskValues, OnboardingTaskState} from '../../../api/contracts';
 import {Alert, Button, Chip, Link, PageHeader} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
-import {routeForTask} from '../../../routing/routes';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {
   ALERT_TONE,
@@ -14,18 +13,21 @@ import {
   ENCOUNTER_TASK,
   ICON_NAME,
   LINK_VARIANT,
+  WORKSHEET_DOWNLOAD,
   TASK_COMPLETE,
   TASK_KEY
 } from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
+import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
-import {isCheckComplete} from '../../tasks/taskCheck';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
+import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {headerStatus} from '../../tasks/headerStatus';
 import {taskOverline} from '../../taskSteps';
+import {useNextTask} from '../../useNextTask';
 import {
   ADD_SYSTEM_NOTE_ID,
   ENCOUNTER_DEPENDENTS,
@@ -38,20 +40,14 @@ import {addSystem, groupsOf, hasBlankSystem, mappingsFingerprint, removeRow, rem
 import type {EncounterStepProps} from './types';
 import './EncounterStep.css';
 
-export function EncounterStep({
-  facilityId,
-  header,
-  task,
-  onSaved,
-  onMoreInHelp,
-  onDownloadWorksheet,
-  onUploadWorksheet
-}: EncounterStepProps) {
+export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}: EncounterStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const {notifySuccess, dismissActions} = useNotifications();
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [issueRow, setIssueRow] = useState<{index: number} | null>(null);
+  const lastShownRow = useRef(-1);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [completedValues, setCompletedValues] = useState<EncounterTaskValues | null>(() =>
     task.status === TASK_COMPLETE ? task.values : null
@@ -83,7 +79,6 @@ export function EncounterStep({
   });
 
   const {values, check} = form;
-  useLeaveGuard(form.leave, isUnsaved(form.autosave.status.kind));
   const groups = groupsOf(values);
   const complete = isCheckComplete(check);
   const issues = new Set([...Object.keys(check.errors), ...check.missing]).size;
@@ -103,8 +98,11 @@ export function EncounterStep({
     dismissActions();
   }, [dismissActions]);
 
+  const focusAfterUndo = useFocusAfterUndo(form.rootRef);
+
   const undoChanges = () => {
     if (completedValues) {
+      focusAfterUndo();
       form.update(ENCOUNTER_FIELD.MAPPINGS, () => completedValues);
       notifySuccess(t('mapEncounterCodes.undone'));
     }
@@ -119,24 +117,57 @@ export function EncounterStep({
     });
   };
 
+  /** The row with a problem may be on another page of its table; each table opens the page that holds it. */
+  const revealRow = (problems: typeof check, after = -1) => {
+    const rowPrefix = `${ENCOUNTER_FIELD.MAPPINGS}[`;
+    const rows = [...Object.keys(problems.errors), ...problems.missing]
+      .filter(path => path.startsWith(rowPrefix))
+      .map(path => Number.parseInt(path.slice(rowPrefix.length), 10))
+      .sort((a, b) => a - b);
+    if (rows.length > 0) {
+      const index = rows.find(row => row > after) ?? rows[0];
+      lastShownRow.current = index;
+      setIssueRow({index});
+    }
+  };
+
+  // Each "Show me" moves on to the next problem row, then starts over.
+  const showNextIssue = () => {
+    form.showIssues();
+    revealRow(check, lastShownRow.current);
+  };
+
+  // A bad value holds the user here; a value still missing does not.
+  const leave = async () => {
+    const left = await form.leave();
+    if (!left) {
+      revealRow({errors: check.errors, missing: []});
+    }
+    return left;
+  };
+  useLeaveGuard(leave, isUnsaved(form.autosave.status.kind));
+
   const goTo = async (id: RouteId) => {
-    if (await form.leave()) {
+    if (await leave()) {
       void navigate({to: {id}});
     }
   };
 
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.ENCOUNTER);
+
   const goNext = () => {
     if (issues > 0) {
       form.showIssues();
+      revealRow(check);
     } else {
-      void goTo(routeForTask(TASK_KEY.POI) ?? ROUTE_ID.DASHBOARD);
+      void goTo(nextRoute);
     }
   };
 
   useTaskFooter(
     {
       previousLabel: t('mapEncounterCodes.previous'),
-      nextLabel: t('tasks.page.nextTask', {task: t('tasks.titles.Poi')}),
+      ...nextLabels,
       nextDisabled: false,
       remaining: issues,
       pendingLabel: null,
@@ -146,7 +177,7 @@ export function EncounterStep({
     {
       onPrevious: () => void goTo(ROUTE_ID.HSLOC),
       onNext: goNext,
-      onShowIssues: form.showIssues
+      onShowIssues: showNextIssue
     }
   );
 
@@ -159,7 +190,7 @@ export function EncounterStep({
           overline={taskOverline(t, TASK_KEY.ENCOUNTER)}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
           description={t('mapEncounterCodes.lead')}
-          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.ENCOUNTER} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_MAPPING} label={t('tasks.experts.mapping.name')} />}
           finish={{
             label: t('tasks.finish.label'),
@@ -196,6 +227,7 @@ export function EncounterStep({
             form={form}
             group={group}
             position={position}
+            issueRow={issueRow}
             onBrowse={() => setReferenceOpen(true)}
             onRemoveSystem={at => withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, at))}
             onRemoveRow={index => withUndo(t('mapEncounterCodes.mappingRemoved'), current => removeRow(current, index))}

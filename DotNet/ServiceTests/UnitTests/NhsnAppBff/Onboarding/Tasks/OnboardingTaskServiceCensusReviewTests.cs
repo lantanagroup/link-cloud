@@ -39,6 +39,7 @@ public class OnboardingTaskServiceCensusReviewTests
             Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),
             Mock.Of<IFacilityProvisioningService>(),
+            Mock.Of<ICernerCensusValidator>(),
             NullLogger<OnboardingTaskService>.Instance);
     }
 
@@ -46,7 +47,7 @@ public class OnboardingTaskServiceCensusReviewTests
     [Fact]
     public async Task UndefinedAnswer_Throws422WithInvalidOption_BeforeTheLockIsTaken()
     {
-        var act = () => _service.ReviewCensusAsync((CensusReviewAnswer)7, IfMatch);
+        var act = () => _service.ReviewCensusAsync((CensusReviewAnswer)7, null, IfMatch);
 
         var thrown = (await act.Should().ThrowAsync<OnboardingTaskValidationException>()).Which;
         thrown.Task.Should().Be(OnboardingTaskKey.Poi);
@@ -60,7 +61,7 @@ public class OnboardingTaskServiceCensusReviewTests
     {
         _userContext.Setup(u => u.IsFacilityAdmin).Returns(false);
 
-        var act = () => _service.ReviewCensusAsync((CensusReviewAnswer)7, IfMatch);
+        var act = () => _service.ReviewCensusAsync((CensusReviewAnswer)7, null, IfMatch);
 
         await act.Should().ThrowAsync<FacilityAdminRequiredException>();
     }

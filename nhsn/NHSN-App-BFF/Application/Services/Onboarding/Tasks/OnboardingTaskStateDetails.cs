@@ -11,6 +11,7 @@ public static class OnboardingTaskStateDetails
     public const string TaskNotStarted = "Save this task before running this action.";
     public const string ConnectionDetailsRequired = "Save a valid FHIR server base URL before testing the connection.";
     public const string CensusListsIncomplete = "Save all six valid list ids before pulling the census.";
+    public const string SftpLocationIncomplete = "Save a valid SFTP host and port before validating the census files.";
     public const string CensusPullRequired = "Pull the census and find all six lists before reviewing the results.";
     public const string ReportRequired = "Generate a test report before completing this task.";
     public const string AccurateReportRequired = "Mark at least one report accurate before completing this task.";

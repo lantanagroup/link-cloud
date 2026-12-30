@@ -46,6 +46,7 @@ public class OnboardingTaskServiceFacilityReadTests
             Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),
             Mock.Of<IFacilityProvisioningService>(),
+            Mock.Of<ICernerCensusValidator>(),
             NullLogger<OnboardingTaskService>.Instance);
 
         var detail = await service.GetTaskAsync(OnboardingTaskKey.Facility);

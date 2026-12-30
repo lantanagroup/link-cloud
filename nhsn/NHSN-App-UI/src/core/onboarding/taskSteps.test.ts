@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStartedStatus, isStepLocked, isTaskAvailable, isTaskId, nextTask, taskStatus} from './taskSteps';
+import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStartedStatus, isStepLocked, isTaskAvailable, isTaskId, nextTask, openTasksBeside, taskStatus} from './taskSteps';
 import type {TaskId, TaskProgress} from './taskSteps';
 
 const STEP_1_TASKS: TaskId[] = ['facility', 'server'];
@@ -111,6 +111,24 @@ describe('nextTask', () => {
 
   it('is nothing once every task is complete', () => {
     expect(nextTask(progress([...TASK_IDS]))).toBeUndefined();
+  });
+});
+
+describe('openTasksBeside', () => {
+  it('lists the unfinished open tasks in step order, without the current one', () => {
+    expect(openTasksBeside('facility', true, progress([...STEP_1_TASKS, 'hsloc'], ['encounter']))).toEqual(['encounter', 'poi', 'identity', 'mrn']);
+    expect(openTasksBeside('poi', false, progress([...STEP_1_TASKS, 'encounter']))).toEqual(['hsloc', 'identity', 'mrn']);
+  });
+
+  it('opens what finishing the current task unlocks', () => {
+    expect(openTasksBeside('facility', true, progress())).toEqual(['server']);
+    expect(openTasksBeside('server', true, progress(['facility']))).toEqual(STEP_2_TASKS);
+    expect(openTasksBeside('mrn', true, progress([...STEP_1_TASKS, 'hsloc', 'encounter', 'poi', 'identity']))).toEqual(['test']);
+  });
+
+  it('keeps locked what an unfinished current task blocks, even if it was saved as complete', () => {
+    expect(openTasksBeside('server', false, progress(STEP_1_TASKS))).toEqual([]);
+    expect(openTasksBeside('mrn', false, progress([...STEP_1_TASKS, ...STEP_2_TASKS]))).toEqual([]);
   });
 });
 

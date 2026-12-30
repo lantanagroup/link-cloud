@@ -6,7 +6,7 @@ import type {FacilityTaskValues, OnboardingTaskState, ReportingPlan, UserInfoRes
 import {Alert, Button, Chip, Dialog, Icon, PageHeader, Section, Select, Tooltip} from '../../../fields';
 import {useHelp} from '../../../help';
 import {useNotifications} from '../../../notifications/NotificationProvider';
-import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
+import {NAVIGATION_OUTCOME, ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_KEY} from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
@@ -14,6 +14,7 @@ import {hasFormatErrors, isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
+import {useNextTask} from '../../useNextTask';
 import {LEARN_TOPIC} from '../dashboard/constants';
 import {LearnMoreDialog} from '../dashboard/LearnMoreDialog';
 import type {LearnTopic} from '../dashboard/types';
@@ -24,8 +25,6 @@ import type {FacilityStatus} from './facilityInfo.constants';
 import {SaveChangesDialog} from './SaveChangesDialog';
 import {ReportingPlanTable} from './ReportingPlanTable';
 import './FacilityInfoScreen.css';
-
-type ExitDestination = typeof ROUTE_ID.DASHBOARD | typeof ROUTE_ID.SERVER;
 
 interface FacilityInfoFormProps {
   user: UserInfoResponse;
@@ -69,8 +68,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
   const {kind} = form.autosave.status;
   useLeaveGuard(form.leave, isUnsaved(kind));
   const [baseline, setBaseline] = useState<FacilityTaskValues | null | undefined>(undefined);
-  const [leaveTarget, setLeaveTarget] = useState<ExitDestination | null>(null);
-  const [discardedTarget, setDiscardedTarget] = useState<ExitDestination | null>(null);
+  const [leaveTarget, setLeaveTarget] = useState<RouteId | null>(null);
+  const [discardedTarget, setDiscardedTarget] = useState<RouteId | null>(null);
   useEffect(() => {
     if (baseline === undefined && tasks.data) {
       setBaseline(savedStatus === 'Complete' ? initialValues : null);
@@ -126,14 +125,15 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
     }));
   };
 
-  const goTo = (id: ExitDestination) => void navigate({to: {id}});
-  const requestLeave = (id: ExitDestination) => (editing ? setLeaveTarget(id) : goTo(id));
+  const goTo = (id: RouteId) => void navigate({to: {id}});
+  const requestLeave = (id: RouteId) => (editing ? setLeaveTarget(id) : goTo(id));
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.FACILITY);
 
   useTaskFooter(
     {
       previousLabel: t('facility.previous'),
       previousDisabled: navigating,
-      nextLabel: t('facility.next'),
+      ...nextLabels,
       nextDisabled: !canContinue || navigating,
       remaining: canContinue ? 0 : itemsLeft,
       remainingDetail: remainingNote,
@@ -144,7 +144,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
     },
     {
       onPrevious: () => requestLeave(ROUTE_ID.DASHBOARD),
-      onNext: () => requestLeave(ROUTE_ID.SERVER),
+      onNext: () => requestLeave(nextRoute),
       onShowIssues: showMe
     }
   );
@@ -160,6 +160,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
   };
   const undoEdits = () => {
     restoreBaseline();
+    document.getElementById(timeZone.id)?.focus();
     notifySuccess(t('facilityDetails.editing.undone'));
   };
   const discardAndLeave = () => {

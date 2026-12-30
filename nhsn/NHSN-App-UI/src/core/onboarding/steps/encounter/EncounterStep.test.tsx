@@ -1,5 +1,5 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {QueryClientProvider} from '@tanstack/react-query';
+import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -10,20 +10,23 @@ import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID} from '../../../routing/constants';
-import {ENCOUNTER_TASK} from '../../../shared/appConstants';
+import {ENCOUNTER_TASK, MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
+import {queryClientWithTasks} from '../../taskStatusTestKit';
 import {EncounterStep} from './EncounterStep';
 import type {EncounterStepProps} from './types';
 
 const stub = vi.hoisted(() => ({
   navigate: vi.fn(),
-  leaveGuard: vi.fn()
+  leaveGuard: vi.fn(),
+  saveBlob: vi.fn()
 }));
 
 vi.mock('../../../routing/RouterProvider', () => ({
   useRouter: () => ({navigate: stub.navigate}),
   useLeaveGuard: stub.leaveGuard
 }));
+vi.mock('../../../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
 
 const SYSTEM = 'https://mysite.org/fhir/encounter-type';
 const TARGET = 'http://www.ama-assn.org/go/cpt|99221';
@@ -50,7 +53,7 @@ function renderStep(values: EncounterTaskValues = {}, client = new MockApiClient
   };
   const onSaved = vi.fn();
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={queryClientWithTasks(['Facility', 'Server', 'Hsloc'])}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>
@@ -73,6 +76,7 @@ describe('EncounterStep', () => {
   beforeEach(() => {
     stub.navigate.mockClear();
     stub.leaveGuard.mockClear();
+    stub.saveBlob.mockClear();
     window.sessionStorage.clear();
     window.localStorage.clear();
   });
@@ -124,6 +128,62 @@ describe('EncounterStep', () => {
     expect(screen.queryByRole('button', {name: /^Remove mapping/})).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Undo'}));
     expect(screen.getAllByRole('textbox', {name: /^Encounter\.type code, mapping/})).toHaveLength(2);
+  });
+
+  it('pages the mappings, opening the page with a new row', async () => {
+    const user = userEvent.setup();
+    renderStep({
+      codeSystems: [SYSTEM],
+      mappings: Array.from({length: MAPPING_TABLE_PAGE_SIZE}, (_, at) => ({system: SYSTEM, code: `C${at}`, encounterType: TARGET}))
+    });
+    const codes = () => screen.getAllByRole('textbox', {name: /^Encounter\.type code, mapping/});
+    expect(screen.queryByRole('button', {name: 'Next page'})).toBeNull();
+
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+
+    expect(codes()).toHaveLength(1);
+    expect(screen.getByRole('textbox', {name: `Encounter.type code, mapping ${MAPPING_TABLE_PAGE_SIZE + 1}`})).toBeTruthy();
+
+    await user.click(screen.getByRole('button', {name: 'Previous page'}));
+    expect(codes()).toHaveLength(MAPPING_TABLE_PAGE_SIZE);
+  });
+
+  it.each(['Next: Configure Patient of Interest List', 'Show me', 'Previous'])(
+    'takes the user to a duplicate on a later page from %s',
+    async button => {
+      const user = userEvent.setup();
+      const count = MAPPING_TABLE_PAGE_SIZE + 3;
+      renderStep({
+        codeSystems: [SYSTEM],
+        mappings: Array.from({length: count}, (_, at) => ({system: SYSTEM, code: at === count - 1 ? 'C0' : `C${at}`, encounterType: TARGET}))
+      });
+      const name = `Encounter.type code, mapping ${count}`;
+      expect(screen.queryByRole('textbox', {name})).toBeNull();
+
+      await user.click(screen.getByRole('button', {name: button}));
+
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', {name})));
+      expect(screen.getByRole('textbox', {name}).closest('tr')?.className).toContain('nhsn-link__ds-table-row--invalid');
+      expect(stub.navigate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('steps through the problem rows across pages with repeated Show me', async () => {
+    const user = userEvent.setup();
+    const count = MAPPING_TABLE_PAGE_SIZE + 3;
+    renderStep({
+      codeSystems: [SYSTEM],
+      mappings: Array.from({length: count}, (_, at) => ({system: SYSTEM, code: at === 1 ? '' : at === count - 1 ? 'C0' : `C${at}`, encounterType: TARGET}))
+    });
+    const focused = (n: number) =>
+      waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', {name: `Encounter.type code, mapping ${n}`})));
+
+    await user.click(screen.getByRole('button', {name: 'Show me'}));
+    await focused(2);
+    await user.click(screen.getByRole('button', {name: 'Next missing item'}));
+    await focused(count);
+    await user.click(screen.getByRole('button', {name: 'Next missing item'}));
+    await focused(2);
   });
 
   it('holds Add Code System until the existing address is filled in', async () => {
@@ -297,6 +357,27 @@ describe('EncounterStep', () => {
     await user.click(screen.getByRole('button', {name: 'Previous'}));
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
     await user.click(next);
-    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.POI}}));
+  });
+
+  it('downloads the worksheet, and says when it could not', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const blob = new Blob(['x']);
+    const getWorksheet = vi.spyOn(client, 'getWorksheet');
+    getWorksheet.mockResolvedValueOnce(blob).mockRejectedValueOnce(new Error('offline'));
+    renderStep(READY, client);
+
+    await user.click(screen.getByRole('button', {name: 'Download worksheet'}));
+    await waitFor(() => expect(stub.saveBlob).toHaveBeenCalledWith(blob, 'encounter_mappings.xlsx'));
+    expect(getWorksheet).toHaveBeenCalledWith('encounter-mappings', i18n.language);
+
+    await user.click(screen.getByRole('button', {name: 'Download worksheet'}));
+    expect(await screen.findByText('The worksheet couldn’t be downloaded. Try again.')).toBeTruthy();
+    expect(
+      within(document.body).getAllByRole('button', {
+        name: 'Download worksheet'
+      })
+    ).toHaveLength(1);
   });
 });

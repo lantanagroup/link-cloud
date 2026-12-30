@@ -1,4 +1,4 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {QueryClientProvider} from '@tanstack/react-query';
 import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
@@ -13,6 +13,7 @@ import {NotificationProvider} from '../../../notifications/NotificationProvider'
 import {ROUTE_ID} from '../../../routing/constants';
 import {HSLOC_TASK, INVALID_FIELD_SELECTOR, MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
+import {queryClientWithTasks} from '../../taskStatusTestKit';
 import {HSLOC_PICKER_PAGE_SIZE, HSLOC_REFERENCE_PAGE_SIZE} from './constants';
 import {HslocStep} from './HslocStep';
 
@@ -38,7 +39,7 @@ function renderStep(
   status: OnboardingTaskDetail<typeof HSLOC_TASK>['status'] = 'InProgress'
 ) {
   render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={queryClientWithTasks(['Facility', 'Server'])}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>
@@ -159,7 +160,7 @@ describe('HslocStep', () => {
     expect(screen.getByText('No mappings yet. Select Add Mapping to start.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
   });
 
@@ -169,8 +170,17 @@ describe('HslocStep', () => {
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
 
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
+  });
+
+  it('on Next, once complete, opens the next unfinished task', async () => {
+    const user = userEvent.setup();
+    renderStep([mapping(1)]);
+
+    await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
+
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.ENCOUNTER}}));
   });
 
   it('goes back to the server task with no mappings', async () => {
@@ -292,6 +302,7 @@ describe('HslocStep', () => {
     expect(screen.getByText('Changes undone. Everything is as it was.')).toBeTruthy();
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
     expect(header.getByText('Complete')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', {name: 'Location.identifier value, mapping 1'}));
   });
 
   it('undoes a remove by putting the whole table back', async () => {

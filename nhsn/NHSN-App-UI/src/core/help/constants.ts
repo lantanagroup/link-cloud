@@ -1,4 +1,5 @@
-import {TASK_STATUS, type TaskKey, type TaskStatus} from '../shared/appConstants';
+import {ROUTE_ID, type RouteId} from '../routing/constants';
+import {TASK_STATUS, WORKSHEET_DOWNLOAD, type TaskKey, type TaskStatus, type WorksheetDownload} from '../shared/appConstants';
 import type {HelpTab} from '../shared/types';
 import type {TicketCategory} from './types';
 
@@ -56,8 +57,14 @@ export const WORKBOOK_STEPS = ['download', 'share', 'upload'] as const;
 /** The workbook's tabs, one per task that has a worksheet. */
 export const WORKBOOK_TABS = ['connection', 'locations', 'encounters', 'patientLists', 'facility', 'mrn'] as const;
 
-/** The two workbook downloads in the design; the BFF serves neither yet. */
 export const WORKBOOK_DOWNLOADS = ['downloadWorkbook', 'downloadFullWorkbook'] as const;
+
+export const ROUTE_WORKSHEET: Partial<Record<RouteId, WorksheetDownload>> = {
+  [ROUTE_ID.SERVER]: WORKSHEET_DOWNLOAD.SERVER,
+  [ROUTE_ID.HSLOC]: WORKSHEET_DOWNLOAD.HSLOC,
+  [ROUTE_ID.ENCOUNTER]: WORKSHEET_DOWNLOAD.ENCOUNTER,
+  [ROUTE_ID.POI]: WORKSHEET_DOWNLOAD.PATIENT_OF_INTEREST
+};
 
 /* ------------------------------------------------------------------ ticket form */
 
@@ -146,7 +153,7 @@ export const HELP_TEXT = {
   workbookTabName: (id: string) => `help.worksheetsView.workbookTabs.${id}.name`,
   workbookTabWho: (id: string) => `help.worksheetsView.workbookTabs.${id}.who`,
   worksheetsDownload: (key: string) => `help.worksheetsView.${key}`,
-  worksheetsUnavailable: 'help.worksheetsView.unavailable',
+  worksheetsLocked: 'dashboard.packet.locked',
   worksheetsCsvNote: 'help.worksheetsView.csvNote',
 
   ticketBack: 'help.ticket.back',

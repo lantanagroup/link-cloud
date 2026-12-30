@@ -1,4 +1,4 @@
-import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
@@ -15,6 +15,7 @@ import {TASK_STATUS_CHIP} from '../../tasks/constants';
 import {headerStatus} from '../../tasks/headerStatus';
 import {ServerStep} from './ServerStep';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
+import {queryClientWithTasks} from '../../taskStatusTestKit';
 import type {ServerStepProps} from './types';
 
 const stub = vi.hoisted(() => ({navigate: vi.fn(), leaveGuard: vi.fn()}));
@@ -50,7 +51,7 @@ function renderStep(
 ) {
   const onSaved = vi.fn();
   const {unmount} = render(
-    <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
+    <QueryClientProvider client={queryClientWithTasks(['Facility'])}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>
@@ -207,12 +208,19 @@ describe('ServerStep', () => {
     expect(screen.getByText('Complete 1 required item to test.')).toBeTruthy();
   });
 
+  it('shows the allowed range in the Max Retries and Max Concurrent Requests tips', () => {
+    renderStep(READY);
+
+    expect(screen.getByText('How many times NHSNLink retries a request that fails. Whole number from 0 to 10.')).toBeTruthy();
+    expect(screen.getByText('How many requests NHSNLink sends to your server at the same time. Whole number from 1 to 8.')).toBeTruthy();
+  });
+
   it.each([
     [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 8.'],
     [/^Max Concurrent Requests/, '9', 'Enter a whole number from 1 to 8.'],
     [/^Max Retries/, '-8', 'Enter a whole number from 0 to 10, or leave it blank.'],
     ['Days', '-5', 'Enter a whole number.'],
-    ['Days', '60', 'The lag can be up to 60 days.'],
+    ['Days', '60', 'Enter a whole number from 0 to 59.'],
     ['Hours', '-7', 'Enter a whole number from 0 to 23.'],
     ['Minutes', '-7', 'Enter a whole number from 0 to 59.']
   ])('keeps an out-of-range %s of %s and says what to enter', async (name, typed, message) => {
@@ -291,6 +299,7 @@ describe('ServerStep', () => {
     await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
 
     expect(hours.value).toBe('0');
+    expect(document.activeElement).toBe(hours);
     expect(header.getByText('Complete')).toBeTruthy();
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
   });
@@ -573,7 +582,7 @@ describe('ServerStep', () => {
         </ApiClientProvider>
       </QueryClientProvider>
     );
-    const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    const queryClient = queryClientWithTasks(['Facility']);
     const {rerender} = render(view(true));
     await user.type(screen.getByRole('textbox', {name: /FHIR Server Base URL/}), '/x');
 

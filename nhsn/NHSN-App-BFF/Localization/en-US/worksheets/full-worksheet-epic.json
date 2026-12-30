@@ -1,0 +1,75 @@
+{
+  "sheets": {
+    "server_info": {
+      "A1": "Set Up Server Connection",
+      "A2": "NHSNLink connects to your facility's electronic health record (EHR) system using application programming interfaces based on a standard called FHIR (Fast Healthcare Interoperability Resources). This allows the information needed for reporting to be pulled in securely. A few of the details required here are technical, like a server address and authentication setup, so you'll need help from your IT department or EHR vendor support to complete this step.",
+      "A3": "FHIR Server Information",
+      "B3": "Values",
+      "C3": "Required",
+      "D3": "Description",
+      "C4": "Yes",
+      "D4": "The FHIR base URL used to access your facility FHIR resources. Example: https://FHIR-HOSTNAME/fhir",
+      "C5": "Yes",
+      "D5": "NHSNLink is capable of querying resources concurrently for reported patients. This setting will throttle how many requests will run concurrently against your facility FHIR server. An empty value will set the value to 1.",
+      "C6": "No",
+      "D6": "If NHSNLink experiences an issue while querying your facility FHIR server, NHSNLink is capable of retrying requests. This setting will determine the maximum amount of retries NHSNLink can attempt for a given FHIR resource request. The value must be between 0 and 10.",
+      "C7": "Yes - If Max Acquisition is set",
+      "D7": "This setting specifies a window of time when NHSNLink is allowed to start querying your facility FHIR server for patient resources.",
+      "C8": "Yes - If Min Acquisition is set",
+      "D8": "This setting specifies a window of time when NHSNLink stops querying your facility FHIR server for patient resources.",
+      "C9": "No - but combined Days/Hours/Minutes must total > 0",
+      "D9": "A lag time can be applied for each patient being reported to ensure that data related to the visit has settled prior to acquiring it from the facility FHIR server. For example, applying a lag can ensure that enough time has passed so that lab results can be finalized, medication orders completed, etc. All scheduled reports will wait until each patient in the census is accounted for, even if the lag that's applied goes beyond a reporting period (monthly, daily, etc)",
+      "C10": "No - but combined Days/Hours/Minutes must total > 0",
+      "D10": "A lag time can be applied for each patient being reported to ensure that data related to the visit has settled prior to acquiring it from the facility FHIR server. For example, applying a lag can ensure that enough time has passed so that lab results can be finalized, medication orders completed, etc. All scheduled reports will wait until each patient in the census is accounted for, even if the lag that's applied goes beyond a reporting period (monthly, daily, etc)",
+      "C11": "No - but combined Days/Hours/Minutes must total > 0",
+      "D11": "A lag time can be applied for each patient being reported to ensure that data related to the visit has settled prior to acquiring it from the facility FHIR server. For example, applying a lag can ensure that enough time has passed so that lab results can be finalized, medication orders completed, etc. All scheduled reports will wait until each patient in the census is accounted for, even if the lag that's applied goes beyond a reporting period (monthly, daily, etc)"
+    },
+    "patient_of_interest": {
+      "A1": "Configure Patient of Interest List",
+      "A2": "The NHSN FHIR dQMs require a standardized cohort of patients from which to derive denominator and numerator data for surveillance measure evaluation. This cohort is defined as the “patients of interest” (POI). NHSNLink identifies the POI (via manual or automated means) and submits this list of patients as part of the daily or monthly FHIR bundle pulled for each facility that is reporting dQMs to NHSN. Below will guide you on the configuration steps needed for NHSNLink to acquire and maintain the POI.",
+      "A3": "Patient of Interest (POI) — FHIR List IDs and Census Frequency",
+      "B3": "Values",
+      "C3": "Required",
+      "D3": "Description",
+      "C4": "Yes",
+      "C5": "Yes",
+      "C6": "Yes",
+      "C7": "Yes",
+      "C8": "Yes",
+      "C9": "Yes",
+      "C10": "Yes - if Minutes not provided",
+      "D10": "This setting determines the frequency in which NHSNLink will attempt to get the latest census results.",
+      "C11": "Yes - if Hours not provided; must be ≥5 min if Hours is blank",
+      "D11": "This setting determines the frequency in which NHSNLink will attempt to get the latest census results."
+    },
+    "HSLOC": {
+      "A1": "Map Location Codes (HSLOC)",
+      "A2": "NHSN requires facilities map each patient care area in their facility to a CDC location code defined by NHSN (i.e., HSLOC) in order to report surveillance data collected from these areas. Information about CDC location mapping can be found in _hslocCodes tab. To support this, your IT department can gather your location codes as they appear in FHIR to HSLOC.",
+      "A3": "Your (local) Code",
+      "B3": "Location.identifier system",
+      "C3": "Location.identifier value",
+      "D3": "Hsloc Code",
+      "F3": "Required",
+      "F4": "Yes — at least one complete mapping required"
+    },
+    "_hslocCodes": {
+      "A1": "Codes",
+      "B1": "Location",
+      "C1": "CDC_label"
+    },
+    "encounter_mappings": {
+      "A1": "Map Encounter Codes",
+      "A2": "The NHSN FHIR dQMs conform to the FHIR US Core implementation guide. This guide is a set of rules and best practices that help healthcare providers share patient information across the United States. In this rule set, all patient FHIR Encounters must have an Encounter Type (e.g., hospital admission, emergency department patient visit, admission to observation) that maps to Patient Encounter Procedure SNOMED or CPT codes. Below is a form to associate your local Encounter.type codes to their corresponding SNOMED or CPT codes.",
+      "A3": "Encounter.type Code System",
+      "B3": "Local Encounter.type Code",
+      "C3": "Reference Code System",
+      "D3": "Reference Code"
+    },
+    "facility_identity": {
+      "A1": "Confirm Facility’s Identity",
+      "A2": "If your healthcare organization has more than one facility, FHIR data can be shared across the health system. NHSN needs to determine which facility in the healthcare organization each patient or encounter belongs to. To address this, use the worksheet or tool below so that you are reporting for a single facility (your NHSN OrgID).",
+      "A3": "A. Resolution Method - (The method used to resolve which FHIR Location resources belong to the reporting facility.)",
+      "A4": "Facility Identity — Resolution Method"
+    }
+  }
+}

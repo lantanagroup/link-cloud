@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
 
@@ -44,8 +45,6 @@ internal sealed class SftpConfigurationPayload
 
     // A facility only ever has one acquisition type through this screen. Left null/default on the
     // nested entry itself: RemoteDirectory inherits the connection-level directory, and
-    // FileNamePattern/ParsingConfiguration fall back to Data Acquisition's default parser for
-    // Census + CernerCCLExtract.
     public List<SftpAcquisitionTypeConfigurationPayload> AcquisitionConfigurations { get; init; } =
     [
         new SftpAcquisitionTypeConfigurationPayload()
@@ -56,6 +55,7 @@ internal sealed class SftpAcquisitionTypeConfigurationPayload
 {
     public string AcquisitionType { get; init; } = "Census";
     public string SubType { get; init; } = "CernerCCLExtract";
+    public string FileNamePattern { get; init; } = NhsnAppConstants.Poi.CensusFileNamePattern;
 }
 
 internal sealed class SftpCredentialsPayload

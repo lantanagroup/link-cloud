@@ -1,11 +1,9 @@
 import {useId, useState} from 'react';
-import {useQuery} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
-import {useApiClient} from '../api/ApiClientContext';
 import {Alert, Button, Select, TextField} from '../fields';
 import type {SelectOption} from '../fields';
 import {useNotifications} from '../notifications/NotificationProvider';
-import {HELP_STEP_TASKS, I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT, QUERY_KEYS, TEXT_FIELD_TYPE} from '../shared/appConstants';
+import {HELP_STEP_TASKS, I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT, TEXT_FIELD_TYPE} from '../shared/appConstants';
 import {
   focusOnMount,
   HELP_TEXT,
@@ -20,6 +18,7 @@ import {
 } from './constants';
 import type {SubmitTicket, TicketCategory, TicketDraft, TicketField, TicketValues} from './types';
 import {validateTicket} from './ticketValidation';
+import {useUserInfo} from './useUserInfo';
 
 export interface TicketViewProps {
   draft: TicketDraft;
@@ -32,10 +31,9 @@ const TASK_VALUES: readonly string[] = [TICKET_TASK_GENERAL, ...Object.values(HE
 /** The ServiceNow ticket form: who is asking, what it is about, and what went wrong. */
 export function TicketView({draft, onSubmit}: TicketViewProps) {
   const {t} = useTranslation(I18N_NS_ONBOARDING);
-  const api = useApiClient();
   const {notifySuccess, notifyError} = useNotifications();
   const notConnectedId = useId();
-  const user = useQuery({queryKey: [QUERY_KEYS.USER_INFO], queryFn: () => api.getUserInfo(), staleTime: Infinity});
+  const user = useUserInfo();
   const {setValues, sending, setSending} = draft;
   const initialValues: TicketValues = {
     name: user.data?.name ?? '',

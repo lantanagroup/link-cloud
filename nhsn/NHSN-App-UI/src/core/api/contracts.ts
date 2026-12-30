@@ -1,6 +1,10 @@
+import type {WORKSHEET_ID} from '../shared/appConstants';
+
 export type AccessState = 'Allowed' | 'MissingFacility' | 'MissingRequiredRole';
 
 export type EhrVendor = 'Epic' | 'Cerner';
+
+export type WorksheetId = (typeof WORKSHEET_ID)[keyof typeof WORKSHEET_ID];
 
 export type OnboardingStatus =
   | 'NotStarted'
@@ -143,6 +147,7 @@ export interface CensusPatient {
   name?: string;
   lastName?: string;
   firstName?: string;
+  admitDate?: string;
 }
 
 export interface CensusListResult {
@@ -521,6 +526,8 @@ export interface ConnectionTestSummary {
 export interface CensusPullSummary {
   allListsFound: boolean;
   failedListKey?: CensusListKey;
+  fileCount?: number;
+  patientCount?: number;
   pulledOn: string;
   isCurrent: boolean;
 }
@@ -580,6 +587,11 @@ export interface EncounterTaskValues {
 export interface PoiTaskValues {
   patientListIds?: Partial<Record<CensusListKey, string>>;
   acquisitionFrequency?: string;
+  vendor?: EhrVendor;
+  sftpHost?: string;
+  sftpPort?: number;
+  sftpRemoteDirectory?: string;
+  removeFilesAfterProcessing?: boolean;
 }
 
 export type IdentityMethod = 'managing-org' | 'location-type' | 'location-identifier' | 'custom-fhir-path';
@@ -632,6 +644,19 @@ export interface CensusListSummary {
   listKey: CensusListKey;
   found: boolean;
   patientCount?: number;
+}
+
+export interface CernerCensusFile {
+  fileName: string;
+  readable: boolean;
+  patientCount: number;
+  patients: CensusPatient[];
+}
+
+export interface CernerCensusResponse extends TaskSaved {
+  result: ConnectionResult;
+  allFilesRead: boolean;
+  files: CernerCensusFile[];
 }
 
 export interface CensusPullResponse extends TaskSaved {

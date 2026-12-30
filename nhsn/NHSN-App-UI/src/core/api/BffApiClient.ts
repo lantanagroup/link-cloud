@@ -12,6 +12,7 @@ import type {
   CensusPatient,
   CensusPullResponse,
   CensusReviewAnswer,
+  CernerCensusResponse,
   CommitResult,
   ConnectionResult,
   ConnectionTestResponse,
@@ -51,7 +52,8 @@ import type {
   TaskValuesByKey,
   Timezone,
   UserInfoResponse,
-  VendorProfile
+  VendorProfile,
+  WorksheetId
 } from './contracts';
 import {IF_MATCH_HEADER, PATIENTS_OF_INTEREST_ROUTE, TASK_ACTION_ROUTE, TASK_DETAILS_ROUTE} from '../shared/appConstants';
 
@@ -88,8 +90,9 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async exportDraft(): Promise<Blob> {
-    const {data} = await this.http.get<Blob>('/onboarding/export', BLOB_OPTIONS);
+  async getWorksheet(id: WorksheetId, locale: string): Promise<Blob> {
+    const query = new URLSearchParams({[WORKSHEET_LOCALE_PARAM]: locale});
+    const {data} = await this.http.get<Blob>(`/worksheets/${encodeURIComponent(id)}?${query}`, BLOB_OPTIONS);
     return data;
   }
 
@@ -149,8 +152,16 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null): Promise<TaskSaved> {
-    const {data} = await this.http.post<TaskSaved>('/onboarding/tasks/poi/census-review', {answer}, {
+  async validateCernerCensus(credentials: SftpCredentials, rowVersion: string | null): Promise<CernerCensusResponse> {
+    const {data} = await this.http.post<CernerCensusResponse>('/onboarding/tasks/poi/sftp-validation', credentials, {
+      headers: ifMatch(rowVersion),
+      timeoutMs: CENSUS_PULL_TIMEOUT_MS
+    });
+    return data;
+  }
+
+  async reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null, usernameHash?: string): Promise<TaskSaved> {
+    const {data} = await this.http.post<TaskSaved>('/onboarding/tasks/poi/census-review', {answer, usernameHash}, {
       headers: ifMatch(rowVersion)
     });
     return data;
@@ -308,6 +319,19 @@ export class BffApiClient implements ApiClient {
 
   async exportAllPatientLists(language: string): Promise<Blob> {
     const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
+    return data;
+  }
+
+  async exportSftpFile(fileName: string, language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/sftp-files/${encodeURIComponent(fileName)}/export?locale=${encodeURIComponent(language)}`,
+      BLOB_OPTIONS
+    );
+    return data;
+  }
+
+  async exportAllSftpFiles(language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/sftp-files/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
     return data;
   }
 
@@ -497,15 +521,6 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  // TODO(worksheets): serve GET /worksheets/encounter-mappings from here once the worksheet work is implemented.
-  getEncounterWorksheet(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.ENCOUNTER_WORKSHEET);
-  }
-
-  getHslocWorksheet(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.HSLOC_WORKSHEET);
-  }
-
   async getCensusInstructionsPdf(vendor: string): Promise<Blob> {
     const {data} = await this.http.get<Blob>(`/static/census-instructions/${encodeURIComponent(vendor)}`, BLOB_OPTIONS);
     return data;
@@ -513,6 +528,8 @@ export class BffApiClient implements ApiClient {
 }
 
 const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
+
+const WORKSHEET_LOCALE_PARAM = 'locale';
 
 /** The task list as the BFF wraps it, on GET /onboarding/tasks and PUT /onboarding/vendor. */
 interface TasksResponse<T = OnboardingTaskState> {
@@ -529,9 +546,7 @@ function ifMatch(rowVersion: string | null): Record<string, string> | undefined 
 }
 
 const UNAVAILABLE_ROUTE = {
-  MEASURES: 'GET /reference/measures',
-  ENCOUNTER_WORKSHEET: 'GET /worksheets/encounter-mappings',
-  HSLOC_WORKSHEET: 'GET /worksheets/hsloc-mappings'
+  MEASURES: 'GET /reference/measures'
 } as const;
 
 /** Thrown in place of a request to a route NHSN-App-BFF does not serve yet. */

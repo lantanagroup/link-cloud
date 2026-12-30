@@ -10,7 +10,7 @@ import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
 import {mockFacilityStatus} from './facilityTask';
-import {mockCensusPull, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
+import {MOCK_CERNER_FILES, mockCensusPull, mockCernerValidation, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
 import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './serverTask';
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
@@ -181,7 +181,9 @@ export class MockApiClient implements ApiClient {
       key: task,
       status: state?.status ?? 'Ready',
       rowVersion: row ? mockRowVersion(row.version) : null,
-      values: (row?.values ?? (task === 'Test' || task === 'Status' ? null : {})) as C.OnboardingTaskDetail<K>['values'],
+      values: (task === 'Poi'
+        ? {...(row?.values as object), vendor: this.storedVendor()}
+        : (row?.values ?? (task === 'Test' || task === 'Status' ? null : {}))) as C.OnboardingTaskDetail<K>['values'],
       evidence: mockEvidence(task, row)
     };
   }
@@ -236,11 +238,19 @@ export class MockApiClient implements ApiClient {
     return {...saved, allListsFound: pull.allListsFound, failedListKey: pull.failedListKey, lists};
   }
 
-  async reviewCensus(answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
+  async validateCernerCensus(credentials: C.SftpCredentials, rowVersion: string | null): Promise<C.CernerCensusResponse> {
+    await tick();
+    const row = this.requireVersion('Poi', rowVersion);
+    const {pull, response} = await mockCernerValidation((row?.values ?? {}) as C.PoiTaskValues, credentials.username);
+    const saved = this.writeTaskRow('Poi', {...bumped(row), censusPull: pull, censusReview: undefined, status: TASK_IN_PROGRESS});
+    return {...saved, ...response};
+  }
+
+  async reviewCensus(answer: C.CensusReviewAnswer, rowVersion: string | null, usernameHash?: string): Promise<C.TaskSaved> {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
     const values = (row?.values ?? {}) as C.PoiTaskValues;
-    if (!row?.censusPull?.allListsFound) {
+    if (!row?.censusPull?.allListsFound || (row.censusPull.usernameHash && row.censusPull.usernameHash !== usernameHash)) {
       throw new HttpError(HTTP_STATUS.conflict, '/onboarding/tasks/poi/census-review');
     }
     const censusReview: MockCensusReview = {answer, reviewedOn: new Date().toISOString(), valuesKey: row.censusPull.valuesKey};
@@ -288,14 +298,9 @@ export class MockApiClient implements ApiClient {
     return {accepted: true, cellErrors: [], fieldsImported: 0, totalFields: 17};
   }
 
-  // The one call this mock will not answer. The import package is the vendor's reviewed
-  // documents, copied byte for byte out of the BFF's StaticAssets - a facility extracts the
-  // real sheet and the real instructions, so there is nothing here that could stand in for
-  // them. Faking it would produce a zip of invented files, which is worse than no download.
-  // Switch the harness to live mode to exercise this against the BFF.
-  async exportDraft(): Promise<Blob> {
+  async getWorksheet(id: C.WorksheetId): Promise<Blob> {
     await tick();
-    throw new Error('The import package is served by the BFF. Switch the harness to live mode to download it.');
+    throw new Error(`The ${id} worksheet is served by the BFF. Switch the harness to live mode to download it.`);
   }
 
   async completeOnboarding(): Promise<C.CommitResult> {
@@ -461,6 +466,21 @@ export class MockApiClient implements ApiClient {
   async exportAllPatientLists(): Promise<Blob> {
     await tick();
     throw new Error('The zip of all lists is built by the BFF. Switch the harness to live mode to download it.');
+  }
+
+  async exportSftpFile(fileName: string): Promise<Blob> {
+    await tick();
+    const file = MOCK_CERNER_FILES.find(candidate => candidate.fileName === fileName);
+    if (!file) {
+      throw new Error('That file is not part of the last validation.');
+    }
+    const rows = file.patients.map(patient => `${patient.id},${patient.lastName},${patient.firstName},${patient.admitDate}`);
+    return new Blob([['FHIR Patient ID,Last name,First name,Admit date', ...rows].join('\n')], {type: 'text/csv'});
+  }
+
+  async exportAllSftpFiles(): Promise<Blob> {
+    await tick();
+    throw new Error('The zip of all files is built by the BFF. Switch the harness to live mode to download it.');
   }
 
   async listSftpFiles(): Promise<C.SftpFile[]> {
@@ -856,20 +876,6 @@ export class MockApiClient implements ApiClient {
     await tick();
     const body = 'Simulated Location Org Resolution PDF.\n\nNo backend is connected in mock mode — against the real BFF this downloads the actual instructions PDF.';
     return new Blob([body], {type: 'text/plain;charset=utf-8'});
-  }
-
-  async getHslocWorksheet(): Promise<Blob> {
-    await tick();
-    return new Blob(['Simulated HSLOC mapping worksheet.\n\nNo backend is connected in mock mode — against the real BFF this downloads HSLOC_mappings.xlsx.'], {
-      type: 'text/plain;charset=utf-8'
-    });
-  }
-
-  async getEncounterWorksheet(): Promise<Blob> {
-    await tick();
-    return new Blob(['Simulated Encounter mapping worksheet.\n\nNo backend is connected in mock mode — against the real BFF this downloads encounter_mappings.xlsx.'], {
-      type: 'text/plain;charset=utf-8'
-    });
   }
 
   async getCensusInstructionsPdf(vendor: string): Promise<Blob> {

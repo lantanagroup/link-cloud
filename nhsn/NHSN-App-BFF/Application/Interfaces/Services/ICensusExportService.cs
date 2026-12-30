@@ -13,4 +13,8 @@ public interface ICensusExportService
 
     // All six lists as a zip holding one such CSV per list, in slot order.
     Task<ExportFile> ExportAllAsync(string? locale, CancellationToken cancellationToken = default);
+
+    Task<ExportFile?> ExportSftpFileAsync(string fileName, string? locale, CancellationToken cancellationToken = default);
+
+    Task<ExportFile?> ExportAllSftpFilesAsync(string? locale, CancellationToken cancellationToken = default);
 }

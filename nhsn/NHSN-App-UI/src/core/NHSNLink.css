@@ -39,11 +39,13 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  overflow: auto;
 }
 
 .nhsn-link__shell-body {
   flex: 1;
   min-height: 0;
+  overflow: auto;
   position: relative;
 }
 
@@ -133,10 +135,16 @@
 }
 
 .nhsn-link,
+.nhsn-link *,
+.nhsn-link *::before,
+.nhsn-link *::after {
+  box-sizing: border-box;
+}
+
+.nhsn-link,
 .nhsn-link * {
   scrollbar-width: thin;
   scrollbar-color: var(--nhsn-scrollbar-thumb) transparent;
-  box-sizing: border-box;
 }
 
 .nhsn-link::-webkit-scrollbar,
@@ -1290,11 +1298,6 @@
 }
 
 @media (max-width: 768px) {
-  .nhsn-link {
-    height: auto;
-    overflow: visible;
-  }
-
   .nhsn-link__layout {
     grid-template-columns: 1fr;
     height: auto;
@@ -4036,6 +4039,23 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-ink-2);
 }
 
+.nhsn-link__mapping-table .nhsn-link__ds-table-scroll {
+  max-height: 480px;
+  overflow: auto;
+}
+
+.nhsn-link .nhsn-link__mapping-table .k-grid,
+.nhsn-link .nhsn-link__mapping-table .k-grid :is(.k-grid-container, .k-grid-content, .k-grid-aria-root) {
+  overflow: visible;
+}
+
+.nhsn-link .nhsn-link__mapping-table .k-grid .k-table-th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--nhsn-surface-2);
+}
+
 .nhsn-link__ds-pager {
   display: flex;
   flex-wrap: wrap;
@@ -4420,9 +4440,8 @@ a.nhsn-link__report-results-link {
   gap: var(--nhsn-task-stack-gap);
   box-sizing: border-box;
   width: 100%;
-  max-width: var(--nhsn-task-page-max);
+  overflow: auto;
   min-width: 0;
-  margin: 0 auto;
 }
 
 /* ---------------------------------------------- Section  */
@@ -4569,6 +4588,18 @@ a.nhsn-link__report-results-link {
   gap: var(--s-2);
 }
 
+.nhsn-link__truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nhsn-link__ds-step-card-top > .nhsn-link__ds-chip {
+  flex-shrink: 0;
+}
+
 .nhsn-link__ds-step-card-step {
   font: 800 var(--fs-xs) / var(--lh-xs) var(--nhsn-font);
   letter-spacing: 0.08em;
@@ -4626,6 +4657,7 @@ a.nhsn-link__report-results-link {
 
 .nhsn-link__ds-step-card-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -4642,6 +4674,15 @@ a.nhsn-link__report-results-link {
   text-decoration-color: var(--nhsn-border-2);
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-step-card-link,
+.nhsn-link__ds-step-card-label {
+  min-width: 0;
+}
+
+.nhsn-link .nhsn-link__ds-step-card-link .k-button-text {
+  display: contents;
 }
 
 .nhsn-link__ds-step-card-link:hover {
@@ -4661,13 +4702,14 @@ a.nhsn-link__report-results-link {
 
 .nhsn-link__ds-step-card-name {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 0 6px;
 }
 
 .nhsn-link__ds-step-card-support {
   display: inline-flex;
+  flex-shrink: 0;
   gap: var(--s-1);
   color: var(--nhsn-ink-2);
 }

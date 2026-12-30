@@ -14,7 +14,7 @@ export class TestAuthApiClient implements ApiClient {
   // Every method delegates; the header is attached by the interceptor below.
   getUserInfo = () => this.inner.getUserInfo();
   importDraft: ApiClient['importDraft'] = file => this.inner.importDraft(file);
-  exportDraft = () => this.inner.exportDraft();
+  getWorksheet: ApiClient['getWorksheet'] = (id, locale) => this.inner.getWorksheet(id, locale);
   completeOnboarding = () => this.inner.completeOnboarding();
   getCommitState = () => this.inner.getCommitState();
 
@@ -25,7 +25,8 @@ export class TestAuthApiClient implements ApiClient {
     this.inner.saveOnboardingTask(task, values, rowVersion, options);
   testServerConnection: ApiClient['testServerConnection'] = (rowVersion, signal) => this.inner.testServerConnection(rowVersion, signal);
   pullCensus: ApiClient['pullCensus'] = rowVersion => this.inner.pullCensus(rowVersion);
-  reviewCensus: ApiClient['reviewCensus'] = (answer, rowVersion) => this.inner.reviewCensus(answer, rowVersion);
+  validateCernerCensus: ApiClient['validateCernerCensus'] = (credentials, rowVersion) => this.inner.validateCernerCensus(credentials, rowVersion);
+  reviewCensus: ApiClient['reviewCensus'] = (answer, rowVersion, usernameHash) => this.inner.reviewCensus(answer, rowVersion, usernameHash);
   completeOnboardingTask: ApiClient['completeOnboardingTask'] = task => this.inner.completeOnboardingTask(task);
   selectVendor: ApiClient['selectVendor'] = vendor => this.inner.selectVendor(vendor);
   renameFacility: ApiClient['renameFacility'] = async facilityName => {
@@ -50,6 +51,8 @@ export class TestAuthApiClient implements ApiClient {
   getPatientListPage: ApiClient['getPatientListPage'] = (k, p) => this.inner.getPatientListPage(k, p);
   exportPatientList: ApiClient['exportPatientList'] = (k, language) => this.inner.exportPatientList(k, language);
   exportAllPatientLists: ApiClient['exportAllPatientLists'] = language => this.inner.exportAllPatientLists(language);
+  exportSftpFile: ApiClient['exportSftpFile'] = (fileName, language) => this.inner.exportSftpFile(fileName, language);
+  exportAllSftpFiles: ApiClient['exportAllSftpFiles'] = language => this.inner.exportAllSftpFiles(language);
   listSftpFiles = () => this.inner.listSftpFiles();
   testSftpConnection: ApiClient['testSftpConnection'] = c => this.inner.testSftpConnection(c);
   saveSftpCredentials: ApiClient['saveSftpCredentials'] = c => this.inner.saveSftpCredentials(c);
@@ -92,8 +95,6 @@ export class TestAuthApiClient implements ApiClient {
   getJwksInstructionsPdf: ApiClient['getJwksInstructionsPdf'] = vendor =>
     this.inner.getJwksInstructionsPdf(vendor);
   getLocationOrgResolutionPdf = () => this.inner.getLocationOrgResolutionPdf();
-  getHslocWorksheet = () => this.inner.getHslocWorksheet();
-  getEncounterWorksheet = () => this.inner.getEncounterWorksheet();
   getCensusInstructionsPdf: ApiClient['getCensusInstructionsPdf'] = vendor =>
     this.inner.getCensusInstructionsPdf(vendor);
 }

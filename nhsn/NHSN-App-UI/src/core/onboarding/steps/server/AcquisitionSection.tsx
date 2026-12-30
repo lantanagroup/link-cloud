@@ -34,7 +34,7 @@ export function AcquisitionSection({concurrent, retries, minPull, maxPull, lag}:
           binding={retries}
           limits={MAX_RETRIES_RANGE}
           recommended={RECOMMENDED.MAX_RETRIES}
-          info={t('server.acquisition.maxRetriesInfo')}
+          info={t('server.acquisition.maxRetriesInfo', MAX_RETRIES_RANGE)}
           optional={optional}
         />
       </div>

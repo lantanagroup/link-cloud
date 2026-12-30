@@ -26,7 +26,7 @@
       "body": "Some tasks require information from technical or clinical experts within your organization. We’ll help you identify the right contributors and collect what you need.",
       "worksheets": {
         "title": "Collecting information",
-        "body": "Download and share worksheets (CSV) with the appropriate experts, then upload the completed files to populate the related fields.",
+        "body": "Download and share worksheets (Excel) with the appropriate experts, then upload the completed files to populate the related fields.",
         "link": "Collecting information"
       },
       "experts": {
@@ -448,7 +448,10 @@
         "label": "Configure Patient of Interest List",
         "lead": "Tell NHSNLink which EHR patient lists hold your patients, then check the census it pulls from them.",
         "done": "Six FHIR List IDs, a Census Acquisition Frequency, all lists located, and the census results confirmed valid.",
-        "who": "Whoever built the patient lists in your EHR."
+        "who": "Whoever built the patient lists in your EHR.",
+        "leadCerner": "Tell NHSNLink where your census extract files are, then check the patients it reads from them.",
+        "doneCerner": "The SFTP details, a Census Acquisition Frequency, every census file read, and the census results acknowledged.",
+        "whoCerner": "Whoever sets up the census extract in your EHR."
       },
       "identity": {
         "label": "Confirm Your Facility’s Identity",
@@ -539,7 +542,6 @@
       },
       "downloadWorkbook": "Download the workbook",
       "downloadFullWorkbook": "Download full workbook (.xlsx)",
-      "unavailable": "Not available yet.",
       "csvNote": "CSV files with the columns section, key, value, extra are also accepted."
     }
   },
@@ -652,7 +654,6 @@
       "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
     },
     "previous": "Previous",
-    "next": "Next: Set Up Server Connection",
     "nextHint": "Select a facility time zone and acknowledge the reporting plan to continue.",
     "saved": {
       "complete": "Task complete",
@@ -792,12 +793,10 @@
       "lagMinutesRequired": "Enter minutes. Use 0 for none.",
       "lagDaysInvalid": "Enter a whole number.",
       "lagPartInvalid": "Enter a whole number from {{min}} to {{max}}.",
-      "lagTooLong": "The lag can be up to 60 days.",
       "authRequired": "Confirm that IT has completed authentication."
     },
     "fixBeforeLeaving": "Fix the highlighted fields before leaving.",
     "previous": "Previous",
-    "next": "Next: Map Location Codes (HSLOC)",
     "saved": {
       "complete": "Task complete",
       "draft": "Draft saved"
@@ -851,6 +850,7 @@
       "taskNotStarted": "Fill in this task before running this action.",
       "connectionDetailsRequired": "Enter a valid FHIR server base URL before testing the connection.",
       "censusListsIncomplete": "Enter all six list IDs before pulling the census.",
+      "sftpLocationIncomplete": "Enter a valid SFTP host and port before validating the census files.",
       "censusPullRequired": "Pull the census and find all six lists before reviewing the results.",
       "reportRequired": "Generate a test report first.",
       "accurateReportRequired": "Mark at least one report as accurate first.",
@@ -894,10 +894,20 @@
       "backShort": "Back",
       "nextShort": "Next",
       "nextTask": "Next: {{task}}",
+      "nextUnfinished": "Next unfinished: {{task}}",
       "backToHome": "Back to Home",
       "optional": "(optional)",
       "downloadWorksheet": "Download worksheet",
-      "uploadWorksheet": "Upload worksheet"
+      "uploadWorksheet": "Upload worksheet",
+      "downloadWorksheetFailed": "The worksheet couldn’t be downloaded. Try again.",
+      "worksheetFile": {
+        "full": "full_worksheet.xlsx",
+        "server": "set_up_server_connection.xlsx",
+        "hsloc": "HSLOC_mappings.xlsx",
+        "encounter": "encounter_mappings.xlsx",
+        "patientOfInterest": "patient_of_interest.xlsx",
+        "facilityIdentity": "facility_identity.xlsx"
+      }
     },
     "status": {
       "notStarted": "Not started",
@@ -1044,9 +1054,74 @@
         "discharge-gt-48": "Discharge - Where lookback of admission is over 48 hours"
       }
     },
+    "sftp": {
+      "title": "Census files (SFTP)",
+      "description": "Tell NHSNLink where your Cerner census extract files are. NHSNLink reads them on the schedule you set below.",
+      "host": "SFTP Host URL",
+      "hostPlaceholder": "e.g. sftp.example-hospital.test",
+      "port": "SFTP port",
+      "directory": "Remote directory",
+      "directoryPlaceholder": "e.g. /census",
+      "directoryHint": "Path to the folder on the SFTP server. Use / for the top level.",
+      "removeFiles": "Remove files after processing",
+      "removeFilesHint": "NHSNLink deletes each file from the folder once it has read it. Turn this off to keep the files.",
+      "instructionsTitle": "Census extract not set up yet?",
+      "instructionsBody": "If an SFTP endpoint or file extract hasn't been shared with NHSNLink, download these instructions for your technical team.",
+      "instructionsAction": "Download PDF instructions",
+      "instructionsFailed": "NHSNLink couldn't download the instructions. Try again."
+    },
+    "cerner": {
+      "title": "Validate the census files",
+      "intro": "Enter the SFTP username and password NHSNLink should use. NHSNLink saves them for the census reads and never shows them again.",
+      "username": "SFTP username",
+      "password": "SFTP password",
+      "action": "Validate Census Files",
+      "again": "Validate again",
+      "running": "Reading the census files. This can take a minute.",
+      "doneToast": "Census files validated.",
+      "hintCredentials": "Enter the SFTP username and password to validate the files.",
+      "readTitle": "Census files read at {{time}}",
+      "readBody": "{{files}} files read, {{patients}} patients found.",
+      "earlierTitle": "Validated earlier",
+      "earlierBody": "Enter the username and password and validate again to preview the files or change your answer.",
+      "unreadableTitle": "Some files couldn't be read",
+      "unreadableBody": "NHSNLink found no patients in these files. Check that each one is a census extract.",
+      "connectionFailedTitle": "NHSNLink couldn't connect to the SFTP server",
+      "connectionFailedBody": "Check the host, port, username and password, then validate again.",
+      "noFilesTitle": "No census files found",
+      "noFilesBody": "NHSNLink connected but found no files in the directory. Add a census extract, then validate again.",
+      "acknowledgeNeedsValidation": "Validate the files again in this session to confirm them.",
+      "staleBody": "Validate again to read your census files with the latest details and frequency.",
+      "files": {
+        "name": "File",
+        "patients": "Patients",
+        "status": "Status",
+        "previewColumn": "Preview",
+        "preview": "Preview",
+        "read": "Read",
+        "unreadable": "Couldn't read",
+        "downloadList": "Download this file",
+        "downloadAll": "Download all files"
+      },
+      "preview": {
+        "title": "{{file}}",
+        "close": "Close",
+        "pagesLabel": "Patient pages",
+        "empty": "No patients in this file.",
+        "queriedAt": "Queried at {{time}}",
+        "patientCount": "Patient count: {{total}}",
+        "columns": {
+          "id": "FHIR Patient Id",
+          "lastName": "Last Name",
+          "firstName": "First Name",
+          "admitDate": "Admit Date"
+        }
+      }
+    },
     "frequency": {
       "title": "Census Acquisition Frequency",
       "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
+      "hintCerner": "How often NHSNLink reads your census files. Between {{minMinutes}} minutes and {{maxHours}} hours.",
       "current": "Currently every {{value}}.",
       "hours": "Hours",
       "minutes": "Minutes"
@@ -1062,6 +1137,7 @@
     "footer": {
       "validate": "Validate the census",
       "review": "Say whether the results are valid",
+      "acknowledge": "Acknowledge the census results",
       "complete": "Complete"
     },
     "edit": {
@@ -1134,12 +1210,20 @@
       "idRequired": "Enter the FHIR List ID.",
       "idInvalid": "Use only letters, numbers, hyphens and periods.",
       "idTooLong": "A FHIR List ID can be at most 64 characters.",
-      "idDuplicate": "This List ID is already used for another list."
+      "idDuplicate": "This List ID is already used for another list.",
+      "hostRequired": "Enter the SFTP host.",
+      "hostInvalid": "Use a server address such as sftp.example-hospital.test, with no sftp://, port or path.",
+      "hostTooLong": "The host is too long.",
+      "portRequired": "Enter the port.",
+      "portInvalid": "Enter the port as a whole number.",
+      "portRange": "Enter a port from 1 to 65535. SFTP usually uses 22.",
+      "directoryInvalid": "Start the path with /, for example /census. Use / on its own for the top level.",
+      "directoryTooLong": "The path is too long."
     }
   },
   "mapLocationCodes": {
     "errors": {
-      "mappingsRequired": "Add at least one mapping to continue to Map Encounter Codes.",
+      "mappingsRequired": "Add at least one mapping to complete this task.",
       "codeRequired": "Enter a local code.",
       "codeDuplicate": "This code is already mapped.",
       "systemRequired": "Enter the identifier system.",
@@ -1191,7 +1275,6 @@
     "remove": "Remove",
     "removeRow": "Remove mapping {{n}}",
     "viewReference": "View HSLOC Reference Table",
-    "next": "Next: Map Encounter Codes",
     "autofill": {
       "title": "Autofill Information",
       "body": "Upload the worksheet completed by IT to autofill the information below.",
@@ -1220,6 +1303,7 @@
     "title": "Map Encounter Codes",
     "lead": "Map each local Encounter.type code to a standard CPT or SNOMED code.",
     "mappings": {
+      "pagesLabel": "Encounter mapping pages",
       "title": "Encounter.type Code Mappings",
       "body": "Enter each code exactly as it appears in your EHR, including capitals.",
       "groupTitle": "Local Encounter.type Code Mappings",

@@ -23,7 +23,9 @@ using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.DependencyInjection;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence.Seed;
 using LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
+using Microsoft.Extensions.Caching.Memory;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Extensions.Security;
 using LantanaGroup.Link.Sdk.DependencyInjection;
@@ -174,6 +176,8 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddMemoryCache();
+    builder.Services.AddSingleton(sp => new FacilityMemoryCache<IReadOnlyList<SftpFile>>(
+        sp.GetRequiredService<IMemoryCache>(), NhsnAppConstants.Poi.SftpFilesCacheKeyPrefix, NhsnAppConstants.Poi.SftpFilesLifetimeMinutes));
     builder.Services.AddScoped<INhsnUserContext, NhsnUserContext>();
     builder.Services.AddScoped<IUserInfoService, UserInfoService>();
     builder.Services.AddScoped<IOnboardingDraftStore, OnboardingDraftStore>();
@@ -195,7 +199,9 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<IOnboardingTaskHandler, ServerTaskHandler>();
     builder.Services.AddScoped<IOnboardingTaskHandler, HslocTaskHandler>();
     builder.Services.AddScoped<IOnboardingTaskHandler, EncounterTaskHandler>();
-    builder.Services.AddScoped<IOnboardingTaskHandler, PoiTaskHandler>();
+    builder.Services.AddScoped<PoiTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler>(sp => sp.GetRequiredService<PoiTaskHandler>());
+    builder.Services.AddScoped<ICernerCensusValidator, CernerCensusValidator>();
     builder.Services.AddScoped<IOnboardingTaskHandler, IdentityTaskHandler>();
     builder.Services.AddScoped<IOnboardingTaskHandler, MrnTaskHandler>();
     builder.Services.AddScoped<OnboardingTaskStore>();
@@ -208,7 +214,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<ILocalizationResourceService, LocalizationResourceService>();
     builder.Services.Configure<LocalizationSettings>(builder.Configuration.GetSection(LocalizationSettings.SectionName));
     builder.Services.AddScoped<IManualUploadTemplateService, ManualUploadTemplateService>();
-    builder.Services.AddScoped<IPackageZipDownloadService, PackageZipDownloadService>();
+    builder.Services.AddScoped<IWorksheetDownloadService, WorksheetDownloadService>();
+    builder.Services.AddScoped<IWorksheetHslocCodesService, WorksheetHslocCodesService>();
     builder.Services.AddScoped<IQueryPlanTemplateProvider, QueryPlanTemplateProvider>();
     builder.Services.AddScoped<IFacilityProvisioningService, FacilityProvisioningService>();
     builder.Services.AddScoped<IDocumentProvider, DocumentProvider>();

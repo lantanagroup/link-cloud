@@ -5,6 +5,7 @@ import {FREQUENCY_LIMITS, FREQUENCY_MESSAGE_VALUES, FREQUENCY_PARTS, MINUTES_STE
 import {changeFrequencyPart, frequencyBoxes, frequencyParts, type FrequencyDraft, type FrequencyPart} from './frequency';
 
 export interface FrequencyFieldsProps {
+  cerner?: boolean;
   duration: string | undefined;
   draft: FrequencyDraft;
   onChange: (duration: string | undefined, draft: FrequencyDraft) => void;
@@ -13,7 +14,7 @@ export interface FrequencyFieldsProps {
   partErrors: Readonly<Record<FrequencyPart, string | undefined>>;
 }
 
-export function FrequencyFields({duration, draft, onChange, onBlur, error, partErrors}: FrequencyFieldsProps) {
+export function FrequencyFields({cerner = false, duration, draft, onChange, onBlur, error, partErrors}: FrequencyFieldsProps) {
   const {t} = useTranslation('onboarding');
   const id = useId();
   const boxes = frequencyBoxes(duration, draft);
@@ -24,7 +25,7 @@ export function FrequencyFields({duration, draft, onChange, onBlur, error, partE
     t('poi.frequency.current', {value: [current.hours && `${current.hours} h`, current.minutes && `${current.minutes} min`].filter(Boolean).join(' ')});
 
   return (
-    <Section title={title} required description={[t('poi.frequency.hint', FREQUENCY_MESSAGE_VALUES), currentText].filter(Boolean).join(' ')}>
+    <Section title={title} required description={[t(cerner ? 'poi.frequency.hintCerner' : 'poi.frequency.hint', FREQUENCY_MESSAGE_VALUES), currentText].filter(Boolean).join(' ')}>
       <GroupFrame id={id} legend={title} legendHidden required error={error}>
         <div className="nhsn-link__poi-fields nhsn-link__poi-fields--pair">
           {FREQUENCY_PARTS.map(part => {

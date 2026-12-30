@@ -143,7 +143,7 @@ describe('PoiStep census results', () => {
 
       await leaveScreen();
 
-      expect(review).toHaveBeenCalledWith('Valid', expect.anything());
+      expect(review).toHaveBeenCalledWith('Valid', expect.anything(), undefined);
     });
 
     it('saves "does not match" when the box is cleared', async () => {
@@ -156,7 +156,7 @@ describe('PoiStep census results', () => {
 
       await waitFor(() => expect(screen.queryByText('Complete')).toBeNull());
       await leaveScreen();
-      expect(review).toHaveBeenCalledExactlyOnceWith('DoesNotMatch', expect.anything());
+      expect(review).toHaveBeenCalledExactlyOnceWith('DoesNotMatch', expect.anything(), undefined);
     });
 
     it('says so when the answer could not be saved', async () => {
@@ -203,6 +203,7 @@ describe('PoiStep census results', () => {
       await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
 
       expect(box(FIRST_LABEL).value).toBe('LIST-1');
+      expect(document.activeElement).toBe(box(FIRST_LABEL));
       await waitFor(() => expect(screen.queryByText('You’re editing a completed task')).toBeNull());
     });
   });

@@ -127,10 +127,12 @@ internal static class PatientListConfigurationMapper
             .ToArray() ?? [];
     }
 
-    public static CensusPatient ToCensusPatient(EhrPatientListPatientWire patient)
+    public static CensusPatient ToCensusPatient(EhrPatientListPatientWire patient) => ToCensusPatient(patient.Id!, patient.Name);
+
+    public static CensusPatient ToCensusPatient(string id, string? patientName, DateTime? admitDate = null)
     {
-        var result = new CensusPatient { Id = patient.Id!, Name = patient.Name };
-        var name = patient.Name?.Trim();
+        var result = new CensusPatient { Id = id, Name = patientName, AdmitDate = admitDate };
+        var name = patientName?.Trim();
         if (string.IsNullOrEmpty(name))
         {
             return result;

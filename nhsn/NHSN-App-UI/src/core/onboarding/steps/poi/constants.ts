@@ -1,4 +1,4 @@
-import type {CensusListKey, CensusPatientSort, CensusReviewAnswer, OnboardingTaskKey} from '../../../api/contracts';
+import type {CensusListKey, CensusPatientSort, CensusReviewAnswer, EhrVendor, OnboardingTaskKey} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {CENSUS_FREQUENCY_MINUTES_RANGE} from '../../tasks/rules';
 
@@ -16,7 +16,7 @@ export const POI_SORT_BY: Record<(typeof POI_RESULT_COLUMN)[keyof typeof POI_RES
 
 export const POI_DEFAULT_SORT = {key: POI_RESULT_COLUMN.ID, descending: false};
 
-export const POI_EXPORT_FILE = {PREFIX: 'census-', EXTENSION: '.csv', ALL: 'census-results-all-lists.zip'} as const;
+export const POI_EXPORT_FILE = {PREFIX: 'census-', EXTENSION: '.csv', ALL: 'census-results-all-lists.zip', ALL_FILES: 'census-results-all-files.zip'} as const;
 
 export const CENSUS_ANSWER = {VALID: 'Valid', DOES_NOT_MATCH: 'DoesNotMatch'} as const satisfies Record<string, CensusReviewAnswer>;
 
@@ -29,8 +29,34 @@ export const POI_STEP = 2;
 
 export const POI_FIELD = {
   LIST_IDS: 'patientListIds',
-  FREQUENCY: 'acquisitionFrequency'
+  FREQUENCY: 'acquisitionFrequency',
+  SFTP_HOST: 'sftpHost',
+  SFTP_PORT: 'sftpPort',
+  SFTP_DIRECTORY: 'sftpRemoteDirectory',
+  REMOVE_FILES: 'removeFilesAfterProcessing'
 } as const;
+
+export const CERNER_VENDOR = 'Cerner' as const satisfies EhrVendor;
+
+export const SFTP_DEFAULT_PORT = '22';
+
+export const REMOVE_FILES_DEFAULT = true;
+
+export const ROOT_DIRECTORY = '/';
+
+export const CERNER_PREVIEW_PAGE_SIZE = 10;
+
+export const CERNER_PREVIEW_COLUMN = {ID: 'id', LAST_NAME: 'lastName', FIRST_NAME: 'firstName', ADMIT_DATE: 'admitDate'} as const;
+
+export const CERNER_FILE_COLUMN = {NAME: 'fileName', PATIENTS: 'patientCount', STATUS: 'status', PREVIEW: 'preview'} as const;
+
+export const CERNER_INSTRUCTIONS_FILE = 'Cerner_Census_Instructions.pdf';
+
+const DIGITS_ONLY = /^\d+$/;
+
+export function isDigits(value: string): boolean {
+  return DIGITS_ONLY.test(value);
+}
 
 export const POI_LIST_GROUPS = ['admit', 'discharge'] as const;
 

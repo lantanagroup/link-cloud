@@ -4,6 +4,7 @@ import {useApiClient} from '../../../api/ApiClientContext';
 import type {OnboardingTaskState, ServerTaskValues} from '../../../api/contracts';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
+import {useNextTask} from '../../useNextTask';
 import {Alert, Chip, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
@@ -16,15 +17,16 @@ import {
   SHOW_ISSUE_SCROLL,
   TASK_COMPLETE,
   SERVER_TASK,
-  TASK_KEY
+  TASK_KEY,
+  WORKSHEET_DOWNLOAD
 } from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {useSessionState, useTaskForm} from '../../tasks/useTaskForm';
 import {useRevertTask} from '../../tasks/TaskPage';
 import {EditingBanner} from '../../tasks/EditingBanner';
+import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
-import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {AcquisitionSection} from './AcquisitionSection';
 import {
   LAG_DRAFT_KEY_PREFIX,
@@ -36,12 +38,13 @@ import {
 } from './constants';
 import {headerStatus} from '../../tasks/headerStatus';
 import {ConnectionTestSection} from './ConnectionTestSection';
+import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {changedFields, connectionKey, initialOutcome, recheckReason} from './connection';
 import {lagScreenErrors} from './lag';
 import type {ConnectionOutcome, LagDraft, ServerStepProps} from './types';
 import './ServerStep.css';
 
-export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onDownloadWorksheet, onUploadWorksheet}: ServerStepProps) {
+export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onUploadWorksheet}: ServerStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const client = useApiClient();
@@ -99,7 +102,10 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
   const ready = complete && testPassed;
   const {labelKey, ...chip} = headerStatus({taskStatus, edited, ready, errorCount});
 
+  const focusAfterUndo = useFocusAfterUndo(form.rootRef);
+
   const undoChanges = () => {
+    focusAfterUndo();
     setLagDraft({});
     if (completedValues) {
       changed.forEach(name =>
@@ -191,6 +197,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
 
   // Breaking a completed task locks Step 2 again.
   const backToHome = !ready && (completedValues !== null || lastTest?.success === true);
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.SERVER, !backToHome);
 
   const goNext = () => {
     if (issues > 0) {
@@ -203,15 +210,14 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
         notifyInfo(t('server.footer.runTestToast'));
       }
     } else {
-      void goTo(ROUTE_ID.HSLOC);
+      void goTo(nextRoute);
     }
   };
 
   useTaskFooter(
     {
       previousLabel: t('server.previous'),
-      nextLabel: t(backToHome ? 'tasks.page.backToHome' : 'server.next'),
-      nextShortLabel: backToHome ? t('tasks.page.backToHome') : undefined,
+      ...nextLabels,
       nextDisabled: false,
       remaining: issues,
       pendingLabel: testPassed ? null : t('server.footer.runTest'),
@@ -234,7 +240,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
           overline={taskOverline(t, TASK_KEY.SERVER)}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
           description={t('server.lead')}
-          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.SERVER} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_IT_EHR} label={t('server.supportIt')} />}
           finish={{
             label: t('tasks.finish.label'),

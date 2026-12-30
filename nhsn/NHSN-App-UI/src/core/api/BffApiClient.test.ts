@@ -85,6 +85,16 @@ describe('BffApiClient onboarding tasks', () => {
     await client.reviewCensus('Valid', 'AAAC');
     expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/tasks/poi/census-review`, method: 'POST'});
     expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid'});
+
+    respond(SAVED);
+    await client.reviewCensus('Valid', 'AAAC', 'ABC123');
+    expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid', usernameHash: 'ABC123'});
+
+    respond({...SAVED, result: {success: true}, allFilesRead: true, files: []});
+    await client.validateCernerCensus({username: 'svc', password: 'pw'}, 'AAAD');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/tasks/poi/sftp-validation`, method: 'POST'});
+    expect(lastRequest().headers['If-Match']).toBe('"AAAD"');
+    expect(JSON.parse(lastRequest().body as string)).toEqual({username: 'svc', password: 'pw'});
   });
 
   it('waits for a census pull that takes longer than the default timeout', async () => {
@@ -158,6 +168,34 @@ describe('BffApiClient onboarding tasks', () => {
     await expect(new BffApiClient().renameFacility('St Mary North')).resolves.toBeUndefined();
     expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/facility-name`, method: 'PUT'});
     expect(JSON.parse(lastRequest().body as string)).toEqual({facilityName: 'St Mary North'});
+  });
+});
+
+describe('BffApiClient downloads', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('downloads the full worksheet', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('xlsx'));
+
+    expect(await (await new BffApiClient().getWorksheet('full', 'en-US')).text()).toBe('xlsx');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/full?locale=en-US`, method: 'GET'});
+  });
+
+  it('downloads a step worksheet by its id, in the requested locale', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('xlsx'));
+
+    expect(await (await new BffApiClient().getWorksheet('server-connection', 'es')).text()).toBe('xlsx');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/server-connection?locale=es`, method: 'GET'});
+  });
+
+  it('rejects a worksheet the BFF refuses before a vendor is chosen', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({title: 'Select an EHR vendor before downloading.'}), {status: 400}));
+
+    await expect(new BffApiClient().getWorksheet('full', 'en-US')).rejects.toBeTruthy();
   });
 });
 

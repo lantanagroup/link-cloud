@@ -25,6 +25,7 @@ public static class FieldValidationRules
     public const int CensusFrequencyMaxMinutes = 24 * 60;
     public const int SftpPortMin = 1;
     public const int SftpPortMax = 65535;
+    public const int MaxSftpCredentialLength = 256;
 
     // Terminology refuses a code search shorter than this, so the encounter code list is not asked.
     public const int EncounterCodeSearchMinLength = 3;
@@ -47,10 +48,15 @@ public static class FieldValidationRules
     // to fhirBaseUrl which is a full HTTP(S) URL. Deliberately permissive (this isn't RFC 1123
     // validation): it exists to catch someone pasting a full sftp:// URL or a path into the Host
     // cell, not to reject every unusual-but-real hostname.
-    public static readonly Regex SftpHostPattern = new("^[A-Za-z0-9]([A-Za-z0-9.\\-:]*[A-Za-z0-9])?$", RegexOptions.Compiled);
+    public static readonly Regex SftpHostPattern = new("^(?![^:]*:\\d+$)[A-Za-z0-9]([A-Za-z0-9.\\-:]*[A-Za-z0-9])?$", RegexOptions.Compiled);
 
     public static bool IsValidSftpHost(string value) =>
         value.Trim().Length is > 0 and <= 253 && SftpHostPattern.IsMatch(value.Trim());
+
+    public static bool IsValidSftpCredential(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= MaxSftpCredentialLength;
+
+    public static bool IsValidSftpRemoteDirectory(string value) => value.StartsWith('/');
 
     // Both are assumed already individually valid "HH:mm" (24-hour, zero-padded) by the time this
     // runs - that format sorts correctly as a plain ordinal string, so no TimeSpan parsing needed.

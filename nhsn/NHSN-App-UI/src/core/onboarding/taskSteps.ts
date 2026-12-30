@@ -98,6 +98,17 @@ export function nextTask(progress: TaskProgress): TaskId | undefined {
   return first(TASK_STATUS.ATTENTION, TASK_STATUS.ERRORS) ?? first(TASK_STATUS.PROGRESS) ?? first(TASK_STATUS.NONE);
 }
 
+export function openTasksBeside(current: TaskId, finished: boolean, progress: TaskProgress): TaskId[] {
+  const completed = new Set(progress.completed);
+  if (finished) {
+    completed.add(current);
+  } else {
+    completed.delete(current);
+  }
+  const updated = {...progress, completed};
+  return TASK_IDS.filter(task => task !== current && isOpenStatus(taskStatus(task, updated)));
+}
+
 export function isStepLocked(step: DashboardStepDef, progress: TaskProgress): boolean {
   return step.tasks.every(task => taskStatus(task, progress) === TASK_STATUS.LOCKED);
 }

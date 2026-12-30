@@ -13,7 +13,7 @@ const stub = vi.hoisted(() => ({
   notifyInfo: vi.fn(),
   notifyError: vi.fn(),
   openHelp: vi.fn(),
-  exportDraft: vi.fn(),
+  getWorksheet: vi.fn(),
   saveBlob: vi.fn(),
   refetch: vi.fn(),
   query: {} as {data?: unknown; isError: boolean; isFetching: boolean},
@@ -28,7 +28,9 @@ vi.mock('../../../help', async importOriginal => ({
   ...(await importOriginal<typeof import('../../../help')>()),
   useHelp: () => ({open: stub.openHelp, close: vi.fn()})
 }));
-vi.mock('../../../api/ApiClientContext', () => ({useApiClient: () => ({exportDraft: stub.exportDraft})}));
+vi.mock('../../../api/ApiClientContext', () => ({
+  useApiClient: () => ({getWorksheet: stub.getWorksheet})
+}));
 vi.mock('../../../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
 vi.mock('../../useOnboardingTasks', () => ({useOnboardingTasks: () => ({...stub.query, refetch: stub.refetch})}));
 vi.mock('./useTaskSummaries', () => ({useTaskSummaries: () => stub.summaries}));
@@ -70,7 +72,7 @@ describe('DashboardStep', () => {
     stub.notifyInfo.mockClear();
     stub.notifyError.mockClear();
     stub.openHelp.mockClear();
-    stub.exportDraft.mockReset();
+    stub.getWorksheet.mockReset();
     stub.saveBlob.mockClear();
     stub.refetch.mockClear();
     stub.summaries = new Map();
@@ -104,23 +106,37 @@ describe('DashboardStep', () => {
     expect(within(step1).getByText(/^Test passed .*2026$/)).toBeTruthy();
   });
 
-  it('downloads the onboarding packet, and says Upload is not available yet', async () => {
-    const packet = new Blob(['zip']);
-    stub.exportDraft.mockResolvedValueOnce(packet).mockRejectedValueOnce(new Error('down'));
+  it('downloads the full worksheet, and says when it fails', async () => {
+    const worksheet = new Blob(['xlsx']);
+    stub.getWorksheet.mockResolvedValueOnce(worksheet).mockRejectedValueOnce(new Error('down'));
     render(<DashboardStep user={USER} />);
 
     const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
     await userEvent.click(within(band).getByRole('button', {name: 'Download'}));
-    expect(stub.saveBlob).toHaveBeenCalledWith(packet, 'NHSN-dQM-Onboarding-Packet.zip');
+    expect(stub.getWorksheet).toHaveBeenCalledWith('full', i18n.language);
+    expect(stub.saveBlob).toHaveBeenCalledWith(worksheet, 'full_worksheet.xlsx');
 
     await userEvent.click(within(band).getByRole('button', {name: 'Download'}));
     expect(stub.notifyError).toHaveBeenCalledWith('The onboarding packet couldn’t be downloaded. Try again.');
+  });
 
+  it('says Upload is not available yet, and has no Instructions button', () => {
+    render(<DashboardStep user={USER} />);
+
+    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
+    const note = within(band).getByText('This isn’t available in the app yet.');
     const upload = within(band).getByRole('button', {name: 'Upload completed worksheets'}) as HTMLButtonElement;
     expect(upload.disabled).toBe(true);
-    expect(upload.getAttribute('aria-describedby')).toBeTruthy();
+    expect(upload.getAttribute('aria-describedby')).toBe(note.id);
     expect(within(band).queryByRole('button', {name: 'Instructions'})).toBeNull();
-    expect(within(band).getByText('This isn’t available in the app yet.')).toBeTruthy();
+  });
+
+  it('says nothing about the EHR system once one is chosen', () => {
+    render(<DashboardStep user={USER} />);
+
+    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
+    expect(within(band).queryByText(/Select your EHR system/)).toBeNull();
+    expect((within(band).getByRole('button', {name: 'Download'}) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('counts the complete tasks out of nine', () => {
@@ -254,7 +270,7 @@ describe('DashboardStep', () => {
       expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Select your EHR system and start setup to download or upload worksheets.');
     }
     await userEvent.click(within(band).getByRole('button', {name: 'Download'}));
-    expect(stub.exportDraft).not.toHaveBeenCalled();
+    expect(stub.getWorksheet).not.toHaveBeenCalled();
   });
 
   it('does not ask for the EHR system once one is chosen', () => {

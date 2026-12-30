@@ -141,6 +141,7 @@
       "taskNotStarted": "Rellene esta tarea antes de ejecutar esta acción.",
       "connectionDetailsRequired": "Introduzca una URL base válida del servidor FHIR antes de probar la conexión.",
       "censusListsIncomplete": "Introduzca los seis ID de lista antes de obtener el censo.",
+      "sftpLocationIncomplete": "Introduzca un host y un puerto SFTP válidos antes de validar los archivos del censo.",
       "censusPullRequired": "Obtenga el censo y encuentre las seis listas antes de revisar los resultados.",
       "reportRequired": "Primero genere un informe de prueba.",
       "accurateReportRequired": "Primero marque al menos un informe como correcto.",
@@ -183,10 +184,21 @@
       "edited": "Editado",
       "backShort": "Volver",
       "nextShort": "Siguiente",
+      "nextTask": "Siguiente: {{task}}",
+      "nextUnfinished": "Siguiente sin terminar: {{task}}",
       "backToHome": "Volver al inicio",
       "optional": "(opcional)",
       "downloadWorksheet": "Descargar hoja de trabajo",
-      "uploadWorksheet": "Cargar hoja de trabajo"
+      "uploadWorksheet": "Cargar hoja de trabajo",
+      "downloadWorksheetFailed": "No se pudo descargar la hoja de trabajo. Inténtelo de nuevo.",
+      "worksheetFile": {
+        "full": "hoja_de_trabajo_completa.xlsx",
+        "server": "configurar_conexion_servidor.xlsx",
+        "hsloc": "mapeo_HSLOC.xlsx",
+        "encounter": "mapeo_de_encuentros.xlsx",
+        "patientOfInterest": "pacientes_de_interes.xlsx",
+        "facilityIdentity": "identidad_del_centro.xlsx"
+      }
     },
     "status": {
       "notStarted": "Sin empezar",
@@ -386,7 +398,8 @@
       "learnMore": "Más información: cómo funciona",
       "download": "Descargar",
       "upload": "Cargar hojas de trabajo completadas",
-      "downloadFailed": "No se pudo descargar el paquete de incorporación. Inténtelo de nuevo."
+      "downloadFailed": "No se pudo descargar el paquete de incorporación. Inténtelo de nuevo.",
+      "locked": "Seleccione su sistema EHR e inicie la configuración para descargar o cargar hojas de trabajo."
     },
     "learn": {
       "moreHelp": "Más en Ayuda",
@@ -416,7 +429,7 @@
       "body": "Algunas tareas requieren información de expertos técnicos o clínicos de su organización. Le ayudaremos a identificar a los colaboradores adecuados y a reunir lo que necesita.",
       "worksheets": {
         "title": "Recopilación de información",
-        "body": "Descargue y comparta las hojas de trabajo (CSV) con los expertos correspondientes y luego cargue los archivos completados para rellenar los campos relacionados.",
+        "body": "Descargue y comparta las hojas de trabajo (Excel) con los expertos correspondientes y luego cargue los archivos completados para rellenar los campos relacionados.",
         "link": "Recopilación de información"
       },
       "experts": {
@@ -663,7 +676,10 @@
         "label": "Configurar la lista de pacientes de interés",
         "lead": "Indique a NHSNLink qué listas de pacientes del EHR contienen a sus pacientes y luego revise el censo que obtiene de ellas.",
         "done": "Seis ID de listas FHIR, una frecuencia de adquisición del censo, todas las listas encontradas y los resultados del censo confirmados como válidos.",
-        "who": "Quien haya creado las listas de pacientes en su EHR."
+        "who": "Quien haya creado las listas de pacientes en su EHR.",
+        "leadCerner": "Indique a NHSNLink dónde están sus archivos de extracción del censo y luego revise los pacientes que lee de ellos.",
+        "doneCerner": "Los datos de SFTP, una frecuencia de adquisición del censo, todos los archivos del censo leídos y los resultados del censo reconocidos.",
+        "whoCerner": "Quien configure la extracción del censo en su EHR."
       },
       "identity": {
         "label": "Confirmar la identidad de su centro",
@@ -754,7 +770,6 @@
       },
       "downloadWorkbook": "Descargar el libro de trabajo",
       "downloadFullWorkbook": "Descargar el libro de trabajo completo (.xlsx)",
-      "unavailable": "Aún no disponible.",
       "csvNote": "También se aceptan archivos CSV con las columnas section, key, value, extra."
     }
   },
@@ -842,7 +857,6 @@
       "savedExit": "Progreso guardado. Vuelva cuando NHSN haya respondido a la corrección de su plan de informes."
     },
     "previous": "Anterior",
-    "next": "Siguiente: Configurar la conexión del servidor",
     "nextHint": "Seleccione una zona horaria del centro y confirme el plan de informes para continuar.",
     "saved": {
       "complete": "Tarea completa",
@@ -982,12 +996,10 @@
       "lagMinutesRequired": "Ingrese los minutos. Use 0 si no hay.",
       "lagDaysInvalid": "Ingrese un número entero.",
       "lagPartInvalid": "Ingrese un número entero del {{min}} al {{max}}.",
-      "lagTooLong": "El retraso puede ser de hasta 60 días.",
       "authRequired": "Confirme que TI ha completado la autenticación."
     },
     "fixBeforeLeaving": "Corrija los campos resaltados antes de salir.",
     "previous": "Anterior",
-    "next": "Siguiente: Asignar códigos de ubicación (HSLOC)",
     "saved": {
       "complete": "Tarea completa",
       "draft": "Borrador guardado"
@@ -1020,7 +1032,7 @@
   },
   "mapLocationCodes": {
     "errors": {
-      "mappingsRequired": "Agregue al menos una asignación para continuar con Asignar códigos de encuentro.",
+      "mappingsRequired": "Agregue al menos una asignación para completar esta tarea.",
       "codeRequired": "Ingrese un código local.",
       "codeDuplicate": "Este código ya está asignado.",
       "systemRequired": "Ingrese el sistema del identificador.",
@@ -1031,7 +1043,6 @@
     "title": "Asignar códigos de ubicación",
     "lead": "Asigne cada área de atención de su EHR a un código de ubicación de los CDC (HSLOC).",
     "previous": "Anterior",
-    "next": "Siguiente: Asignar códigos de encuentro",
     "add": "Agregar asignación",
     "viewReference": "Ver la tabla de referencia HSLOC",
     "option": "{{code}} · {{name}}",
@@ -1092,9 +1103,74 @@
         "discharge-gt-48": "Alta - Con retrospectiva del ingreso de más de 48 horas"
       }
     },
+    "sftp": {
+      "title": "Archivos del censo (SFTP)",
+      "description": "Indique a NHSNLink dónde están sus archivos de extracción del censo de Cerner. NHSNLink los lee según el calendario que defina abajo.",
+      "host": "URL del host SFTP",
+      "hostPlaceholder": "p. ej. sftp.example-hospital.test",
+      "port": "Puerto SFTP",
+      "directory": "Directorio remoto",
+      "directoryPlaceholder": "p. ej. /census",
+      "directoryHint": "Ruta de la carpeta en el servidor SFTP. Use / para el nivel superior.",
+      "removeFiles": "Eliminar los archivos después de procesarlos",
+      "removeFilesHint": "NHSNLink elimina cada archivo de la carpeta una vez que lo ha leído. Desactive esta opción para conservar los archivos.",
+      "instructionsTitle": "¿Aún no configuró la extracción del censo?",
+      "instructionsBody": "Si no se ha compartido con NHSNLink un punto de conexión SFTP o una extracción de archivos, descargue estas instrucciones para su equipo técnico.",
+      "instructionsAction": "Descargar instrucciones en PDF",
+      "instructionsFailed": "NHSNLink no pudo descargar las instrucciones. Inténtelo de nuevo."
+    },
+    "cerner": {
+      "title": "Validar los archivos del censo",
+      "intro": "Introduzca el usuario y la contraseña SFTP que NHSNLink debe usar. NHSNLink los guarda para leer el censo y no los vuelve a mostrar.",
+      "username": "Usuario SFTP",
+      "password": "Contraseña SFTP",
+      "action": "Validar archivos del censo",
+      "again": "Validar de nuevo",
+      "running": "Leyendo los archivos del censo. Puede tardar un minuto.",
+      "doneToast": "Archivos del censo validados.",
+      "hintCredentials": "Introduzca el usuario y la contraseña SFTP para validar los archivos.",
+      "readTitle": "Archivos del censo leídos el {{time}}",
+      "readBody": "{{files}} archivos leídos, {{patients}} pacientes encontrados.",
+      "earlierTitle": "Validado antes",
+      "earlierBody": "Introduzca el usuario y la contraseña y valide de nuevo para ver los archivos o cambiar su respuesta.",
+      "unreadableTitle": "No se pudieron leer algunos archivos",
+      "unreadableBody": "NHSNLink no encontró pacientes en estos archivos. Compruebe que cada uno sea una extracción del censo.",
+      "connectionFailedTitle": "NHSNLink no pudo conectarse al servidor SFTP",
+      "connectionFailedBody": "Revise el host, el puerto, el usuario y la contraseña, y valide de nuevo.",
+      "noFilesTitle": "No se encontraron archivos del censo",
+      "noFilesBody": "NHSNLink se conectó pero no encontró archivos en el directorio. Agregue una extracción del censo y valide de nuevo.",
+      "acknowledgeNeedsValidation": "Valide los archivos de nuevo en esta sesión para confirmarlos.",
+      "staleBody": "Valide de nuevo para leer sus archivos del censo con los datos y la frecuencia más recientes.",
+      "files": {
+        "name": "Archivo",
+        "patients": "Pacientes",
+        "status": "Estado",
+        "previewColumn": "Vista previa",
+        "preview": "Vista previa",
+        "read": "Leído",
+        "unreadable": "No se pudo leer",
+        "downloadList": "Descargar este archivo",
+        "downloadAll": "Descargar todos los archivos"
+      },
+      "preview": {
+        "title": "{{file}}",
+        "close": "Cerrar",
+        "pagesLabel": "Páginas de pacientes",
+        "empty": "No hay pacientes en este archivo.",
+        "queriedAt": "Consultado el {{time}}",
+        "patientCount": "Número de pacientes: {{total}}",
+        "columns": {
+          "id": "ID de paciente FHIR",
+          "lastName": "Apellido",
+          "firstName": "Nombre",
+          "admitDate": "Fecha de ingreso"
+        }
+      }
+    },
     "frequency": {
       "title": "Frecuencia de adquisición del censo",
       "hint": "Con qué frecuencia NHSNLink lee sus listas. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
+      "hintCerner": "Con qué frecuencia NHSNLink lee sus archivos del censo. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
       "current": "Actualmente cada {{value}}.",
       "hours": "Horas",
       "minutes": "Minutos"
@@ -1110,6 +1186,7 @@
     "footer": {
       "validate": "Validar el censo",
       "review": "Indique si los resultados son válidos",
+      "acknowledge": "Reconozca los resultados del censo",
       "complete": "Completo"
     },
     "edit": {
@@ -1182,14 +1259,23 @@
       "idRequired": "Ingrese el ID de lista FHIR.",
       "idInvalid": "Use solo letras, números, guiones y puntos.",
       "idTooLong": "Un ID de lista FHIR puede tener como máximo 64 caracteres.",
-      "idDuplicate": "Este ID de lista ya se usa para otra lista."
+      "idDuplicate": "Este ID de lista ya se usa para otra lista.",
+      "hostRequired": "Ingrese el host SFTP.",
+      "hostInvalid": "Use una dirección de servidor como sftp.example-hospital.test, sin sftp://, sin puerto y sin ruta.",
+      "hostTooLong": "El host es demasiado largo.",
+      "portRequired": "Ingrese el puerto.",
+      "portInvalid": "Ingrese el puerto como un número entero.",
+      "portRange": "Ingrese un puerto del 1 al 65535. SFTP suele usar el 22.",
+      "directoryInvalid": "Comience la ruta con /, por ejemplo /census. Use / solo para el nivel superior.",
+      "directoryTooLong": "La ruta es demasiado larga."
     }
   },
   "poiExport": {
     "headers": {
       "id": "ID de paciente FHIR",
       "lastName": "Apellido",
-      "firstName": "Nombre"
+      "firstName": "Nombre",
+      "admitDate": "Fecha de ingreso"
     }
   }
 }

@@ -42,6 +42,44 @@ public static class NhsnAppConstants
 
     #endregion
 
+    #region Localization
+
+    public const string DefaultLocale = "en-US";
+    public const string DefaultLocalizationDirectory = "Localization";
+
+    #endregion
+
+    #region Worksheets
+
+    public const string WorksheetTextDirectory = "worksheets";
+    public const string WorksheetTextExtension = ".json";
+    public const string LocaleQueryParameter = "locale";
+    public const string InvalidLocaleMessage = "The requested locale is not valid.";
+
+    public const string WorksheetMetaSheet = "_meta";
+    public const string WorksheetMetaLocaleKey = "locale";
+    public const string WorksheetMetaKeyColumn = "A";
+    public const string WorksheetMetaValueColumn = "B";
+
+    public static class WorksheetTextIds
+    {
+        public const string FullWorksheetEpic = "full-worksheet-epic";
+        public const string FullWorksheetCerner = "full-worksheet-cerner";
+    }
+
+    public static class WorksheetTabs
+    {
+        public const string ServerInfo = "server_info";
+        public const string PatientsOfInterest = "patient_of_interest";
+        public const string Hsloc = "HSLOC";
+        public const string EncounterMappings = "encounter_mappings";
+        public const string FacilityIdentity = "facility_identity";
+    }
+
+    public const string HslocCodesSheet = "_hslocCodes";
+
+    #endregion
+
     #region Auto-enrolled measure
 
     // The measure every facility is enrolled in automatically. The measure name is what DMRP reports and
@@ -141,11 +179,24 @@ public static class NhsnAppConstants
         public const string ExportHeadersGroup = "poiExport";
         public const string ExportLocalizationNamespace = "onboarding";
         public static readonly IReadOnlyList<string> ExportHeaderKeys = ["id", "lastName", "firstName"];
+        public const string ExportAllFilesFileName = "census-results-all-files.zip";
+        public const string ExportAdmitDateHeaderKey = "admitDate";
+        public const string ExportAdmitDateHeader = "Admit date";
+        public const string ExportAdmitDateFormat = "yyyy-MM-ddTHH:mm:ss";
         public const string PatientListIds = "patientListIds";
+        public const string SftpHost = "sftpHost";
+        public const string SftpPort = "sftpPort";
+        public const string SftpRemoteDirectory = "sftpRemoteDirectory";
+        public const int DefaultSftpPort = 22;
+        public const string RootRemoteDirectory = "/";
+        public const bool DefaultRemoveFilesAfterProcessing = true;
         public const char PatientNameSeparator = ',';
         public const char PatientNameWordSeparator = ' ';
         public const string SnapshotCacheKeyPrefix = "census-snapshot";
         public const int SnapshotLifetimeMinutes = 30;
+        public const string SftpFilesCacheKeyPrefix = "sftp-files";
+        public const int SftpFilesLifetimeMinutes = 30;
+        public const string CensusFileNamePattern = "lantana_census_extract_*.dat";
     }
 
     public static class Server
