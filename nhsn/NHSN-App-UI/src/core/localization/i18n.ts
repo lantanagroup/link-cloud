@@ -57,7 +57,7 @@ export async function ensureI18nInitialized(options: LocalizationOptions = {}): 
       ns: namespaces,
       defaultNS: 'common',
       interpolation: {
-        escapeValue: true
+        escapeValue: false
       },
       detection: {
         order: ['querystring', 'navigator'],

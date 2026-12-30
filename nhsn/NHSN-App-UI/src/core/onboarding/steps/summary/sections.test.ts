@@ -100,15 +100,17 @@ describe('summarySections', () => {
     });
     const tables = section(value, TASK_KEY.ENCOUNTER).tables;
     expect(tables.map(item => item.title)).toEqual([
-      'configSummary.fields.encounterSystemNumbered {"n":1,"system":"urn:a"}',
-      'configSummary.fields.encounterSystemNumbered {"n":2,"system":"urn:b"}'
+      'configSummary.fields.encounterSystemNumbered {"n":1,"system":"urn:a","interpolation":{"escapeValue":false}}',
+      'configSummary.fields.encounterSystemNumbered {"n":2,"system":"urn:b","interpolation":{"escapeValue":false}}'
     ]);
     expect(tables[1].rows).toEqual([{code: 'EMER', standard: '4525004'}]);
   });
 
   it('shows one empty encounter table when no mappings are saved', () => {
     const tables = section(input({}), TASK_KEY.ENCOUNTER).tables;
-    expect(tables.map(item => item.title)).toEqual(['configSummary.fields.encounterSystem {"system":"configSummary.notSet"}']);
+    expect(tables.map(item => item.title)).toEqual([
+      'configSummary.fields.encounterSystem {"system":"configSummary.notSet","interpolation":{"escapeValue":false}}'
+    ]);
     expect(tables[0].rows).toEqual([]);
   });
 
