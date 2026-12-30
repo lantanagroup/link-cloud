@@ -1,6 +1,9 @@
-﻿using System.Text.Json;
+﻿using System.IO.Enumeration;
+using System.Text.Json;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
+using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 
@@ -87,14 +90,21 @@ internal sealed class SftpFileGateway : ISftpFileGateway
         // the time of this call.
         var queriedAt = DateTimeOffset.UtcNow;
         var files = (result.Files ?? [])
-            .Select(file => new SftpFile
+            .Where(file => FileSystemName.MatchesSimpleExpression(NhsnAppConstants.Poi.CensusFileNamePattern, file.FileName))
+            .Select(file =>
             {
-                FileName = file.FileName,
-                QueriedAt = queriedAt,
-                PatientIds = file.Patients
-                    .Select(patient => patient.PatientId)
-                    .Where(id => !string.IsNullOrWhiteSpace(id))
-                    .ToList()
+                var patients = file.Patients
+                    .Where(patient => !string.IsNullOrWhiteSpace(patient.PatientId))
+                    .Select(patient => PatientListConfigurationMapper.ToCensusPatient(patient.PatientId, patient.PatientName, patient.AdmissionDate))
+                    .ToList();
+
+                return new SftpFile
+                {
+                    FileName = file.FileName,
+                    QueriedAt = queriedAt,
+                    PatientIds = patients.Select(patient => patient.Id).ToList(),
+                    Patients = patients
+                };
             })
             .ToList();
 

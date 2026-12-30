@@ -18,6 +18,7 @@ public sealed class CensusExportService : ICensusExportService
     private readonly IExportFileService _exportFiles;
     private readonly ILocalizationResourceService _localization;
     private readonly INhsnUserContext _userContext;
+    private readonly FacilityMemoryCache<IReadOnlyList<SftpFile>> _sftpFiles;
     private readonly ILogger<CensusExportService> _logger;
 
     public CensusExportService(
@@ -25,12 +26,14 @@ public sealed class CensusExportService : ICensusExportService
         IExportFileService exportFiles,
         ILocalizationResourceService localization,
         INhsnUserContext userContext,
+        FacilityMemoryCache<IReadOnlyList<SftpFile>> sftpFiles,
         ILogger<CensusExportService> logger)
     {
         _snapshots = snapshots;
         _exportFiles = exportFiles;
         _localization = localization;
         _userContext = userContext;
+        _sftpFiles = sftpFiles;
         _logger = logger;
     }
 
@@ -46,7 +49,38 @@ public sealed class CensusExportService : ICensusExportService
         _logger.LogInformation("Census list {ListKey} exported for facility {FacilityId}: {PatientCount} patients.",
             list.ListKey.SanitizeForLog(), facilityId.SanitizeForLog(), list.Patients.Count);
 
-        return ToCsv(list, await HeadersAsync(locale, cancellationToken));
+        return ToCsv(list, await HeadersAsync(locale, false, cancellationToken));
+    }
+
+    public async Task<ExportFile?> ExportSftpFileAsync(string fileName, string? locale, CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        var file = _sftpFiles.Get(facilityId)?.FirstOrDefault(candidate => candidate.FileName == fileName);
+        if (file is null)
+        {
+            return null;
+        }
+
+        _logger.LogInformation("Census file exported for facility {FacilityId}: {PatientCount} patients.",
+            facilityId.SanitizeForLog(), file.Patients.Count);
+
+        return ToCsv(file, await HeadersAsync(locale, true, cancellationToken));
+    }
+
+    public async Task<ExportFile?> ExportAllSftpFilesAsync(string? locale, CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        var files = _sftpFiles.Get(facilityId);
+        if (files is null || files.Count == 0)
+        {
+            return null;
+        }
+
+        _logger.LogInformation("All census files exported for facility {FacilityId}: {PatientCount} patients.",
+            facilityId.SanitizeForLog(), files.Sum(file => file.Patients.Count));
+
+        var headers = await HeadersAsync(locale, true, cancellationToken);
+        return _exportFiles.BuildZip(NhsnAppConstants.Poi.ExportAllFilesFileName, files.Select(file => ToCsv(file, headers)), cancellationToken);
     }
 
     public async Task<ExportFile> ExportAllAsync(string? locale, CancellationToken cancellationToken = default)
@@ -62,28 +96,36 @@ public sealed class CensusExportService : ICensusExportService
         _logger.LogInformation("All census lists exported for facility {FacilityId}: {PatientCount} patients.",
             facilityId.SanitizeForLog(), slotLists.Sum(list => list.Patients.Count));
 
-        var headers = await HeadersAsync(locale, cancellationToken);
+        var headers = await HeadersAsync(locale, false, cancellationToken);
         return _exportFiles.BuildZip(NhsnAppConstants.Poi.ExportAllFileName, slotLists.Select(list => ToCsv(list, headers)), cancellationToken);
     }
 
     // The locale's header text, or English when there is no locale or the BFF has no text for it.
-    private async Task<IReadOnlyList<string>> HeadersAsync(string? locale, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<string>> HeadersAsync(string? locale, bool withAdmitDate, CancellationToken cancellationToken)
     {
+        var keys = withAdmitDate ? [.. NhsnAppConstants.Poi.ExportHeaderKeys, NhsnAppConstants.Poi.ExportAdmitDateHeaderKey] : NhsnAppConstants.Poi.ExportHeaderKeys;
+        IReadOnlyList<string> english = withAdmitDate ? [.. NhsnAppConstants.Poi.ExportHeaders, NhsnAppConstants.Poi.ExportAdmitDateHeader] : NhsnAppConstants.Poi.ExportHeaders;
         if (string.IsNullOrWhiteSpace(locale))
         {
-            return NhsnAppConstants.Poi.ExportHeaders;
+            return english;
         }
 
         var resource = await _localization.GetNamespaceAsync(locale, NhsnAppConstants.Poi.ExportLocalizationNamespace, cancellationToken);
         if (resource.Status != LocalizationResourceStatus.Ok || resource.JsonPayload is null)
         {
-            return NhsnAppConstants.Poi.ExportHeaders;
+            return english;
         }
 
         var group = JsonNode.Parse(resource.JsonPayload)?[NhsnAppConstants.Poi.ExportHeadersGroup]?["headers"];
-        var headers = NhsnAppConstants.Poi.ExportHeaderKeys.Select(key => (string?)group?[key]).ToList();
-        return headers.Any(string.IsNullOrEmpty) ? NhsnAppConstants.Poi.ExportHeaders : headers.Select(header => header!).ToList();
+        var headers = keys.Select(key => (string?)group?[key]).ToList();
+        return headers.Any(string.IsNullOrEmpty) ? english : headers.Select(header => header!).ToList();
     }
+
+    private ExportFile ToCsv(SftpFile file, IReadOnlyList<string> headers) =>
+        _exportFiles.BuildCsv(
+            $"{NhsnAppConstants.Poi.ExportFileNamePrefix}{Path.GetFileNameWithoutExtension(file.FileName)}{NhsnAppConstants.CsvFormat.Extension}",
+            headers,
+            file.Patients.Select(patient => (IReadOnlyList<string?>)[patient.Id, patient.LastName, patient.FirstName, patient.AdmitDate?.ToString(NhsnAppConstants.Poi.ExportAdmitDateFormat)]));
 
     private ExportFile ToCsv(CensusListResult list, IReadOnlyList<string> headers) =>
         _exportFiles.BuildCsv(

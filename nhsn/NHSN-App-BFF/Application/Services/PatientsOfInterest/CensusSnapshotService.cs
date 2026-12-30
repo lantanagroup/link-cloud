@@ -20,13 +20,14 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest
 public sealed class CensusSnapshotService : ICensusSnapshotService
 {
     private readonly IPatientListGateway _patientListGateway;
-    private readonly IMemoryCache _cache;
+    private readonly FacilityMemoryCache<IReadOnlyList<CensusListResult>> _snapshots;
     private readonly ILogger<CensusSnapshotService> _logger;
 
     public CensusSnapshotService(IPatientListGateway patientListGateway, IMemoryCache cache, ILogger<CensusSnapshotService> logger)
     {
         _patientListGateway = patientListGateway;
-        _cache = cache;
+        _snapshots = new FacilityMemoryCache<IReadOnlyList<CensusListResult>>(
+            cache, NhsnAppConstants.Poi.SnapshotCacheKeyPrefix, NhsnAppConstants.Poi.SnapshotLifetimeMinutes);
         _logger = logger;
     }
 
@@ -77,7 +78,7 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
     public Task<IReadOnlyList<CensusListResult>> GetListsAsync(string facilityId, CancellationToken cancellationToken = default) =>
         LoadAsync(facilityId, cancellationToken);
 
-    public void Evict(string facilityId) => _cache.Remove(SnapshotKey(facilityId));
+    public void Evict(string facilityId) => _snapshots.Evict(facilityId);
 
     private async Task<CensusListResult?> FindListAsync(string facilityId, string listKey, CancellationToken cancellationToken)
     {
@@ -92,7 +93,7 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
 
     private async Task<IReadOnlyList<CensusListResult>> LoadAsync(string facilityId, CancellationToken cancellationToken)
     {
-        if (_cache.TryGetValue(SnapshotKey(facilityId), out IReadOnlyList<CensusListResult>? lists) && lists is not null)
+        if (_snapshots.Get(facilityId) is { } lists)
         {
             return lists;
         }
@@ -103,12 +104,9 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
     private async Task<IReadOnlyList<CensusListResult>> ReadAsync(string facilityId, CancellationToken cancellationToken)
     {
         var lists = await _patientListGateway.QueryAllAsync(facilityId, cancellationToken);
-        Store(facilityId, lists);
+        _snapshots.Set(facilityId, lists);
         return lists;
     }
-
-    private void Store(string facilityId, IReadOnlyList<CensusListResult> lists) =>
-        _cache.Set(SnapshotKey(facilityId), lists, TimeSpan.FromMinutes(NhsnAppConstants.Poi.SnapshotLifetimeMinutes));
 
     private static bool Matches(CensusPatient patient, string? search) =>
         string.IsNullOrWhiteSpace(search)
@@ -130,6 +128,4 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
 
         return ordered.ThenBy(patient => patient.Id, StringComparer.OrdinalIgnoreCase);
     }
-
-    private static string SnapshotKey(string facilityId) => $"{NhsnAppConstants.Poi.SnapshotCacheKeyPrefix}:{facilityId}";
 }

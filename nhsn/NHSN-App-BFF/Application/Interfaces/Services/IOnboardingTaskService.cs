@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
@@ -44,8 +45,10 @@ public interface IOnboardingTaskService
     /// </remarks>
     Task<CensusPullResponse> PullCensusAsync(byte[]? ifMatch, CancellationToken cancellationToken = default);
 
+    Task<CernerCensusResponse> ValidateCernerCensusAsync(SftpCredentialsRequest credentials, byte[]? ifMatch, CancellationToken cancellationToken = default);
+
     /// <summary>Records the reviewer's answer to the latest census pull.</summary>
-    Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, byte[]? ifMatch, CancellationToken cancellationToken = default);
+    Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, string? usernameHash, byte[]? ifMatch, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Completes Test FHIR Reports (a report exists) or FHIR Report Status (a report is marked

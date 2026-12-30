@@ -204,19 +204,21 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
         CancellationToken cancellationToken)
     {
         await _patientListGateway.DeleteConfigurationIfExistsAsync(facilityId, cancellationToken);
-        await _sftpGateway.SaveConfigurationAsync(facilityId, new SftpConfig
-        {
-            Host = values.SftpHost!.Trim(),
-            Port = values.SftpPort!.Value,
-            RemoteDirectory = RemoteDirectory(values),
-            RemoveAfterProcessing = RemoveFiles(values)
-        }, cancellationToken);
+        await _sftpGateway.SaveConfigurationAsync(facilityId, ToSftpConfig(values), cancellationToken);
 
         if (credentials is not null)
         {
             await _sftpGateway.SaveCredentialsAsync(facilityId, credentials.Username, credentials.Password, cancellationToken);
         }
     }
+
+    public static SftpConfig ToSftpConfig(PoiTaskValues values) => new()
+    {
+        Host = values.SftpHost!.Trim(),
+        Port = values.SftpPort!.Value,
+        RemoteDirectory = RemoteDirectory(values),
+        RemoveAfterProcessing = RemoveFiles(values)
+    };
 
     private static string RemoteDirectory(PoiTaskValues values) =>
         Trimmed(values.SftpRemoteDirectory) ?? NhsnAppConstants.Poi.RootRemoteDirectory;

@@ -179,6 +179,10 @@ public static class NhsnAppConstants
         public const string ExportHeadersGroup = "poiExport";
         public const string ExportLocalizationNamespace = "onboarding";
         public static readonly IReadOnlyList<string> ExportHeaderKeys = ["id", "lastName", "firstName"];
+        public const string ExportAllFilesFileName = "census-results-all-files.zip";
+        public const string ExportAdmitDateHeaderKey = "admitDate";
+        public const string ExportAdmitDateHeader = "Admit date";
+        public const string ExportAdmitDateFormat = "yyyy-MM-ddTHH:mm:ss";
         public const string PatientListIds = "patientListIds";
         public const string SftpHost = "sftpHost";
         public const string SftpPort = "sftpPort";
@@ -190,6 +194,9 @@ public static class NhsnAppConstants
         public const char PatientNameWordSeparator = ' ';
         public const string SnapshotCacheKeyPrefix = "census-snapshot";
         public const int SnapshotLifetimeMinutes = 30;
+        public const string SftpFilesCacheKeyPrefix = "sftp-files";
+        public const int SftpFilesLifetimeMinutes = 30;
+        public const string CensusFileNamePattern = "lantana_census_extract_*.dat";
     }
 
     public static class Server

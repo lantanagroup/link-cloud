@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 
 // One file from Data Acquisition's sFTP test-connection call, patients already attached — the
@@ -10,4 +12,7 @@ public class SftpFile
     public required DateTimeOffset QueriedAt { get; set; }
     public required IReadOnlyList<string> PatientIds { get; set; }
     public bool Simulated { get; set; }
+
+    [JsonIgnore]
+    public IReadOnlyList<CensusPatient> Patients { get; set; } = [];
 }

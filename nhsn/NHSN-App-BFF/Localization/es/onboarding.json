@@ -141,6 +141,7 @@
       "taskNotStarted": "Rellene esta tarea antes de ejecutar esta acción.",
       "connectionDetailsRequired": "Introduzca una URL base válida del servidor FHIR antes de probar la conexión.",
       "censusListsIncomplete": "Introduzca los seis ID de lista antes de obtener el censo.",
+      "sftpLocationIncomplete": "Introduzca un host y un puerto SFTP válidos antes de validar los archivos del censo.",
       "censusPullRequired": "Obtenga el censo y encuentre las seis listas antes de revisar los resultados.",
       "reportRequired": "Primero genere un informe de prueba.",
       "accurateReportRequired": "Primero marque al menos un informe como correcto.",
@@ -1197,7 +1198,8 @@
     "headers": {
       "id": "ID de paciente FHIR",
       "lastName": "Apellido",
-      "firstName": "Nombre"
+      "firstName": "Nombre",
+      "admitDate": "Fecha de ingreso"
     }
   }
 }

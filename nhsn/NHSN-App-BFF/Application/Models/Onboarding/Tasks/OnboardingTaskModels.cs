@@ -59,6 +59,8 @@ public sealed record CensusPullSummary
 {
     public required bool AllListsFound { get; init; }
     public string? FailedListKey { get; init; }
+    public int? FileCount { get; init; }
+    public int? PatientCount { get; init; }
     public required DateTime PulledOn { get; init; }
     public required bool IsCurrent { get; init; }
 }
@@ -87,9 +89,36 @@ public sealed record CensusPullResponse
     public required IReadOnlyList<CensusListSummary> Lists { get; init; }
 }
 
+public sealed record CernerCensusFile
+{
+    public required string FileName { get; init; }
+    public required bool Readable { get; init; }
+    public required int PatientCount { get; init; }
+    public required IReadOnlyList<CensusPatient> Patients { get; init; }
+}
+
+public sealed record CernerCensusOutcome
+{
+    public required ConnectionResult Result { get; init; }
+    public required IReadOnlyList<CernerCensusFile> Files { get; init; }
+    public required bool AllFilesRead { get; init; }
+    public required string UsernameHash { get; init; }
+}
+
+public sealed record CernerCensusResponse
+{
+    public required string RowVersion { get; init; }
+    public required IReadOnlyList<OnboardingTaskState> Tasks { get; init; }
+    public required ConnectionResult Result { get; init; }
+    public required bool AllFilesRead { get; init; }
+    public required IReadOnlyList<CernerCensusFile> Files { get; init; }
+}
+
 public sealed record CensusReviewRequest
 {
     public required CensusReviewAnswer Answer { get; init; }
+
+    public string? UsernameHash { get; init; }
 }
 
 
