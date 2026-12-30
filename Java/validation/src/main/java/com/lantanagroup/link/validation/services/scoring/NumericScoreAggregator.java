@@ -41,6 +41,8 @@ public class NumericScoreAggregator {
     public static final BigDecimal DEFAULT_ACCEPTABLE = BigDecimal.valueOf(90);
     public static final BigDecimal DEFAULT_ACCEPTABLE_WITH_WARNINGS = BigDecimal.valueOf(70);
     public static final BigDecimal DEFAULT_WARNING_CREDIT = new BigDecimal("0.5");
+    // the weight of a check that gives none
+    public static final int DEFAULT_WEIGHT = 1;
 
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 

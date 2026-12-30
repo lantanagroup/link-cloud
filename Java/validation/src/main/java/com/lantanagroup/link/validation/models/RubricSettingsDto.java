@@ -3,10 +3,12 @@ package com.lantanagroup.link.validation.models;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Getter;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 
@@ -39,6 +41,12 @@ public class RubricSettingsDto {
     private int idMaxLength;
     private int titleMaxLength;
     private int ownerMaxLength;
+    // the limits on a version's semver, a check's parameters.code, a terminology check's valueSetWhitelistRegex,
+    // and each of applicableContext.workflowTags
+    private int semverMaxLength;
+    private int codeMaxLength;
+    private int regexMaxLength;
+    private int workflowTagMaxLength;
 
     private List<CheckTypeSetting> checkTypes;
     private List<PiqiDimension> dimensions;
@@ -46,6 +54,16 @@ public class RubricSettingsDto {
     private List<Severity> severities;
     private List<ScoringPolicySetting> scoringPolicies;
     private List<String> rollups;
+    private List<RollupSetting> rollupDetails;
+    private List<LabelSetting> severityDetails;
+    // the statuses of a version, as the list filter and the summary cards name them
+    private List<LabelSetting> versionStatuses;
+    // the results a dry run can end with
+    private List<LabelSetting> dryRunResults;
+    // what a numeric rubric uses when it gives no thresholds, warningCredit or check weight
+    private NumericScoringDefaults numericScoringDefaults;
+    // the values a numeric rubric's thresholds, warningCredit and check weights may take
+    private NumericRanges numericRanges;
     private List<String> matchModes;
     // the FHIR resource types applicableContext.fhirResources accepts
     private List<String> fhirResourceTypes;
@@ -70,6 +88,52 @@ public class RubricSettingsDto {
      * @param description one sentence on what it measures
      */
     public record DimensionSetting(PiqiDimension code, String label, String description) {
+    }
+
+    /**
+     * @param code        the rollup, as scoringPolicy.rollup gives it
+     * @param label       the name a person sees for it
+     * @param description one sentence on how it combines results
+     */
+    public record RollupSetting(String code, String label, String description) {
+    }
+
+    /**
+     * @param code  the value, as the API sends and takes it
+     * @param label the name a person sees for it
+     */
+    public record LabelSetting(String code, String label) {
+    }
+
+    /**
+     * @param acceptable             scoringPolicy.thresholds.acceptable: a score at or above it is Acceptable
+     * @param acceptableWithWarnings scoringPolicy.thresholds.acceptableWithWarnings: a score at or above it, and below
+     *                               acceptable, is Acceptable with warnings
+     * @param warningCredit          scoringPolicy.warningCredit: the share of its weight a check with only warnings earns
+     * @param weight                 a check's weight
+     */
+    public record NumericScoringDefaults(BigDecimal acceptable, BigDecimal acceptableWithWarnings,
+                                         BigDecimal warningCredit, int weight) {
+    }
+
+    /**
+     * @param acceptable             scoringPolicy.thresholds.acceptable
+     * @param acceptableWithWarnings scoringPolicy.thresholds.acceptableWithWarnings, which must also be below acceptable
+     * @param warningCredit          scoringPolicy.warningCredit
+     * @param weight                 a check's weight
+     */
+    public record NumericRanges(NumericRange acceptable, NumericRange acceptableWithWarnings,
+                                NumericRange warningCredit, NumericRange weight) {
+    }
+
+    /**
+     * @param min         the smallest value allowed
+     * @param max         the largest value allowed
+     * @param wholeNumber true when only whole numbers are allowed (90 and 90.0 are, 90.5 is not)
+     * @param maxDecimals the most decimals allowed; left out for a whole number
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record NumericRange(BigDecimal min, BigDecimal max, boolean wholeNumber, Integer maxDecimals) {
     }
 
     /**

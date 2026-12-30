@@ -8,6 +8,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.lantanagroup.link.validation.configs.PipelineRubricConfig;
 import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
+import com.lantanagroup.link.validation.entities.RubricLifecycleEvent;
+import com.lantanagroup.link.validation.entities.RubricVersion;
+import com.lantanagroup.link.validation.enums.RubricLifecycleAction;
+import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.providers.RubricCacheService;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
@@ -178,17 +182,30 @@ abstract class RubricSampleDataTestBase {
     // data
     // ================================================================================================================
 
+    // A draft retired as the registry once allowed: retire now refuses a draft, but versions retired that way are
+    // still stored, so the data keeps one. The row and its event are written as that retire wrote them.
+    void retireDraftAsBefore(String rubricId, String semver, String actor) {
+        RubricVersion draft = versionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, semver).orElseThrow();
+        draft.setStatus(RubricVersionStatus.RETIRED);
+        draft.setRetiredAt(OffsetDateTime.now());
+        draft.setRetiredBy(actor);
+        versionRepository.saveAndFlush(draft);
+        eventRepository.save(RubricLifecycleEvent.builder().rubricId(rubricId).semver(semver)
+                .action(RubricLifecycleAction.RETIRED).actor(actor).checksum(draft.getChecksum()).build());
+    }
+
     void seed() throws Exception {
         // the 17 samples, exactly as the files are, through the real save endpoint
         for (var e : SAMPLE_TEXT.entrySet()) {
             save(SAMPLE_TREE.get(idOf(e.getValue())).get("id").asText(), e.getValue(), YAML, "loader");
         }
 
-        // condition: 1.0.0 PUBLISHED, 1.1.0 abandoned draft (RETIRED from DRAFT)
+        // condition: 1.0.0 PUBLISHED, 1.1.0 abandoned draft (RETIRED from DRAFT, as drafts were retired before only
+        // published versions could be)
         registry.publish(CONDITION, "1.0.0", "publisher");
         save(CONDITION, json(variant(SAMPLE_TREE.get(CONDITION), "1.1.0", "Condition next", "team-b", null)),
                 MediaType.APPLICATION_JSON, "loader");
-        registry.retire(CONDITION, "1.1.0", "retirer");
+        retireDraftAsBefore(CONDITION, "1.1.0", "retirer");
 
         // encounter: its only version PUBLISHED
         registry.publish(ENCOUNTER, "1.1.0", "publisher");
@@ -281,7 +298,7 @@ abstract class RubricSampleDataTestBase {
         n.putArray("dimensions").add(dimension);
         n.putObject("scoringPolicy").put("type", "piqi-dimension-status").put("rollup", "worst-of");
         ObjectNode check = n.putArray("checks").addObject();
-        check.put("id", "c1");
+        check.put("id", "chk1");
         check.put("type", "FHIRPATH");
         check.put("dimension", dimension);
         check.put("severityOverride", "ERROR");

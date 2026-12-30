@@ -169,6 +169,65 @@ class RubricSettingsServiceTest {
     }
 
     @Test
+    @DisplayName("the limits on semver, code, whitelist regex and workflow tag are the validators' own")
+    void moreFieldLimits() {
+        RubricSettingsDto s = settings();
+        assertThat(s.getSemverMaxLength()).isEqualTo(32).isEqualTo(RubricVersionPayloadDto.SEMVER_MAX_LENGTH);
+        assertThat(s.getCodeMaxLength()).isEqualTo(128).isEqualTo(RubricDefinitionValidator.MAX_CODE_LENGTH);
+        assertThat(s.getRegexMaxLength()).isEqualTo(512).isEqualTo(RubricDefinitionValidator.MAX_WHITELIST_REGEX_LENGTH);
+        assertThat(s.getWorkflowTagMaxLength()).isEqualTo(128)
+                .isEqualTo(ApplicableContextValidator.MAX_WORKFLOW_TAG_LENGTH);
+    }
+
+    @Test
+    @DisplayName("rollups, severities, version statuses and dry-run results come with the text a person sees")
+    void labels() {
+        RubricSettingsDto s = settings();
+        assertThat(s.getRollupDetails()).extracting(RubricSettingsDto.RollupSetting::code)
+                .containsExactlyElementsOf(s.getRollups());
+        assertThat(s.getRollupDetails()).extracting(RubricSettingsDto.RollupSetting::label)
+                .containsExactly("Worst of", "Best of", "Pass/fail", "Majority", "All must pass");
+        assertThat(s.getRollupDetails().get(4).description())
+                .isEqualTo("The overall result is the worst of the results it combines.");
+        assertThat(s.getRollupDetails()).allSatisfy(r -> assertThat(r.description()).isNotBlank());
+        assertThat(s.getSeverityDetails()).containsExactly(new RubricSettingsDto.LabelSetting("ERROR", "Error"),
+                new RubricSettingsDto.LabelSetting("WARNING", "Warning"),
+                new RubricSettingsDto.LabelSetting("INFORMATION", "Information"));
+        assertThat(s.getVersionStatuses()).containsExactly(new RubricSettingsDto.LabelSetting("DRAFT", "Draft"),
+                new RubricSettingsDto.LabelSetting("PUBLISHED", "Published"),
+                new RubricSettingsDto.LabelSetting("RETIRED", "Retired"));
+        assertThat(s.getDryRunResults()).containsExactly(new RubricSettingsDto.LabelSetting("ACCEPTABLE", "Acceptable"),
+                new RubricSettingsDto.LabelSetting("ACCEPTABLE_WITH_INFORMATION", "Acceptable with information"),
+                new RubricSettingsDto.LabelSetting("ACCEPTABLE_WITH_WARNINGS", "Acceptable with warnings"),
+                new RubricSettingsDto.LabelSetting("UNACCEPTABLE", "Unacceptable"),
+                new RubricSettingsDto.LabelSetting("INCONCLUSIVE", "Inconclusive"));
+        // the plain lists are still sent
+        assertThat(s.getSeverities()).containsExactly(Severity.values());
+    }
+
+    @Test
+    @DisplayName("numeric defaults and ranges are the ones scoring and validation use")
+    void numericDefaultsAndRanges() throws Exception {
+        // written as the response is, then read: a tree built straight from the object would show 100 as 1E+2
+        ObjectMapper mapper = new ObjectMapper();
+        var json = mapper.readTree(mapper.writeValueAsString(settings()));
+
+        var defaults = json.get("numericScoringDefaults");
+        assertThat(defaults.get("acceptable").decimalValue()).isEqualByComparingTo("90");
+        assertThat(defaults.get("acceptableWithWarnings").decimalValue()).isEqualByComparingTo("70");
+        assertThat(defaults.get("warningCredit").decimalValue()).isEqualByComparingTo("0.5");
+        assertThat(defaults.get("weight").asInt()).isEqualTo(1);
+
+        var ranges = json.get("numericRanges");
+        assertThat(ranges.get("acceptable").toString()).isEqualTo("{\"min\":2,\"max\":100,\"wholeNumber\":true}");
+        assertThat(ranges.get("acceptableWithWarnings").toString())
+                .isEqualTo("{\"min\":1,\"max\":100,\"wholeNumber\":true}");
+        assertThat(ranges.get("warningCredit").toString())
+                .isEqualTo("{\"min\":0,\"max\":1,\"wholeNumber\":false,\"maxDecimals\":1}");
+        assertThat(ranges.get("weight").toString()).isEqualTo("{\"min\":1,\"max\":100,\"wholeNumber\":true}");
+    }
+
+    @Test
     @DisplayName("the response, as JSON, has the fields the contract lists and no others")
     void jsonShape() throws Exception {
         var json = new ObjectMapper().valueToTree(settings());
@@ -176,9 +235,23 @@ class RubricSettingsServiceTest {
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("dryRunRequiredForPublish",
                 "pipelineRubricId", "pipelineEnabled", "pipelineShadowEnabled", "maxChecks", "maxPayloadBytes",
                 "testChecksMaxPayloadBytes", "maxProfiles", "maxCombinatorChecks", "maxCombinatorDepth", "maxApplicableContextEntries",
-                "idMinLength", "idMaxLength", "titleMaxLength", "ownerMaxLength", "checkTypes", "dimensions",
-                "dimensionDetails", "severities", "scoringPolicies", "rollups", "matchModes", "fhirResourceTypes",
-                "rubricListColumns");
+                "idMinLength", "idMaxLength", "titleMaxLength", "ownerMaxLength", "semverMaxLength", "codeMaxLength",
+                "regexMaxLength", "workflowTagMaxLength", "checkTypes", "dimensions",
+                "dimensionDetails", "severities", "scoringPolicies", "rollups", "rollupDetails", "severityDetails",
+                "versionStatuses", "dryRunResults", "numericScoringDefaults", "numericRanges", "matchModes",
+                "fhirResourceTypes", "rubricListColumns");
+        assertThat(json.get("rollupDetails").get(0).fieldNames()).toIterable()
+                .containsExactly("code", "label", "description");
+        assertThat(json.get("severityDetails").get(0).fieldNames()).toIterable().containsExactly("code", "label");
+        assertThat(json.get("numericScoringDefaults").fieldNames()).toIterable()
+                .containsExactly("acceptable", "acceptableWithWarnings", "warningCredit", "weight");
+        // a whole-number range has no maxDecimals
+        assertThat(json.get("numericRanges").fieldNames()).toIterable()
+                .containsExactly("acceptable", "acceptableWithWarnings", "warningCredit", "weight");
+        assertThat(json.get("numericRanges").get("acceptable").fieldNames()).toIterable()
+                .containsExactly("min", "max", "wholeNumber");
+        assertThat(json.get("numericRanges").get("warningCredit").fieldNames()).toIterable()
+                .containsExactly("min", "max", "wholeNumber", "maxDecimals");
         assertThat(json.get("checkTypes").get(0).fieldNames()).toIterable()
                 .containsExactly("type", "dimension", "parameters", "supported", "label", "description");
         assertThat(json.get("dimensionDetails").get(0).fieldNames()).toIterable()

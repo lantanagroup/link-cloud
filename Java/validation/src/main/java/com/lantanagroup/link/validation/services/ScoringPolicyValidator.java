@@ -40,13 +40,17 @@ public class ScoringPolicyValidator {
     private static final Set<String> ALLOWED_KEYS = Set.of("type", "rollup", "thresholds", "warningCredit");
     private static final Set<String> NUMERIC_ONLY_KEYS = Set.of("thresholds", "warningCredit");
     private static final Set<String> THRESHOLD_KEYS = Set.of("acceptable", "acceptableWithWarnings");
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-    private static final int MAX_WEIGHT = 100;
-    private static final int MAX_CREDIT_DECIMALS = 1;
+    // the ranges a numeric rubric's values must be in, which the settings tell a client.
     // a score of 0 (every check failed) must stay UNACCEPTABLE, so the lower threshold starts at 1 and the upper,
     // which is above it, at 2
-    private static final int MIN_ACCEPTABLE_WITH_WARNINGS = 1;
-    private static final int MIN_ACCEPTABLE = 2;
+    public static final int ACCEPTABLE_MIN = 2;
+    public static final int ACCEPTABLE_WITH_WARNINGS_MIN = 1;
+    public static final int THRESHOLD_MAX = 100;
+    public static final BigDecimal WARNING_CREDIT_MIN = BigDecimal.ZERO;
+    public static final BigDecimal WARNING_CREDIT_MAX = BigDecimal.ONE;
+    public static final int WARNING_CREDIT_MAX_DECIMALS = 1;
+    public static final int WEIGHT_MIN = 1;
+    public static final int WEIGHT_MAX = 100;
     // beyond this many places a number is written with its exponent: 1e999999999 in full is a billion digits
     private static final int MAX_PLAIN_SCALE = 20;
 
@@ -125,10 +129,10 @@ public class ScoringPolicyValidator {
                         errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": checks[" + label + "].weight: allowed only for the "
                                 + "numeric scoring policy types, not " + type.getValue());
                     }
-                } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.ONE) < 0
-                        || weight.compareTo(BigDecimal.valueOf(MAX_WEIGHT)) > 0) {
-                    errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from 1 to "
-                            + MAX_WEIGHT + " (got " + shown(plain(weight)) + ")");
+                } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.valueOf(WEIGHT_MIN)) < 0
+                        || weight.compareTo(BigDecimal.valueOf(WEIGHT_MAX)) > 0) {
+                    errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from "
+                            + WEIGHT_MIN + " to " + WEIGHT_MAX + " (got " + shown(plain(weight)) + ")");
                 }
             }
             rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors, 0);
@@ -177,9 +181,9 @@ public class ScoringPolicyValidator {
                     }
                 });
                 BigDecimal a = threshold(thresholds.get("acceptable"), "scoringPolicy.thresholds.acceptable",
-                        MIN_ACCEPTABLE, errors);
+                        ACCEPTABLE_MIN, errors);
                 BigDecimal w = threshold(thresholds.get("acceptableWithWarnings"),
-                        "scoringPolicy.thresholds.acceptableWithWarnings", MIN_ACCEPTABLE_WITH_WARNINGS, errors);
+                        "scoringPolicy.thresholds.acceptableWithWarnings", ACCEPTABLE_WITH_WARNINGS_MIN, errors);
                 thresholdsValid = (a != null || !thresholds.hasNonNull("acceptable"))
                         && (w != null || !thresholds.hasNonNull("acceptableWithWarnings"));
                 if (a != null) acceptable = a;
@@ -199,11 +203,12 @@ public class ScoringPolicyValidator {
         if (isGiven(warningCredit)) {
             BigDecimal credit = finiteNumber(warningCredit);
             if (credit == null
-                    || credit.signum() < 0
-                    || credit.compareTo(BigDecimal.ONE) > 0
-                    || credit.stripTrailingZeros().scale() > MAX_CREDIT_DECIMALS) {
-                errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
-                        + "with at most " + MAX_CREDIT_DECIMALS + " decimal (got " + shown(warningCredit) + ")");
+                    || credit.compareTo(WARNING_CREDIT_MIN) < 0
+                    || credit.compareTo(WARNING_CREDIT_MAX) > 0
+                    || credit.stripTrailingZeros().scale() > WARNING_CREDIT_MAX_DECIMALS) {
+                errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from "
+                        + WARNING_CREDIT_MIN + " to " + WARNING_CREDIT_MAX + " with at most "
+                        + WARNING_CREDIT_MAX_DECIMALS + " decimal (got " + shown(warningCredit) + ")");
             }
         }
     }
@@ -215,9 +220,9 @@ public class ScoringPolicyValidator {
         // a whole number: 90 and 90.0 are taken, 90.5 is not
         BigDecimal value = finiteNumber(node);
         if (value == null || !isWholeNumber(value) || value.compareTo(BigDecimal.valueOf(min)) < 0
-                || value.compareTo(HUNDRED) > 0) {
-            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from " + min + " to 100 (got "
-                    + shown(node) + ")");
+                || value.compareTo(BigDecimal.valueOf(THRESHOLD_MAX)) > 0) {
+            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from " + min + " to "
+                    + THRESHOLD_MAX + " (got " + shown(node) + ")");
             return null;
         }
         return value;

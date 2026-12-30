@@ -36,6 +36,9 @@ public class RubricVersionPayloadDto {
     public static final int SEMVER_MAX_LENGTH = 32;
     // the form of a rubric id, shared with the id check (N2) so both accept exactly the same ids
     public static final String ID_PATTERN = "^[a-z0-9]+([.-][a-z0-9]+)*$";
+    // what ID_PATTERN asks for, in words; check ids and the ids of a combinator's checks follow the same rule
+    public static final String ID_RULE =
+            "must be lowercase letters/digits in segments separated by '.' or '-' (e.g. piqi.core, bundle-all-dimensions-v1)";
     // the form of a semver as sent; Semver.parse then checks each number fits, and 0.0.0 is refused
     public static final String SEMVER_PATTERN = "^\\d+\\.\\d+\\.\\d+$";
 
@@ -43,8 +46,7 @@ public class RubricVersionPayloadDto {
     // with a 400 here instead of a SQL truncation error at insert time
     @NotBlank
     @Size(min = ID_MIN_LENGTH, max = ID_MAX_LENGTH)
-    @Pattern(regexp = ID_PATTERN,
-            message = "must be lowercase letters/digits in segments separated by '.' or '-' (e.g. piqi.core, bundle-all-dimensions-v1)")
+    @Pattern(regexp = ID_PATTERN, message = ID_RULE)
     private String id;
 
     @NotBlank

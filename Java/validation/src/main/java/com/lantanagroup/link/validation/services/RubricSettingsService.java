@@ -8,15 +8,20 @@ import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricListColumn;
 import com.lantanagroup.link.validation.enums.RollupStrategy;
+import com.lantanagroup.link.validation.enums.RubricResultStatus;
+import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.enums.ScoringPolicyType;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
+import com.lantanagroup.link.validation.services.scoring.NumericScoreAggregator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Describes how this service treats rubrics, for a client that builds a definition: the limits and the
@@ -101,6 +106,10 @@ public class RubricSettingsService {
                 .idMaxLength(RubricVersionPayloadDto.ID_MAX_LENGTH)
                 .titleMaxLength(RubricVersionPayloadDto.TITLE_MAX_LENGTH)
                 .ownerMaxLength(RubricVersionPayloadDto.OWNER_MAX_LENGTH)
+                .semverMaxLength(RubricVersionPayloadDto.SEMVER_MAX_LENGTH)
+                .codeMaxLength(RubricDefinitionValidator.MAX_CODE_LENGTH)
+                .regexMaxLength(RubricDefinitionValidator.MAX_WHITELIST_REGEX_LENGTH)
+                .workflowTagMaxLength(ApplicableContextValidator.MAX_WORKFLOW_TAG_LENGTH)
                 .checkTypes(Arrays.stream(CheckType.values()).map(this::describe).toList())
                 .dimensions(List.of(PiqiDimension.values()))
                 .dimensionDetails(Arrays.stream(PiqiDimension.values())
@@ -112,6 +121,25 @@ public class RubricSettingsService {
                                 type.getValue(), type.isRollupRequired(), type.isNumeric()))
                         .toList())
                 .rollups(RollupStrategy.allowedValues())
+                .rollupDetails(Arrays.stream(RollupStrategy.values())
+                        .map(r -> new RubricSettingsDto.RollupSetting(r.getValue(), r.getLabel(), r.getDescription()))
+                        .toList())
+                .severityDetails(labelled(Severity.values(), Severity::getLabel))
+                .versionStatuses(labelled(RubricVersionStatus.values(), RubricVersionStatus::getLabel))
+                .dryRunResults(labelled(RubricResultStatus.values(), RubricResultStatus::getLabel))
+                .numericScoringDefaults(new RubricSettingsDto.NumericScoringDefaults(
+                        NumericScoreAggregator.DEFAULT_ACCEPTABLE,
+                        NumericScoreAggregator.DEFAULT_ACCEPTABLE_WITH_WARNINGS,
+                        NumericScoreAggregator.DEFAULT_WARNING_CREDIT,
+                        NumericScoreAggregator.DEFAULT_WEIGHT))
+                .numericRanges(new RubricSettingsDto.NumericRanges(
+                        wholeNumbers(ScoringPolicyValidator.ACCEPTABLE_MIN, ScoringPolicyValidator.THRESHOLD_MAX),
+                        wholeNumbers(ScoringPolicyValidator.ACCEPTABLE_WITH_WARNINGS_MIN,
+                                ScoringPolicyValidator.THRESHOLD_MAX),
+                        new RubricSettingsDto.NumericRange(ScoringPolicyValidator.WARNING_CREDIT_MIN,
+                                ScoringPolicyValidator.WARNING_CREDIT_MAX, false,
+                                ScoringPolicyValidator.WARNING_CREDIT_MAX_DECIMALS),
+                        wholeNumbers(ScoringPolicyValidator.WEIGHT_MIN, ScoringPolicyValidator.WEIGHT_MAX)))
                 .matchModes(RubricDefinitionValidator.COMBINATOR_MATCH_MODES.stream().sorted().toList())
                 .fhirResourceTypes(applicableContextValidator.getFhirResourceTypes().stream().sorted().toList())
                 .rubricListColumns(Arrays.stream(RubricListColumn.values())
@@ -119,6 +147,16 @@ public class RubricSettingsService {
                                 c.isFilterable(), c.isSortable(), c.isOptional(), c.isDefaultSelected()))
                         .toList())
                 .build();
+    }
+
+    // each value of an enum with the name a person sees for it, in the enum's order
+    private static <E extends Enum<E>> List<RubricSettingsDto.LabelSetting> labelled(E[] values,
+                                                                                     Function<E, String> label) {
+        return Arrays.stream(values).map(v -> new RubricSettingsDto.LabelSetting(v.name(), label.apply(v))).toList();
+    }
+
+    private static RubricSettingsDto.NumericRange wholeNumbers(int min, int max) {
+        return new RubricSettingsDto.NumericRange(BigDecimal.valueOf(min), BigDecimal.valueOf(max), true, null);
     }
 
     private RubricSettingsDto.CheckTypeSetting describe(CheckType type) {
