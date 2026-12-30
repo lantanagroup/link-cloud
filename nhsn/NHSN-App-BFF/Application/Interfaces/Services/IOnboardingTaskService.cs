@@ -45,16 +45,9 @@ public interface IOnboardingTaskService
     /// </remarks>
     Task<CensusPullResponse> PullCensusAsync(byte[]? ifMatch, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Cerner: saves the SFTP location and the typed credentials, reads the census files with them and
-    /// records what was read. The credentials are never stored by the BFF.
-    /// </summary>
     Task<CernerCensusResponse> ValidateCernerCensusAsync(SftpCredentialsRequest credentials, byte[]? ifMatch, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Records the reviewer's answer to the latest census pull. For Cerner, <paramref name="usernameHash"/>
-    /// must be the hash of the username the files were read with, or the pull no longer counts.
-    /// </summary>
+    /// <summary>Records the reviewer's answer to the latest census pull.</summary>
     Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, string? usernameHash, byte[]? ifMatch, CancellationToken cancellationToken = default);
 
     /// <summary>

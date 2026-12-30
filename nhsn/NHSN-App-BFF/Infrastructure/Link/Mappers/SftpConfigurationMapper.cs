@@ -45,8 +45,6 @@ internal sealed class SftpConfigurationPayload
 
     // A facility only ever has one acquisition type through this screen. Left null/default on the
     // nested entry itself: RemoteDirectory inherits the connection-level directory, and
-    // ParsingConfiguration falls back to Data Acquisition's default parser for
-    // Census + CernerCCLExtract. Only files matching FileNamePattern are read.
     public List<SftpAcquisitionTypeConfigurationPayload> AcquisitionConfigurations { get; init; } =
     [
         new SftpAcquisitionTypeConfigurationPayload()

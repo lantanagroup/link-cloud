@@ -100,8 +100,7 @@ public sealed class CensusExportService : ICensusExportService
         return _exportFiles.BuildZip(NhsnAppConstants.Poi.ExportAllFileName, slotLists.Select(list => ToCsv(list, headers)), cancellationToken);
     }
 
-    // The locale's header text, or English when there is no locale or the BFF has no text for it. Cerner
-    // files add an admit date column.
+    // The locale's header text, or English when there is no locale or the BFF has no text for it.
     private async Task<IReadOnlyList<string>> HeadersAsync(string? locale, bool withAdmitDate, CancellationToken cancellationToken)
     {
         var keys = withAdmitDate ? [.. NhsnAppConstants.Poi.ExportHeaderKeys, NhsnAppConstants.Poi.ExportAdmitDateHeaderKey] : NhsnAppConstants.Poi.ExportHeaderKeys;
