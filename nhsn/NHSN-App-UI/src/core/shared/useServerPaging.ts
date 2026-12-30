@@ -43,7 +43,6 @@ export function useLazySearchPages<T>(
   enabled = true
 ) {
   const term = useDeferredValue(search.trim());
-  // Deferred with the term: a caller that enables the list as the term changes must not fetch the old one.
   const termReady = useDeferredValue(enabled);
   const query = useInfiniteQuery({
     queryKey: [...key, term, pageSize],
