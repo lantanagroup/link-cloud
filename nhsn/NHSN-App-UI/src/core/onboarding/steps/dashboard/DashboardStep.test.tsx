@@ -109,7 +109,7 @@ describe('DashboardStep', () => {
     stub.exportDraft.mockResolvedValueOnce(packet).mockRejectedValueOnce(new Error('down'));
     render(<DashboardStep user={USER} />);
 
-    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
+    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
     await userEvent.click(within(band).getByRole('button', {name: 'Download'}));
     expect(stub.saveBlob).toHaveBeenCalledWith(packet, 'NHSN-dQM-Onboarding-Packet.zip');
 
@@ -247,7 +247,7 @@ describe('DashboardStep', () => {
   it('keeps the worksheet download and upload locked until setup starts', async () => {
     loaded(states({}));
     render(<DashboardStep user={{...USER, vendor: undefined}} />);
-    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
+    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
     for (const name of ['Download', 'Upload completed worksheets']) {
       const button = within(band).getByRole('button', {name}) as HTMLButtonElement;
       expect(button.disabled).toBe(true);
