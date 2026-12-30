@@ -67,7 +67,7 @@
       <button type="button" class="rubric-v2-button rubric-v2-button--small" (click)="closed.emit()">{{ text.cancel }}</button>
     } @else {
       <button type="button" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__back" (click)="importOpen = false">{{ text.back }}</button>
-      <button type="button" class="rubric-v2-button rubric-v2-button--primary new-rubric-panel__go" [disabled]="importing" (click)="importDefinition()">
+      <button type="button" class="rubric-v2-button rubric-v2-button--primary new-rubric-panel__go" [disabled]="importing || !!importError" (click)="importDefinition()">
         {{ importing ? text.importing : text.importAndOpen }}
       </button>
     }
