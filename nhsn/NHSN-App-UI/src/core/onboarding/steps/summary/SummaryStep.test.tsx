@@ -2,7 +2,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
-import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeAll, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
 import type {OnboardingTaskDetail, OnboardingTaskKey, OnboardingTaskState, TaskDisplayStatus, UserInfoResponse} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
@@ -140,6 +140,29 @@ describe('SummaryStep', () => {
 
     const identity = card('Confirm Your Facility’s Identity');
     expect(within(identity).getByText('Opens when Step 1 is complete.')).toBeTruthy();
+  });
+
+  it.each([
+    {systems: ['https://example.com'], titles: ['Encounter.type Code System: https://example.com']},
+    {
+      systems: ['https://example.com', 'https://example.org/a'],
+      titles: ['Encounter.type Code System 1: https://example.com', 'Encounter.type Code System 2: https://example.org/a']
+    }
+  ])('shows each Encounter.type Code System URL as entered: $systems', ({systems, titles}) => {
+    const interpolator = i18n.services.interpolator as unknown as {options: {interpolation: {escapeValue: boolean}}; reset: () => void};
+    const setEscaping = (escapeValue: boolean) => {
+      interpolator.options.interpolation.escapeValue = escapeValue;
+      interpolator.reset();
+    };
+    setEscaping(true);
+    onTestFinished(() => setEscaping(false));
+    loaded(STEP_1_AND_2_COMPLETE);
+    const mappings = systems.map(system => ({system, code: 'INPT', encounterType: '32485007'}));
+    detailsState({details: new Map([['Encounter', {key: 'Encounter', status: 'Complete', rowVersion: '1', values: {mappings}, evidence: {}}]])});
+    renderStep();
+
+    const encounter = card(bundledOnboarding.dashboard.tasks.encounter);
+    titles.forEach(title => expect(within(encounter).getByText(title)).toBeTruthy());
   });
 
   it('says a card’s answers are loading instead of showing them as not set', () => {

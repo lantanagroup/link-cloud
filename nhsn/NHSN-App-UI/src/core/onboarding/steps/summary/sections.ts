@@ -163,8 +163,8 @@ function encounter(input: SummaryInput, t: Translate): Omit<SummarySection, 'tas
       const name = system || t('configSummary.notSet');
       const title =
         systems.length > 1
-          ? t('configSummary.fields.encounterSystemNumbered', {n: index + 1, system: name})
-          : t('configSummary.fields.encounterSystem', {system: name});
+          ? t('configSummary.fields.encounterSystemNumbered', {n: index + 1, system: name, interpolation: {escapeValue: false}})
+          : t('configSummary.fields.encounterSystem', {system: name, interpolation: {escapeValue: false}});
       return table(
         title,
         [[SUMMARY_COLUMN.CODE, t('configSummary.fields.encounterCode')], [SUMMARY_COLUMN.STANDARD, t('configSummary.fields.standardCode')]],
