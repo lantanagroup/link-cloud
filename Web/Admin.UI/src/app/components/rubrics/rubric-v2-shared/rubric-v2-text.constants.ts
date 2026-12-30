@@ -329,7 +329,7 @@ export const RUBRIC_V2_TEXT = {
     opensEditor: 'Opens the full editor',
     importPath: 'Import file → Editor',
     definitionLabel: 'Rubric definition',
-    definitionPlaceholder: "Paste YAML or JSON, or drop a file here. If the id already exists, it's added as a new version.",
+    definitionPlaceholder: 'Paste YAML or JSON, or drop a file here. The id must be one no rubric has yet.',
     back: '← Back',
     cancel: 'Cancel',
     opening: 'Opening…',
@@ -337,9 +337,8 @@ export const RUBRIC_V2_TEXT = {
     importing: 'Importing…',
     importAndOpen: 'Import and open editor',
     unreadable: 'This could not be read as a rubric definition.',
-    existsAsDraft: (id: string, semver: string) => `Version ${semver} of ${id} already exists as a draft. Open that draft to change it.`,
-    existsLocked: (id: string, semver: string, status: string) =>
-      `Version ${semver} of ${id} is ${status.toLowerCase()} and cannot be changed. Use a new version number.`,
+    rubricExists: (id: string) =>
+      `A rubric with the id “${id}” already exists. Change the id in the file, or open ${id} and create a new version there.`,
     definitionUnreadable: "This version's definition could not be read.",
     copyNotice: (rubricId: string, semver: string) => `Copy of ${rubricId} v${semver}. Enter an id for the new rubric, then save.`,
     pasteFirst: 'Paste a rubric definition first.',

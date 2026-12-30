@@ -17,23 +17,19 @@ import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 const MIN_SEARCH_LENGTH = 3;
 
 /**
- * Where an imported definition opens, or why it cannot: a version already saved is changed from its own page,
- * so only a new rubric or a new version of one opens in the editor. Problems with the definition itself do not
- * stop it; the editor shows them.
+ * Where an imported definition opens, or why it cannot: import only creates a rubric, so an id that already exists is
+ * refused, whatever the version (a new version is made from that rubric's own page). Problems with the definition
+ * itself do not stop it; the editor shows them.
  */
 export function importTarget(result: IRubricValidationResult): { path: string[] } | { error: string } {
   const definition = result.definition;
   if (!definition) {
     return { error: result.errors.length ? result.errors.join('; ') : RUBRIC_V2_TEXT.newRubric.unreadable };
   }
-  const { id, semver } = definition;
-  if (result.existingStatus === 'DRAFT') {
-    return { error: RUBRIC_V2_TEXT.newRubric.existsAsDraft(id, semver) };
+  // $validate looks the id up on both its valid and invalid paths; a saved version means the rubric exists too
+  if (result.rubricExists || result.existingStatus) {
+    return { error: RUBRIC_V2_TEXT.newRubric.rubricExists(definition.id) };
   }
-  if (result.existingStatus) {
-    return { error: RUBRIC_V2_TEXT.newRubric.existsLocked(id, semver, result.existingStatus) };
-  }
-  // a new version of an existing rubric opens the same way: the V2 editor saves whatever id and version it holds
   return { path: ['/rubrics-v2', '-', 'new'] };
 }
 
