@@ -93,7 +93,7 @@
         <app-search-popover [(query)]="search" (queryChange)="searchChanged()" [matchCount]="total" [noun]="text.searchNoun"
           [label]="text.searchLabel" [placeholder]="text.searchPlaceholder"></app-search-popover>
         <app-column-picker [columns]="listColumns" [fixed]="fixedLabels" [defaults]="defaultColumns"
-          [(shown)]="shownColumns"></app-column-picker>
+          [(shown)]="shownColumns" (shownChange)="columnsChanged()"></app-column-picker>
         <button type="button" class="rubric-v2-button rubric-v2-button--primary rubric-list__new" (click)="newRubricOpen = true">{{ text.newRubric }}</button>
       </div>
     </div>

@@ -138,6 +138,26 @@ describe('rubric list v2', () => {
       expect(Array.from(el.querySelectorAll('table thead th')).map(th => th.textContent?.trim())).toContain('Status');
     }));
 
+    it('clears the filter of a column that is hidden, and keeps the others', fakeAsync(() => {
+      service.getSettings.and.returnValue(of(settings));
+      const fixture = TestBed.createComponent(RubricListV2Component);
+      fixture.detectChanges();
+      const list = fixture.componentInstance;
+      list.setStatusFilter(['DRAFT']);
+      list.search = 'labs';
+
+      list.shownColumns = [];
+      list.columnsChanged();
+      expect(service.searchRubrics.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({ status: undefined, search: 'labs' }));
+      expect(JSON.parse(sessionStorage.getItem(LIST_STATE_KEY)!)).toEqual(jasmine.objectContaining({ statuses: [], columns: [] }));
+
+      const calls = service.searchRubrics.calls.count();
+      list.shownColumns = ['status'];
+      list.columnsChanged();
+      expect(service.searchRubrics.calls.count()).withContext('showing a column asks nothing').toBe(calls);
+      expect(JSON.parse(sessionStorage.getItem(LIST_STATE_KEY)!).columns).withContext('but is remembered').toEqual(['status']);
+    }));
+
     it('sends no remembered filter or sort until the settings load, keeps them meanwhile, then applies them', fakeAsync(() => {
       sessionStorage.setItem(LIST_STATE_KEY, JSON.stringify(
         { search: 'labs', statuses: ['RETIRED'], sort: { key: 'rubricId', dir: 'desc' }, page: 2, pageSize: 25 }));

@@ -372,6 +372,32 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       });
   }
 
+  /**
+   * The shown columns changed: a hidden column's filter is cleared, so the list is never filtered by a column the user
+   * cannot see, and the choice is remembered.
+   */
+  columnsChanged(): void {
+    const hidden = (key: string) => !this.shownColumns.includes(key);
+    let cleared = false;
+    if (this.statusFilter.length && hidden('status')) {
+      this.statusFilter = [];
+      cleared = true;
+    }
+    if (this.dimensionFilter.length && hidden('dimensions')) {
+      this.dimensionFilter = [];
+      cleared = true;
+    }
+    if (this.ownerFilter.length && hidden('rubricOwner')) {
+      this.ownerFilter = [];
+      cleared = true;
+    }
+    if (cleared) {
+      this.reload();
+    } else {
+      this.remember();
+    }
+  }
+
   /** Saves what the list shows for the browser tab. Before the settings arrive, the saved column choice is kept as it was. */
   remember(): void {
     const held = this.held ?? {};
