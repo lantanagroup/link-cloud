@@ -67,3 +67,6 @@ export const EXPERT_ROLES: ReadonlyArray<{key: string; icon: IconName}> = [
   {key: 'mapping', icon: ICON_NAME.EXPERT_MAPPING},
   {key: 'clinical', icon: ICON_NAME.EXPERT_QUALITY}
 ];
+
+export const OID_URN = /^urn:oid:[0-2](\.(0|[1-9]\d*))+$/;
+export const UUID_URN = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
