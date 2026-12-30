@@ -12,6 +12,7 @@ import {NotificationProvider} from '../../../notifications/NotificationProvider'
 import {ROUTE_ID} from '../../../routing/constants';
 import {ENCOUNTER_TASK, MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
+import {CODE_SEARCH} from './encounter.constants';
 import {EncounterStep} from './EncounterStep';
 import type {EncounterStepProps} from './types';
 
@@ -316,6 +317,27 @@ describe('EncounterStep', () => {
     expect(await screen.findByText('SNOMED 2 · Admission 2', undefined, {timeout: 4000})).toBeTruthy();
     expect(screen.getByText('SNOMED 1 · Admission 1')).toBeTruthy();
     expect(page).toHaveBeenLastCalledWith(expect.objectContaining({page: 2, search: 'adm'}));
+  });
+
+  it('opens an emptied code box the same way as one never searched, sending no unfiltered search', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const page = vi.spyOn(client, 'getEncounterCodesPage');
+    renderStep({}, client);
+    const box = screen.getByRole('combobox', {name: /CPT or SNOMED code, mapping 1/});
+
+    await user.type(box, 'adm');
+    await waitFor(() => expect(page).toHaveBeenCalled(), {timeout: 4000});
+    await user.clear(box);
+    await user.tab();
+    await new Promise(resolve => setTimeout(resolve, CODE_SEARCH.DEBOUNCE_MS * 2));
+    await user.click(box.closest('.k-combobox')!.querySelector('.k-input-button') as HTMLElement);
+
+    expect(await screen.findByText(/at least 3 characters/)).toBeTruthy();
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+    for (const [request] of page.mock.calls) {
+      expect(request.search).toBe('adm');
+    }
   });
 
   it('says when no reference code matches', async () => {
