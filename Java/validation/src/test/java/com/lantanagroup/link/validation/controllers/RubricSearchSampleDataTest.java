@@ -805,9 +805,9 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         JsonNode data = searchOk("{\"search\":\"vitals-check\"}");
         JsonNode published = rubric(data, CONTRACT_EXAMPLE).get("versions").get(1);
         assertThat(published.fieldNames()).toIterable().containsExactlyInAnyOrder(
-                "title", "owner", "rubricVersionId", "semver", "status", "dimensions", "updatedAt");
+                "description", "owner", "rubricVersionId", "semver", "status", "dimensions", "updatedAt");
         assertThat(published.get("rubricVersionId").asLong()).isPositive();
-        assertThat(published.get("title").asText()).isEqualTo("Vitals Check");
+        assertThat(published.get("description").asText()).isEqualTo("Vitals Check");
         assertThat(published.get("owner").asText()).isEqualTo("Team A");
         assertThat(OffsetDateTime.parse(published.get("updatedAt").asText())).isNotNull();
     }
@@ -853,8 +853,8 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     void rubricHasContractFields() throws Exception {
         JsonNode r = rubric(searchOk("{\"search\":\"ach-monthly-device\"}"), DEVICE);
         assertThat(r.fieldNames()).toIterable().containsExactlyInAnyOrder(
-                "rubricId", "rubricTitle", "rubricOwner", "versions", "createdAt", "updatedAt");
-        assertThat(r.get("rubricTitle").asText()).isEqualTo(SAMPLE_TREE.get(DEVICE).get("title").asText());
+                "rubricId", "rubricDescription", "rubricOwner", "versions", "createdAt", "updatedAt");
+        assertThat(r.get("rubricDescription").asText()).isEqualTo(SAMPLE_TREE.get(DEVICE).get("description").asText());
         assertThat(r.get("rubricOwner").asText()).isEqualTo("lcg");
         assertThat(OffsetDateTime.parse(r.get("createdAt").asText())).isNotNull();
     }
@@ -884,21 +884,21 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         // the rubric title falls back to the id when the payload has none; owner is absent
         assertThat(r.has("rubricOwner")).isFalse();
         JsonNode v = r.get("versions").get(0);
-        assertThat(v.has("title")).isFalse();
+        assertThat(v.has("description")).isFalse();
         assertThat(v.has("owner")).isFalse();
         assertThat(v.has("retiredFrom")).isFalse();
     }
 
     @Test
     void rubricTitleOfAnUntitledRubricIsItsId() throws Exception {
-        assertThat(rubric(searchOk("{\"search\":\"untitled-rubric\"}"), UNTITLED).get("rubricTitle").asText())
+        assertThat(rubric(searchOk("{\"search\":\"untitled-rubric\"}"), UNTITLED).get("rubricDescription").asText())
                 .isEqualTo(UNTITLED);
     }
 
     @Test
     void rubricTitleAndOwnerTrackTheMostRecentlySavedVersion() throws Exception {
         JsonNode data = searchOk("{\"search\":\"vitals-comprehensive\"}");
-        assertThat(rubric(data, VITALS).get("rubricTitle").asText()).isEqualTo("Vitals Next");
+        assertThat(rubric(data, VITALS).get("rubricDescription").asText()).isEqualTo("Vitals Next");
         assertThat(rubric(data, VITALS).get("rubricOwner").asText()).isEqualTo("Team C");
     }
 
@@ -951,7 +951,7 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @ParameterizedTest(name = "a title sort [{0}] is a 400: the title is not a sort field")
-    @ValueSource(strings = {"rubricTitle,asc", "rubricTitle,desc", "rubricTitle"})
+    @ValueSource(strings = {"rubricDescription,asc", "rubricDescription,desc", "rubricDescription"})
     void sortByRubricTitleIs400(String sort) throws Exception {
         JsonNode problem = search400("{\"sort\":\"" + sort + "\"}");
         assertThat(problem.get("detail").asText()).startsWith("Cannot sort by '" + sort + "'")
@@ -1036,7 +1036,7 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     @ParameterizedTest(name = "sort [{0}] is a 400 naming the allowed fields")
     @ValueSource(strings = {"title,asc", "owner,asc", "createdAt,desc", "status", "semver,asc", "rubricid,asc",
             "RubricId,asc", "id,asc", "rubric_id,asc", ",asc", ",", "rubricId,asc,extra", "updatedAt;drop table",
-            "rubricId asc", "rubricTitle,desc,", "1", "rubricId.title,asc", "rubric.title", "rubricTitle,asc"})
+            "rubricId asc", "rubricDescription,desc,", "1", "rubricId.title,asc", "rubric.title", "rubricDescription,asc"})
     void sortOnAnythingElseIs400(String sort) throws Exception {
         JsonNode problem = search400("{\"sort\":\"" + sort + "\"}");
         assertThat(problem.get("detail").asText()).startsWith("Cannot sort by '")

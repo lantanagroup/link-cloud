@@ -125,7 +125,7 @@ class RubricControllerManagementTest {
                 {
                   "id": "%s",
                   "semver": "%s",
-                  "title": "Demo Rubric",
+                  "description": "Demo Rubric",
                   "owner": "qa",
                   "dimensions": ["CONFORMANCE"],
                   "scoringPolicy": { "type": "piqi-dimension-status", "rollup": "worst-of" },
@@ -147,7 +147,7 @@ class RubricControllerManagementTest {
     private static final String VALID_YAML = """
             id: piqi.core
             semver: 1.0.0
-            title: Demo Rubric
+            description: Demo Rubric
             dimensions:
               - CONFORMANCE
             scoringPolicy:
@@ -268,6 +268,19 @@ class RubricControllerManagementTest {
             assertEquals(Sort.by(Sort.Order.asc("rubricId")), pageable.getAllValues().get(0).getSort());
             assertEquals(Sort.by(Sort.Order.desc("rubricId")), pageable.getAllValues().get(1).getSort());
             assertEquals(Sort.by(Sort.Order.asc("owner"), Sort.Order.desc("rubricId")), pageable.getAllValues().get(2).getSort());
+        }
+
+        @Test
+        @DisplayName("sort by description reaches the query as the title property; title itself is not offered")
+        void sortsByDescription() throws Exception {
+            when(registry.searchRubrics(any(), any())).thenReturn(onePage());
+            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+
+            mockMvc.perform(get(BASE).param("sort", "description,desc")).andExpect(status().isOk());
+            mockMvc.perform(get(BASE).param("sort", "title,desc")).andExpect(status().isBadRequest());
+
+            verify(registry).searchRubrics(any(), pageable.capture());
+            assertEquals(Sort.by(Sort.Order.desc("title"), Sort.Order.asc("rubricId")), pageable.getValue().getSort());
         }
 
         @Test
@@ -436,12 +449,12 @@ class RubricControllerManagementTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("Rubrics fetched successfully"))
                     .andExpect(jsonPath("$.data.content[0].rubricId").value("piqi.core"))
-                    .andExpect(jsonPath("$.data.content[0].rubricTitle").value("Demo Rubric"))
+                    .andExpect(jsonPath("$.data.content[0].rubricDescription").value("Demo Rubric"))
                     .andExpect(jsonPath("$.data.content[0].rubricOwner").value("qa"))
-                    .andExpect(jsonPath("$.data.content[0].title").doesNotExist())
+                    .andExpect(jsonPath("$.data.content[0].description").doesNotExist())
                     .andExpect(jsonPath("$.data.content[0].updatedAt").value(containsString("2026-12-03")))
                     .andExpect(jsonPath("$.data.content[0].versions", hasSize(2)))
-                    .andExpect(jsonPath("$.data.content[0].versions[0].title").value("Demo v2"))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].description").value("Demo v2"))
                     .andExpect(jsonPath("$.data.content[0].versions[0].owner").value("Team B"))
                     .andExpect(jsonPath("$.data.content[0].versions[0].rubricVersionId").value(7))
                     .andExpect(jsonPath("$.data.content[0].versions[0].semver").value("2.0.0"))
@@ -449,7 +462,7 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.content[0].versions[0].dimensions[0]").value("TERMINOLOGY"))
                     .andExpect(jsonPath("$.data.content[0].versions[0].retiredFrom").doesNotExist())
                     .andExpect(jsonPath("$.data.content[0].versions[0].checkCount").doesNotExist())
-                    .andExpect(jsonPath("$.data.content[0].versions[1].title").doesNotExist())
+                    .andExpect(jsonPath("$.data.content[0].versions[1].description").doesNotExist())
                     .andExpect(jsonPath("$.data.content[0].versions[1].retiredFrom").value("PUBLISHED"))
                     .andExpect(jsonPath("$.data.page").value(0))
                     .andExpect(jsonPath("$.data.totalElements").value(1));

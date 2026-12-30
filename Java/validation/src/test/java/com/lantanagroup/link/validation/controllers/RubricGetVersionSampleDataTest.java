@@ -86,7 +86,7 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(d.get("rubricId").asText()).isEqualTo(id);
         assertThat(d.get("semver").asText()).isEqualTo(semver);
         assertThat(d.get("rubricVersionId").asLong()).isPositive();
-        assertThat(d.get("title").asText()).isEqualTo(yaml.get("title").asText());
+        assertThat(d.get("description").asText()).isEqualTo(yaml.get("description").asText());
         assertThat(d.get("owner").asText()).isEqualTo(yaml.get("owner").asText());
         assertThat(d.get("checksum").asText()).matches("[0-9a-f]{64}");
         assertThat(d.get("createdBy").asText()).isEqualTo("loader");
@@ -98,7 +98,7 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(def).as("definition of " + id).isNotNull();
         assertThat(def.get("id").asText()).isEqualTo(id);
         assertThat(def.get("semver").asText()).isEqualTo(semver);
-        assertThat(def.get("title").asText()).isEqualTo(d.get("title").asText());
+        assertThat(def.get("description").asText()).isEqualTo(d.get("description").asText());
         assertThat(def.get("owner").asText()).isEqualTo(d.get("owner").asText());
         assertThat(def.get("dimensions")).isEqualTo(yaml.get("dimensions"));
         assertThat(def.get("scoringPolicy").get("type").asText()).isEqualTo(yaml.get("scoringPolicy").get("type").asText());
@@ -136,7 +136,7 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
     void topLevelFieldsAreExactlyTheContractOnesForADraft() throws Exception {
         JsonNode d = getVersionOk(DEVICE, "1.0.0");
         assertThat(d.fieldNames()).toIterable().containsExactlyInAnyOrder(
-                "rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status", "title", "owner",
+                "rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver", "status", "description", "owner",
                 "checksum", "createdAt", "createdBy", "updatedAt", "updatedBy", "definition", "rubricVersions");
     }
 
@@ -144,8 +144,8 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
     void topLevelFieldOrderFollowsTheContract() throws Exception {
         List<String> order = new ArrayList<>();
         getVersionOk(DEVICE, "1.0.0").fieldNames().forEachRemaining(order::add);
-        assertThat(order).containsExactly("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver",
-                "status", "title", "owner", "checksum", "createdAt", "createdBy", "updatedAt", "updatedBy",
+        assertThat(order).containsExactly("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver",
+                "status", "description", "owner", "checksum", "createdAt", "createdBy", "updatedAt", "updatedBy",
                 "definition", "rubricVersions");
     }
 
@@ -282,9 +282,9 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
     void rubricTitleAndOwnerCanDifferFromTheVersionsOwn() throws Exception {
         // vitals: the last version saved was 2.1.0 ("Vitals Next" / "Team C"), so 2.0.0 differs from the rubric
         JsonNode d = getVersionOk(VITALS, "2.0.0");
-        assertThat(d.get("rubricTitle").asText()).isEqualTo("Vitals Next");
+        assertThat(d.get("rubricDescription").asText()).isEqualTo("Vitals Next");
         assertThat(d.get("rubricOwner").asText()).isEqualTo("Team C");
-        assertThat(d.get("title").asText()).isEqualTo(SAMPLE_TREE.get(VITALS).get("title").asText());
+        assertThat(d.get("description").asText()).isEqualTo(SAMPLE_TREE.get(VITALS).get("description").asText());
         assertThat(d.get("owner").asText()).isEqualTo("lcg");
     }
 
@@ -298,20 +298,20 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void untitledVersionOmitsTitleAndOwnerButKeepsTheRubricFallbackTitle() throws Exception {
         JsonNode d = getVersionOk(UNTITLED, "1.0.0");
-        assertThat(d.has("title")).isFalse();
+        assertThat(d.has("description")).isFalse();
         assertThat(d.has("owner")).isFalse();
         assertThat(d.has("rubricOwner")).isFalse();
-        assertThat(d.get("rubricTitle").asText()).isEqualTo(UNTITLED);
-        assertThat(d.get("definition").has("title")).isFalse();
+        assertThat(d.get("rubricDescription").asText()).isEqualTo(UNTITLED);
+        assertThat(d.get("definition").has("description")).isFalse();
     }
 
     @Test
     void specialCharactersInTitleAndOwnerSurviveUnchanged() throws Exception {
         JsonNode d = getVersionOk(SPECIAL, "1.0.0");
-        assertThat(d.get("title").asText()).isEqualTo("100% Coverage_Test");
+        assertThat(d.get("description").asText()).isEqualTo("100% Coverage_Test");
         assertThat(d.get("owner").asText()).isEqualTo("O'Brien & Co 100% Coverage_Test");
         JsonNode u = getVersionOk(UNICODE, "1.0.0");
-        assertThat(u.get("title").asText()).isEqualTo("Évaluation — 日本語");
+        assertThat(u.get("description").asText()).isEqualTo("Évaluation — 日本語");
         assertThat(u.get("owner").asText()).isEqualTo("Zoë Évaluation — 日本語");
     }
 
@@ -442,17 +442,17 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
     void savingAChangedDefinitionMovesUpdatedAtAndUpdatedByButNotCreatedBy() throws Exception {
         setUpdatedAt(DEVICE, "1.0.0", "2001-01-01T00:00:00Z");
         ObjectNode changed = SAMPLE_TREE.get(DEVICE).deepCopy();
-        changed.put("title", "Changed title");
+        changed.put("description", "Changed title");
         save(DEVICE, json(changed), MediaType.APPLICATION_JSON, "someone-else");
         em.flush();
         em.clear();
         JsonNode after = getVersionOk(DEVICE, "1.0.0");
-        assertThat(after.get("title").asText()).isEqualTo("Changed title");
+        assertThat(after.get("description").asText()).isEqualTo("Changed title");
         assertThat(after.get("updatedBy").asText()).isEqualTo("someone-else");
         assertThat(after.get("createdBy").asText()).isEqualTo("loader");
         assertThat(OffsetDateTime.parse(after.get("updatedAt").asText()).getYear()).isGreaterThan(2001);
-        assertThat(after.get("definition").get("title").asText()).isEqualTo("Changed title");
-        assertThat(after.get("rubricTitle").asText()).isEqualTo("Changed title");
+        assertThat(after.get("definition").get("description").asText()).isEqualTo("Changed title");
+        assertThat(after.get("rubricDescription").asText()).isEqualTo("Changed title");
     }
 
     @Test
@@ -467,7 +467,7 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(withDryRun.has("dryRunCompletedAt")).isTrue();
 
         ObjectNode changed = SAMPLE_TREE.get(DEVICE).deepCopy();
-        changed.put("title", "Changed again");
+        changed.put("description", "Changed again");
         save(DEVICE, json(changed), MediaType.APPLICATION_JSON, "loader");
         em.flush();
         em.clear();
@@ -499,9 +499,9 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         em.clear();
         JsonNode d = getVersionOk(DEVICE, "1.0.0");
         assertThat(d.has("definition")).isFalse();
-        assertThat(d.has("title")).isFalse();
+        assertThat(d.has("description")).isFalse();
         assertThat(d.has("owner")).isFalse();
-        assertThat(d.get("rubricTitle").asText()).isNotBlank();
+        assertThat(d.get("rubricDescription").asText()).isNotBlank();
         assertThat(d.get("checksum").asText()).isNotBlank();
         assertThat(d.get("status").asText()).isEqualTo("DRAFT");
         assertThat(d.get("updatedAt").asText()).isNotBlank();
@@ -529,10 +529,10 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
                 assertThat(d.get("rubricVersionId")).as(where).isEqualTo(v.get("rubricVersionId"));
                 assertThat(d.get("status")).as(where).isEqualTo(v.get("status"));
                 assertThat(d.get("updatedAt")).as(where).isEqualTo(v.get("updatedAt"));
-                assertThat(d.get("rubricTitle")).as(where).isEqualTo(r.get("rubricTitle"));
+                assertThat(d.get("rubricDescription")).as(where).isEqualTo(r.get("rubricDescription"));
                 assertThat(d.get("rubricOwner")).as(where).isEqualTo(r.get("rubricOwner"));
-                assertThat(d.has("title") ? d.get("title") : null).as(where)
-                        .isEqualTo(v.has("title") ? v.get("title") : null);
+                assertThat(d.has("description") ? d.get("description") : null).as(where)
+                        .isEqualTo(v.has("description") ? v.get("description") : null);
                 assertThat(d.has("owner") ? d.get("owner") : null).as(where)
                         .isEqualTo(v.has("owner") ? v.get("owner") : null);
                 assertThat(d.has("retiredFrom") ? d.get("retiredFrom") : null).as(where)

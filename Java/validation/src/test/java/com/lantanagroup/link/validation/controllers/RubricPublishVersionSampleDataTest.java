@@ -111,7 +111,7 @@ class RubricPublishVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(data.get("dimensions")).isEqualTo(definition.get("dimensions"));
         assertThat(data.get("scoringPolicy")).isEqualTo(definition.get("scoringPolicy"));
         assertThat(data.path("applicableContext")).isEqualTo(definition.path("applicableContext"));
-        assertThat(data.path("title")).isEqualTo(before.path("title"));
+        assertThat(data.path("description")).isEqualTo(before.path("description"));
         assertThat(data.path("owner")).isEqualTo(before.path("owner"));
         // who and when
         assertThat(data.get("publishedBy").asText()).isEqualTo("pat-publisher");
@@ -128,15 +128,15 @@ class RubricPublishVersionSampleDataTest extends RubricSampleDataTestBase {
     void theResponseHoldsOnlyTheFieldsTheContractListsAndNoNulls() throws Exception {
         JsonNode data = published(CURRENCY_ONLY, "1.0.0", "pat");
 
-        List<String> allowed = List.of("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status",
-                "title", "owner", "checksum", "dimensions", "applicableContext", "scoringPolicy", "createdAt",
+        List<String> allowed = List.of("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver", "status",
+                "description", "owner", "checksum", "dimensions", "applicableContext", "scoringPolicy", "createdAt",
                 "createdBy", "updatedAt", "updatedBy", "publishedAt", "publishedBy", "dryRunCompletedAt",
                 "dryRunStatus");
         List<String> names = new ArrayList<>();
         data.fieldNames().forEachRemaining(names::add);
         assertThat(names).isSubsetOf(allowed);
-        assertThat(names).contains("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status",
-                "title", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy", "updatedAt",
+        assertThat(names).contains("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver", "status",
+                "description", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy", "updatedAt",
                 "updatedBy", "publishedAt", "publishedBy");
         data.fields().forEachRemaining(e -> assertThat(e.getValue().isNull()).as(e.getKey()).isFalse());
         // a retire's fields are not in a publish's response
@@ -156,18 +156,18 @@ class RubricPublishVersionSampleDataTest extends RubricSampleDataTestBase {
 
         assertThat(data.get("rubricOwner").asText()).isEqualTo("Team A");
         assertThat(data.get("owner").asText()).isEqualTo("Team B");
-        assertThat(data.get("rubricTitle").asText()).isEqualTo("Vitals Check");
-        assertThat(data.get("title").asText()).isEqualTo("Vitals Check");
+        assertThat(data.get("rubricDescription").asText()).isEqualTo("Vitals Check");
+        assertThat(data.get("description").asText()).isEqualTo("Vitals Check");
     }
 
     @Test
     void aVersionWithNoTitleOrOwnerLeavesThemOut() throws Exception {
         JsonNode data = published(UNTITLED, "1.0.0", "pat");
 
-        assertThat(data.has("title")).isFalse();
+        assertThat(data.has("description")).isFalse();
         assertThat(data.has("owner")).isFalse();
         // the rubric falls back to its id for a title
-        assertThat(data.get("rubricTitle").asText()).isEqualTo(UNTITLED);
+        assertThat(data.get("rubricDescription").asText()).isEqualTo(UNTITLED);
         assertThat(data.has("rubricOwner")).isFalse();
     }
 
@@ -236,7 +236,7 @@ class RubricPublishVersionSampleDataTest extends RubricSampleDataTestBase {
         problem(save, 409);
         MvcResult delete = mvc.perform(delete(BASE + "/" + CURRENCY_ONLY + "/versions/1.0.0")).andReturn();
         problem(delete, 409);
-        assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("title").asText()).isEqualTo("Currency Only");
+        assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("description").asText()).isEqualTo("Currency Only");
     }
 
     // ---- the semver in the path -------------------------------------------------------------------------------

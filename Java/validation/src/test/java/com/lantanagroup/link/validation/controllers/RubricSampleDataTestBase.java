@@ -117,7 +117,9 @@ abstract class RubricSampleDataTestBase {
             var resources = resolver.getResources("classpath:sample_rubrics/*.yaml");
             java.util.Arrays.sort(resources, Comparator.comparing(r -> r.getFilename()));
             for (var r : resources) {
-                String text = new String(r.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                // samples written before the description was called title are read as they would be sent now
+                String text = new String(r.getInputStream().readAllBytes(), StandardCharsets.UTF_8)
+                        .replaceFirst("(?m)^title:", "description:");
                 ObjectNode tree = (ObjectNode) YAML_MAPPER.readTree(text);
                 SAMPLE_TEXT.put(r.getFilename(), text);
                 SAMPLE_TREE.put(tree.get("id").asText(), tree);
@@ -273,7 +275,7 @@ abstract class RubricSampleDataTestBase {
     static ObjectNode variant(ObjectNode base, String semver, String title, String owner, String onlyDimension) {
         ObjectNode copy = base.deepCopy();
         copy.put("semver", semver);
-        copy.put("title", title);
+        copy.put("description", title);
         copy.put("owner", owner);
         if (onlyDimension != null) {
             copy.putArray("dimensions").add(onlyDimension);
@@ -293,7 +295,7 @@ abstract class RubricSampleDataTestBase {
         ObjectNode n = JSON.createObjectNode();
         n.put("id", id);
         n.put("semver", semver);
-        if (title != null) n.put("title", title);
+        if (title != null) n.put("description", title);
         if (owner != null) n.put("owner", owner);
         n.putArray("dimensions").add(dimension);
         n.putObject("scoringPolicy").put("type", "piqi-dimension-status").put("rollup", "worst-of");

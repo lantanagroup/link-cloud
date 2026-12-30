@@ -55,7 +55,7 @@ class RubricYamlNegativeScenariosTest {
     private static final String VALID_YAML = """
             id: piqi.demo
             semver: "1.0.0"
-            title: Demo Rubric
+            description: Demo Rubric
             owner: qa-team
             dimensions:
               - CONFORMANCE
@@ -179,8 +179,8 @@ class RubricYamlNegativeScenariosTest {
     @Test
     @DisplayName("title over 600 chars rejected")
     void titleTooLong() {
-        String yaml = VALID_YAML.replace("title: Demo Rubric", "title: " + "x".repeat(601));
-        assertThat(beanViolations(yaml)).anyMatch(v -> v.startsWith("title:"));
+        String yaml = VALID_YAML.replace("description: Demo Rubric", "description: " + "x".repeat(601));
+        assertThat(beanViolations(yaml)).anyMatch(v -> v.startsWith("description:"));
     }
 
     @Test

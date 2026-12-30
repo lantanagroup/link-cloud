@@ -104,7 +104,7 @@ public class RubricSettingsService {
                 .maxApplicableContextEntries(ApplicableContextValidator.MAX_ENTRIES)
                 .idMinLength(RubricVersionPayloadDto.ID_MIN_LENGTH)
                 .idMaxLength(RubricVersionPayloadDto.ID_MAX_LENGTH)
-                .titleMaxLength(RubricVersionPayloadDto.TITLE_MAX_LENGTH)
+                .descriptionMaxLength(RubricVersionPayloadDto.DESCRIPTION_MAX_LENGTH)
                 .ownerMaxLength(RubricVersionPayloadDto.OWNER_MAX_LENGTH)
                 .semverMaxLength(RubricVersionPayloadDto.SEMVER_MAX_LENGTH)
                 .codeMaxLength(RubricDefinitionValidator.MAX_CODE_LENGTH)

@@ -19,18 +19,18 @@ import java.util.TreeSet;
  * A version is <em>listed</em> when it matches every part given: its status is one of {@code statuses}, it declares
  * one of {@code dimensions}, its own owner is one of {@code versionOwners} or it has none and {@code noOwner} is
  * set, and {@code search} is found either in its rubric's id or in the version's own owner, or, when
- * {@code wideTextSearch}, also in the rubric's owner or title or the version's title. A rubric is returned when it has
+ * {@code wideTextSearch}, also in the rubric's owner or description or the version's description. A rubric is returned when it has
  * a listed version.
  *
  * @param statuses      versions in any of these statuses
  * @param dimensions    versions that declare any of these dimensions
  * @param search        text found, whatever its case, in the rubric's id or in a version's own owner, and in the
- *                      rubric's owner and the titles too when {@code wideTextSearch}
+ *                      rubric's owner and the descriptions too when {@code wideTextSearch}
  * @param owner         only rubrics with exactly this owner (the {@code GET /rubrics} list's filter)
  * @param versionOwners versions whose own owner is one of these, case ignored. Kept cleaned as an owner is saved
  *                      ({@link FreeText#clean}) and in lowercase
  * @param noOwner       also versions with no owner; on its own, only those
- * @param wideTextSearch whether {@code search} also looks in the rubric's owner and in the titles, as the
+ * @param wideTextSearch whether {@code search} also looks in the rubric's owner and in the descriptions, as the
  *                       {@code GET /rubrics} list does; {@code $search} does not
  */
 public record RubricSearch(Set<RubricVersionStatus> statuses, Set<PiqiDimension> dimensions, String search,

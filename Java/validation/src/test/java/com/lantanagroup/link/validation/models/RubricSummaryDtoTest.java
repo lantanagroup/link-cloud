@@ -26,7 +26,7 @@ class RubricSummaryDtoTest {
         RubricSummaryDto dto = RubricSummaryDto.from(rubric, versions);
 
         assertThat(dto.getRubricId()).isEqualTo("piqi.core");
-        assertThat(dto.getTitle()).isEqualTo("PIQI Core");
+        assertThat(dto.getDescription()).isEqualTo("PIQI Core");
         assertThat(dto.getOwner()).isEqualTo("qa");
         assertThat(dto.getVersions()).isSameAs(versions);
         assertThat(dto.getCreatedAt()).isEqualTo(createdAt);

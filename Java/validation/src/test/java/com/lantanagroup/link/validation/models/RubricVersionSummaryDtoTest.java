@@ -75,9 +75,9 @@ class RubricVersionSummaryDtoTest {
 
         RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version, rubric, objectMapper);
 
-        assertThat(dto.getRubricTitle()).isEqualTo("Rubric title");
+        assertThat(dto.getRubricDescription()).isEqualTo("Rubric title");
         assertThat(dto.getRubricOwner()).isEqualTo("Rubric owner");
-        assertThat(dto.getTitle()).isEqualTo("Version title");
+        assertThat(dto.getDescription()).isEqualTo("Version title");
         assertThat(dto.getOwner()).isEqualTo("Version owner");
         assertThat(dto.getCreatedBy()).isEqualTo("author");
         assertThat(dto.getUpdatedAt()).isEqualTo(updatedAt);
@@ -93,9 +93,9 @@ class RubricVersionSummaryDtoTest {
 
         JsonNode json = objectMapper.valueToTree(RubricVersionSummaryDto.from(version, objectMapper));
 
-        assertThat(json.has("rubricTitle")).isFalse();
+        assertThat(json.has("rubricDescription")).isFalse();
         assertThat(json.has("rubricOwner")).isFalse();
-        assertThat(json.has("title")).isFalse();
+        assertThat(json.has("description")).isFalse();
         assertThat(json.has("owner")).isFalse();
         assertThat(json.has("retiredFrom")).isFalse();
         assertThat(json.has("checkCount")).isFalse();
@@ -129,8 +129,8 @@ class RubricVersionSummaryDtoTest {
                 .valueToTree(RubricVersionSummaryDto.from(version, rubric, objectMapper)).fieldNames()
                 .forEachRemaining(names::add);
 
-        assertThat(names).containsExactly("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver",
-                "status", "title", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy",
+        assertThat(names).containsExactly("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver",
+                "status", "description", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy",
                 "updatedAt", "updatedBy");
     }
 }
