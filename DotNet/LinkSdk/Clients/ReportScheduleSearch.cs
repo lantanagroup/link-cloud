@@ -13,7 +13,14 @@ public sealed class ReportScheduleSearch
     public string? ReportType { get; init; }
     public DateTime? ReportStartDate { get; init; }
     public DateTime? ReportEndDate { get; init; }
+    /// <summary>The older schedule status. Sent as <c>status</c>. Prefer <see cref="ReportStatuses"/>.</summary>
     public IReadOnlyList<ScheduleStatus>? Statuses { get; init; }
+
+    /// <summary>
+    /// The report status (Pending, Completed, CompletedNotSubmitted, Failure, Canceled). Sent as
+    /// <c>reportStatus</c>. A report with no report status matches none of them.
+    /// </summary>
+    public IReadOnlyList<LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus>? ReportStatuses { get; init; }
     public bool IncludeDeleted { get; init; }
 
     /// <summary>

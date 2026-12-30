@@ -102,6 +102,44 @@ public class ReportServiceClientSearchTests
         Assert.Equal(DateTimeOffset.Parse(StuckSince), Assert.Single(response.Body!.Records).StuckSince);
     }
 
+    // LEGLINK-1236: the report status goes as reportStatus, once per value. The older status filter is a
+    // different parameter and is not sent unless asked for.
+    [Fact]
+    public async Task SearchFacilitySchedulesAsync_ReportStatuses_AreSentAsReportStatus()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitySchedulesAsync(new ReportScheduleSearch
+        {
+            ReportStatuses =
+            [
+                LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus.Pending,
+                LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus.Failure
+            ]
+        });
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.Contains("reportStatus=Pending", query, StringComparison.Ordinal);
+        Assert.Contains("reportStatus=Failure", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("&status=", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("?status=", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchFacilitySchedulesAsync_Default_SendsNoStatusFilter()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitySchedulesAsync(new ReportScheduleSearch { FacilityId = "facility-1" });
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.DoesNotContain("status", query, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static ReportServiceClient CreateClient() =>
         new(
             Options.Create(new ServiceRegistry { ReportServiceUrl = "http://link.test" }),

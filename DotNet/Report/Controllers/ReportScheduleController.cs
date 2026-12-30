@@ -321,9 +321,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="pageNumber">Page number (default: 1)</param>
         /// <param name="stuck">
         /// When true, returns only stuck reports: not finished, not soft-deleted (whatever
-        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold. For a New (ad hoc)
-        /// report the threshold runs from the creation date; for any other report it runs from the later of the
-        /// reporting period end and the creation date. Each record's <c>stuckSince</c> is filled either way.
+        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold. Not finished means a
+        /// report status of Pending. For an ad hoc report the threshold runs from the creation date; for any
+        /// other report it runs from the later of the reporting period end and the creation date. Each record's
+        /// <c>stuckSince</c> is filled either way.
         /// </param>
         [HttpGet("search")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportScheduleApiModel>))]
@@ -392,7 +393,7 @@ namespace LantanaGroup.Link.Report.Controllers
                     {
                         var apiModel = s.ToApiModel();
                         apiModel.StuckSince = StuckReportRule.StuckSince(
-                            s.Status, s.IsDeleted, s.CreateDate, s.ReportEndDate, threshold, now);
+                            s.ReportStatus, s.IsDeleted, s.AdHocType.HasValue, s.CreateDate, s.ReportEndDate, threshold, now);
                         return apiModel;
                     }).ToList(),
                     result.Metadata);
@@ -449,12 +450,30 @@ namespace LantanaGroup.Link.Report.Controllers
             }
         }
 
+        /// <summary>
+        /// Lists report summaries. Each summary's <c>status</c> is the report status the report reached
+        /// (Pending, Completed, CompletedNotSubmitted, Failure, Canceled), whether or not it is deleted, with
+        /// <c>isDeleted</c> saying whether it is. Canceled means the report was aborted while in progress.
+        /// </summary>
+        /// <param name="facilityId">Optional facility ID filter</param>
+        /// <param name="status">
+        /// Optional report status filter. A deleted report is matched on the status it reached, so Canceled
+        /// returns aborted reports only. A report with no report status recorded matches no value.
+        /// </param>
+        /// <param name="sortBy">
+        /// Optional sort field: "FacilityId", "ReportStartDate", "ReportEndDate", "ReportType", "Status",
+        /// "PatientCount", "InitialPopulationCount" or "LastUpdatedDate" (the default, newest first).
+        /// </param>
+        /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
+        /// <param name="pageSize">Number of records per page (default: 10, at most 100)</param>
+        /// <param name="pageNumber">Page number (default: 1)</param>
+        /// <param name="cancellationToken">Cancels the request</param>
         [HttpGet("summaries")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportSummaryApiModel>))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummaries(
             string? facilityId = null,
-            ReportStatus? status = null,
+            LifecycleReportStatus? status = null,
             string? sortBy = null,
             SortOrder? sortOrder = null,
             int pageSize = 10,

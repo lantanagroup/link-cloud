@@ -82,10 +82,32 @@ public class ReportScheduleControllerStuckSearchTests
         Assert.Null(page.Records.Single(r => r.Id == recent.Id).StuckSince);
     }
 
-    // LEGLINK-2045: a New report is ad hoc and does not wait for its reporting period to end, so its stuck
-    // date counts from its creation. A scheduled report with the same dates is still waiting for its period.
+    // LEGLINK-1236: the stuck date is worked out from the report status and the ad hoc type. The older
+    // schedule status is not read, so a report it calls finished is stuck while its report status is Pending,
+    // and a report it calls unfinished is not once its report status says it failed. No report status: not stuck.
     [Fact]
-    public async Task Search_PeriodStillOpen_ReturnsStuckSinceForTheNewReportOnly()
+    public async Task Search_StuckSince_FollowsTheReportStatus_WhateverTheOlderStatusSays()
+    {
+        var harness = new Harness("P7D");
+        var pendingThoughSubmitted = Schedule(ScheduleStatus.Submitted);
+        pendingThoughSubmitted.ReportStatus = LifecycleReportStatus.Pending;
+        var failed = Schedule(ScheduleStatus.EndOfPeriod);
+        failed.ReportStatus = LifecycleReportStatus.Failure;
+        var noStatus = Schedule(ScheduleStatus.EndOfPeriod);
+        noStatus.ReportStatus = null;
+        harness.Returns(pendingThoughSubmitted, failed, noStatus);
+
+        var page = await harness.SearchAsync(stuck: false);
+
+        Assert.Equal(PeriodEnd + TimeSpan.FromDays(7), page.Records.Single(r => r.Id == pendingThoughSubmitted.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == failed.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == noStatus.Id).StuckSince);
+    }
+
+    // LEGLINK-2045: an ad hoc report does not wait for its reporting period to end, so its stuck date counts
+    // from its creation. A scheduled report with the same dates is still waiting for its period.
+    [Fact]
+    public async Task Search_PeriodStillOpen_ReturnsStuckSinceForTheAdHocReportOnly()
     {
         var harness = new Harness("P7D");
         var created = Now.UtcDateTime.AddDays(-10);
@@ -134,6 +156,15 @@ public class ReportScheduleControllerStuckSearchTests
             Id = Guid.NewGuid(),
             FacilityId = "facility-a",
             Status = status,
+            // What a report in that state has in the fields the stuck rule reads: only an ad hoc report is
+            // created New, and a report is Pending until it finishes.
+            AdHocType = status == ScheduleStatus.New ? AdHocType.Manual : null,
+            ReportStatus = status switch
+            {
+                ScheduleStatus.Submitted => LifecycleReportStatus.Completed,
+                ScheduleStatus.CompletedNotSubmitted => LifecycleReportStatus.CompletedNotSubmitted,
+                _ => LifecycleReportStatus.Pending
+            },
             IsDeleted = isDeleted,
             CreateDate = created ?? Created,
             ReportStartDate = reportEndDate.AddMonths(-1),

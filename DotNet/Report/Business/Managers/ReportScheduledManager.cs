@@ -40,8 +40,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         /// <param name="stuckBefore">
         /// When set, only stuck reports are returned: not finished, not soft-deleted (whatever
         /// <paramref name="includeDeleted"/> says), and with the creation date strictly before this moment. A
-        /// report that is not <see cref="ScheduleStatus.New"/> also needs its reporting period end strictly
-        /// before it. Pass <see cref="StuckReportRule.Cutoff"/>.
+        /// report that is not ad hoc also needs its reporting period end strictly before it. Not finished means a
+        /// report status of Pending. Pass <see cref="StuckReportRule.Cutoff"/>.
         /// </param>
         /// <param name="sortBy">
         /// CreateDate, FacilityId, ReportStartDate, ReportEndDate, Status or StuckSince, whatever the case. Any
@@ -75,8 +75,12 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         Task SoftDeleteByReportTrackingIdAsync(Guid reportTrackingId, CancellationToken cancellationToken = default, bool allowInProgress = false);
         Task RestoreByReportTrackingIdAsync(Guid reportTrackingId, CancellationToken cancellationToken = default);
+        /// <param name="status">
+        /// When set, only reports with this report status. A deleted report is matched on the status it reached,
+        /// so Canceled gives aborted reports only, and a report with no report status matches nothing.
+        /// </param>
         Task<PagedConfigModel<ReportSummaryApiModel>> GetReportSummaries(
-            string? facilityId, ReportStatus? status, string? sortBy, SortOrder? sortOrder,
+            string? facilityId, LifecycleReportStatus? status, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default);
 
         Task<ReportSummaryApiModel?> GetReportSummary(string reportScheduleId, CancellationToken cancellationToken = default);
@@ -332,18 +336,18 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (stuckBefore.HasValue)
             {
                 // The same test as StuckReportRule.StuckSince, without date arithmetic in SQL. The creation date
-                // must be before the cutoff for every report. A New report is ad hoc and does not wait for its
-                // reporting period to end, so that is all it needs (LEGLINK-2045). Any other report also needs
-                // its period end before the cutoff: "the later of the two dates is before the cutoff" is the same
-                // as "both are before it". CreateDate is stored in UTC without an offset.
-                var terminalStatuses = ScheduleStatusExtensions.TerminalStatuses;
+                // must be before the cutoff for every report. An ad hoc report does not wait for its reporting
+                // period to end, so that is all it needs (LEGLINK-2045). Any other report also needs its period
+                // end before the cutoff: "the later of the two dates is before the cutoff" is the same as "both
+                // are before it". CreateDate is stored in UTC without an offset. Not finished is a report status
+                // of Pending; a report with no report status is not stuck.
                 var cutoff = stuckBefore.Value.ToUniversalTime();
                 var cutoffUtc = cutoff.UtcDateTime;
 
-                predicate = predicate.And(q => !terminalStatuses.Contains(q.Status)
+                predicate = predicate.And(q => q.ReportStatus == LifecycleReportStatus.Pending
                                                && (!q.IsDeleted.HasValue || q.IsDeleted == false)
                                                && q.CreateDate < cutoffUtc
-                                               && (q.Status == ScheduleStatus.New || q.ReportEndDate < cutoff));
+                                               && (q.AdHocType != null || q.ReportEndDate < cutoff));
             }
 
             if (id.HasValue)
@@ -458,9 +462,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         /// <summary>
         /// What the search orders by for <c>sortBy=StuckSince</c>: the date <see cref="StuckReportRule.StuckDate"/>
         /// counts the threshold from. The threshold is the same for every report, so this date orders
-        /// reports exactly as their stuck dates do, with no date arithmetic in SQL. For a
-        /// <see cref="ScheduleStatus.New"/> report it is the creation date; for any other report it is the later
-        /// of the creation date and the reporting period end.
+        /// reports exactly as their stuck dates do, with no date arithmetic in SQL. For an ad hoc report it is
+        /// the creation date; for any other report it is the later of the creation date and the reporting period
+        /// end.
         /// </summary>
         /// <remarks>
         /// Only for a query that runs in SQL Server. CreateDate is stored in UTC without an offset, and the cast
@@ -468,7 +472,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         /// is. The same cast in memory would read it as the machine's local time.
         /// </remarks>
         private static readonly Expression<Func<ReportScheduleModel, DateTimeOffset>> StuckSinceOrder =
-            r => (r.Status == ScheduleStatus.New || (DateTimeOffset)r.CreateDate > r.ReportEndDate)
+            r => (r.AdHocType != null || (DateTimeOffset)r.CreateDate > r.ReportEndDate)
                 ? (DateTimeOffset)r.CreateDate
                 : r.ReportEndDate;
 
@@ -881,7 +885,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
             public async Task<PagedConfigModel<ReportSummaryApiModel>> GetReportSummaries(
                 string? facilityId,
-                ReportStatus? status,
+                LifecycleReportStatus? status,
                 string? sortBy,
                 SortOrder? sortOrder,
                 int pageSize,
@@ -942,18 +946,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                             ReportStartDate = reportSchedule.ReportStartDate,
                             ReportEndDate = reportSchedule.ReportEndDate,
                             ReportTypes = reportSchedule.ReportTypes.Select(reportType => reportType.ReportType).ToList(),
-                            Status = reportSchedule.IsDeleted == true
-                            ? ReportStatus.Canceled
-                                : ScheduleStatusExtensions.TerminalStatuses.Contains(reportSchedule.Status)
-                                ? ReportStatus.Completed
-                                    : reportSchedule.Status == ScheduleStatus.New ||
-                                      reportSchedule.Status == ScheduleStatus.Scheduled ||
-                                      reportSchedule.Status == ScheduleStatus.EndOfPeriod
-                                    ? ReportStatus.Pending
-                                    : ReportStatus.Unknown,
                             // The status the report reached, deleted or not. Canceled is stored when a report
                             // is aborted; it is not put in for every deleted report. IsDeleted says it is deleted.
-                            ReportStatus = reportSchedule.ReportStatus,
+                            Status = reportSchedule.ReportStatus,
                             IsDeleted = reportSchedule.IsDeleted == true,
                             PatientCount = reportSchedule.ReportEntries.Count(),
                             InitialPopulationCount = reportSchedule.ReportPopulations

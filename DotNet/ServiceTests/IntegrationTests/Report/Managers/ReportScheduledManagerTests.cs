@@ -694,13 +694,12 @@ public class ReportScheduledManagerTests
 
 
     /// <summary>
-    /// A bypassed report completed its work, so the facility-facing status is Completed --
-    /// the same value a submitted report reads. LEGLINK-1009 defines that vocabulary as
-    /// exactly Pending, Completed and Canceled, projected over the internal state machine
-    /// rather than mirroring it, so no fourth value is added for the bypass.
+    /// LEGLINK-1236: the summary's status is the report status as stored, so a bypassed report reads
+    /// CompletedNotSubmitted. The facility-facing wording (LEGLINK-1009), where a bypassed report reads the
+    /// same as a submitted one, is applied where it is shown: the NHSN App BFF maps both to Complete.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_WithCompletedNotSubmittedReport_ProjectsToCompleted()
+    public async Task GetReportSummaries_WithCompletedNotSubmittedReport_ReturnsCompletedNotSubmitted()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
@@ -715,11 +714,10 @@ public class ReportScheduledManagerTests
         var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
 
         var summary = Assert.Single(result.Records);
-        Assert.Equal(ReportStatus.Completed, summary.Status);
-        Assert.Equal(lifecycleStatus, summary.ReportStatus);
+        Assert.Equal(lifecycleStatus, summary.Status);
         var detail = await sut.GetReportSummary(report.Id.ToString());
         Assert.NotNull(detail);
-        Assert.Equal(lifecycleStatus, detail.ReportStatus);
+        Assert.Equal(lifecycleStatus, detail.Status);
 
         var schedules = await sut.FindAsync(r => r.Id == report.Id);
         var schedule = Assert.Single(schedules).ToApiModel();
@@ -728,69 +726,85 @@ public class ReportScheduledManagerTests
     }
 
     /// <summary>
-    /// The projection's else branch falls through to Unknown, and every status declared
-    /// before this ticket was named explicitly, so CompletedNotSubmitted is the first value
-    /// that could ever reach it. Landing there would read as a bug rather than a decision.
+    /// LEGLINK-1236: the summary's status is read from the report status alone. The older schedule status is
+    /// not read, so it can say anything, and a report with no report status has no status in its summary.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_WithCompletedNotSubmittedReport_DoesNotProjectToUnknown()
+    public async Task GetReportSummaries_ReturnsTheReportStatus_WhateverTheOlderStatusSays()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted));
+        var failedThoughSubmitted = CreateReport(facilityId, ScheduleStatus.Submitted);
+        failedThoughSubmitted.ReportStatus = LifecycleReportStatus.Failure;
+        var pendingThoughBypassed = CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted);
+        pendingThoughBypassed.ReportStatus = LifecycleReportStatus.Pending;
+        var completedThoughEndOfPeriod = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        completedThoughEndOfPeriod.ReportStatus = LifecycleReportStatus.Completed;
+        var noStatus = CreateReport(facilityId, ScheduleStatus.Submitted);
+        noStatus.ReportStatus = null;
+        await SeedAsync(context, failedThoughSubmitted, pendingThoughBypassed, completedThoughEndOfPeriod, noStatus);
 
-        var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
+        var records = (await sut.GetReportSummaries(facilityId, null, null, null, 10, 1)).Records;
+        // SQL Server writes the id in upper case.
+        LifecycleReportStatus? StatusOf(ReportSchedule report) =>
+            records.Single(r => Guid.Parse(r.ReportScheduleId) == report.Id).Status;
 
-        Assert.NotEqual(ReportStatus.Unknown, Assert.Single(result.Records).Status);
+        Assert.Equal(LifecycleReportStatus.Failure, StatusOf(failedThoughSubmitted));
+        Assert.Equal(LifecycleReportStatus.Pending, StatusOf(pendingThoughBypassed));
+        Assert.Equal(LifecycleReportStatus.Completed, StatusOf(completedThoughEndOfPeriod));
+        Assert.Null(StatusOf(noStatus));
     }
 
     /// <summary>
-    /// Filtering by Completed has to return bypassed reports alongside submitted ones,
-    /// otherwise a bypassed report is reachable by no status filter at all.
+    /// LEGLINK-1236: the status filter matches the report status. Each value returns its own reports, so a
+    /// bypassed report is reached through CompletedNotSubmitted and a failed one through Failure. A deleted
+    /// report is matched on the status it reached, so Canceled returns aborted reports only, and a report
+    /// with no report status matches no value.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_FilteredByCompleted_ReturnsBothSubmittedAndBypassed()
+    public async Task GetReportSummaries_FilteredByStatus_MatchesTheReportStatus()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.Submitted));
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted));
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.EndOfPeriod));
+        ReportSchedule With(LifecycleReportStatus? reportStatus, bool isDeleted = false)
+        {
+            // The older status says End Of Period for every one of them.
+            var report = CreateReport(facilityId, ScheduleStatus.EndOfPeriod, isDeleted: isDeleted);
+            report.ReportStatus = reportStatus;
+            return report;
+        }
 
-        var result = await sut.GetReportSummaries(facilityId, ReportStatus.Completed, null, null, 10, 1);
+        var pending = With(LifecycleReportStatus.Pending);
+        var completed = With(LifecycleReportStatus.Completed);
+        var completedCleanedUp = With(LifecycleReportStatus.Completed, isDeleted: true);
+        var bypassed = With(LifecycleReportStatus.CompletedNotSubmitted);
+        var failed = With(LifecycleReportStatus.Failure);
+        var aborted = With(LifecycleReportStatus.Canceled, isDeleted: true);
+        var noStatus = With(null);
+        await SeedAsync(context, pending, completed, completedCleanedUp, bypassed, failed, aborted, noStatus);
 
-        Assert.Equal(2, result.Records.Count);
-    }
+        async Task<List<Guid>> FilteredBy(LifecycleReportStatus status) =>
+            (await sut.GetReportSummaries(facilityId, status, null, null, 100, 1)).Records
+                .Select(r => Guid.Parse(r.ReportScheduleId)).Order().ToList();
 
-    /// <summary>
-    /// Canceled is derived from IsDeleted and is evaluated first, so it still wins over a
-    /// terminal status.
-    /// </summary>
-    [Fact]
-    public async Task GetReportSummaries_WithDeletedCompletedNotSubmittedReport_ProjectsToCanceled()
-    {
-        using var scope = _scopeFactory.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
-        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
-
-        var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted, isDeleted: true));
-
-        var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
-
-        Assert.Equal(ReportStatus.Canceled, Assert.Single(result.Records).Status);
+        Assert.Equal(new[] { pending.Id }, await FilteredBy(LifecycleReportStatus.Pending));
+        Assert.Equal(new[] { completed.Id, completedCleanedUp.Id }.Order(), await FilteredBy(LifecycleReportStatus.Completed));
+        Assert.Equal(new[] { bypassed.Id }, await FilteredBy(LifecycleReportStatus.CompletedNotSubmitted));
+        Assert.Equal(new[] { failed.Id }, await FilteredBy(LifecycleReportStatus.Failure));
+        Assert.Equal(new[] { aborted.Id }, await FilteredBy(LifecycleReportStatus.Canceled));
+        Assert.Equal(7, (await sut.GetReportSummaries(facilityId, null, null, null, 100, 1)).Metadata.TotalCount);
     }
 
     /// <summary>
     /// LEGLINK-1236: the summary returns the report status as stored. A report cleaned up after finishing
     /// keeps the status it reached, an aborted report reads Canceled, and IsDeleted says both are deleted.
-    /// The older facility-facing Status still reads Canceled for every deleted report.
+    /// Canceled is not given to every deleted report.
     /// </summary>
     [Fact]
     public async Task GetReportSummaries_DeletedReports_ReturnTheStoredReportStatusAndIsDeleted()
@@ -818,18 +832,15 @@ public class ReportScheduledManagerTests
         var aborted = For(running);
         var notDeleted = For(live);
 
-        Assert.Equal(LifecycleReportStatus.Completed, cleanedUp.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Completed, cleanedUp.Status);
         Assert.True(cleanedUp.IsDeleted);
-        Assert.Equal(LifecycleReportStatus.Canceled, aborted.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Canceled, aborted.Status);
         Assert.True(aborted.IsDeleted);
-        Assert.Equal(LifecycleReportStatus.Completed, notDeleted.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Completed, notDeleted.Status);
         Assert.False(notDeleted.IsDeleted);
 
-        Assert.Equal(ReportStatus.Canceled, cleanedUp.Status);
-        Assert.Equal(ReportStatus.Canceled, aborted.Status);
-
         var single = await sut.GetReportSummary(running.Id.ToString());
-        Assert.Equal(LifecycleReportStatus.Canceled, single!.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Canceled, single!.Status);
         Assert.True(single.IsDeleted);
     }
 

@@ -1,21 +1,20 @@
 using LantanaGroup.Link.Report.Data.Entities;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Microsoft.EntityFrameworkCore;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Business.Queries;
 
 /// <summary>
 /// Database-side schedule aggregates. Callers pass an already-filtered query.
 /// </summary>
+/// <remarks>
+/// Counted by the report status, not the older schedule status: Pending is in flight, Completed is submitted,
+/// CompletedNotSubmitted is not submitted and Failure is failed. A report with no report status, or one that is
+/// Canceled, is in none of the four counts.
+/// </remarks>
 public static class ReportActivityCountQuery
 {
-    private static readonly ScheduleStatus[] InFlight =
-    [
-        ScheduleStatus.New,
-        ScheduleStatus.Scheduled,
-        ScheduleStatus.EndOfPeriod
-    ];
 
     public static async Task<ReportActivityCounts> ExecuteAsync(
         IQueryable<ReportSchedule> schedules,
@@ -28,7 +27,7 @@ public static class ReportActivityCountQuery
         var windowEnd = today.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc);
 
         var statusRows = await schedules
-            .GroupBy(schedule => schedule.Status)
+            .GroupBy(schedule => schedule.ReportStatus)
             .Select(group => new StatusRow(group.Key, group.Count()))
             .ToListAsync(cancellationToken);
 
@@ -40,25 +39,24 @@ public static class ReportActivityCountQuery
         {
             switch (row.Status)
             {
-                case ScheduleStatus.New:
-                case ScheduleStatus.Scheduled:
-                case ScheduleStatus.EndOfPeriod:
+                case LifecycleReportStatus.Pending:
                     inFlight += row.Count;
                     break;
-                case ScheduleStatus.Submitted:
+                case LifecycleReportStatus.Completed:
                     submitted += row.Count;
                     break;
-                case ScheduleStatus.CompletedNotSubmitted:
+                case LifecycleReportStatus.CompletedNotSubmitted:
                     notSubmitted += row.Count;
                     break;
-                default:
+                case LifecycleReportStatus.Failure:
                     failed += row.Count;
                     break;
+                // No report status, or Canceled: in none of the counts.
             }
         }
 
         var oldest = await schedules
-            .Where(schedule => InFlight.Contains(schedule.Status))
+            .Where(schedule => schedule.ReportStatus == LifecycleReportStatus.Pending)
             .MinAsync(schedule => (DateTime?)schedule.CreateDate, cancellationToken);
 
         var dayRows = await schedules
@@ -108,6 +106,6 @@ public static class ReportActivityCountQuery
         return query;
     }
 
-    private sealed record StatusRow(ScheduleStatus Status, int Count);
+    private sealed record StatusRow(LifecycleReportStatus? Status, int Count);
     private sealed record DayRow(int Year, int Month, int Day, int Count);
 }

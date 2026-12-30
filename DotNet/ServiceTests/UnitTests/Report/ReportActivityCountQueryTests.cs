@@ -5,6 +5,7 @@ using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using ReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Report;
@@ -13,6 +14,10 @@ namespace UnitTests.Report;
 /// Schedule aggregates run in the database. The slim context maps only the schedule row
 /// so SQLite does not have to build the report graph or the descending index.
 /// </summary>
+/// <remarks>
+/// The counts read the report status (LEGLINK-1236), not the older schedule status. Each row is given an
+/// older status that says something else, so a count taken from it would not match.
+/// </remarks>
 [Trait("Category", "UnitTests")]
 public class ReportActivityCountQueryTests : IDisposable
 {
@@ -29,13 +34,13 @@ public class ReportActivityCountQueryTests : IDisposable
     {
         await using var context = CreateContext();
         context.Schedules.AddRange(
-            Row("a", ScheduleStatus.New, new DateTime(2026, 10, 7, 1, 0, 0, DateTimeKind.Utc)),
-            Row("a", ScheduleStatus.Scheduled, new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc)),
-            Row("b", ScheduleStatus.EndOfPeriod, new DateTime(2026, 10, 2, 8, 0, 0, DateTimeKind.Utc)),
-            Row("a", ScheduleStatus.Submitted, new DateTime(2026, 10, 3, 0, 0, 0, DateTimeKind.Utc)),
-            Row("b", ScheduleStatus.CompletedNotSubmitted, new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc)),
-            Row("a", ScheduleStatus.Submitted, new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc), deleted: true),
-            Row("c", ScheduleStatus.New, new DateTime(2026, 10, 6, 0, 0, 0, DateTimeKind.Utc), deleted: null));
+            Row("a", ReportStatus.Pending, new DateTime(2026, 10, 7, 1, 0, 0, DateTimeKind.Utc)),
+            Row("a", ReportStatus.Pending, new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc)),
+            Row("b", ReportStatus.Pending, new DateTime(2026, 10, 2, 8, 0, 0, DateTimeKind.Utc)),
+            Row("a", ReportStatus.Completed, new DateTime(2026, 10, 3, 0, 0, 0, DateTimeKind.Utc)),
+            Row("b", ReportStatus.CompletedNotSubmitted, new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc)),
+            Row("a", ReportStatus.Completed, new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc), deleted: true),
+            Row("c", ReportStatus.Pending, new DateTime(2026, 10, 6, 0, 0, 0, DateTimeKind.Utc), deleted: null));
         await context.SaveChangesAsync();
 
         var counts = await ReportActivityCountQuery.ExecuteAsync(
@@ -57,14 +62,44 @@ public class ReportActivityCountQueryTests : IDisposable
         counts.CreatedPerDay.Sum(day => day.Count).Should().Be(5);
     }
 
+    // A failed report has finished: it is counted as failed, not as in flight, and it does not hold the
+    // oldest-in-flight date. A report with no report status, or an aborted one, is in none of the four counts,
+    // but it was still created, so it is in the per-day totals.
+    [Fact]
+    public async Task Counts_failed_reports_and_leaves_out_those_with_no_status_or_canceled()
+    {
+        await using var context = CreateContext();
+        context.Schedules.AddRange(
+            Row("a", ReportStatus.Failure, new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc)),
+            Row("a", ReportStatus.Failure, new DateTime(2026, 10, 2, 0, 0, 0, DateTimeKind.Utc)),
+            Row("a", ReportStatus.Pending, new DateTime(2026, 10, 3, 0, 0, 0, DateTimeKind.Utc)),
+            Row("a", null, new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc)),
+            Row("a", null, new DateTime(2026, 10, 4, 0, 0, 0, DateTimeKind.Utc)),
+            Row("a", ReportStatus.Canceled, new DateTime(2026, 10, 5, 0, 0, 0, DateTimeKind.Utc)));
+        await context.SaveChangesAsync();
+
+        var counts = await ReportActivityCountQuery.ExecuteAsync(
+            ReportActivityCountQuery.Apply(context.Schedules.AsNoTracking(), null, null),
+            days: 7,
+            UtcNow,
+            CancellationToken.None);
+
+        counts.Failed.Should().Be(2);
+        counts.InFlight.Should().Be(1);
+        counts.Submitted.Should().Be(0);
+        counts.NotSubmitted.Should().Be(0);
+        counts.OldestInFlightUtc.Should().Be(new DateTime(2026, 10, 3, 0, 0, 0, DateTimeKind.Utc));
+        counts.CreatedPerDay.Sum(day => day.Count).Should().Be(4);
+    }
+
     [Fact]
     public async Task Include_and_exclude_filter_in_the_database()
     {
         await using var context = CreateContext();
         context.Schedules.AddRange(
-            Row("a", ScheduleStatus.Submitted, new DateTime(2026, 10, 7, 0, 0, 0, DateTimeKind.Utc)),
-            Row("b", ScheduleStatus.New, new DateTime(2026, 10, 7, 0, 0, 0, DateTimeKind.Utc)),
-            Row("c", ScheduleStatus.Scheduled, new DateTime(2026, 10, 6, 0, 0, 0, DateTimeKind.Utc)));
+            Row("a", ReportStatus.Completed, new DateTime(2026, 10, 7, 0, 0, 0, DateTimeKind.Utc)),
+            Row("b", ReportStatus.Pending, new DateTime(2026, 10, 7, 0, 0, 0, DateTimeKind.Utc)),
+            Row("c", ReportStatus.Pending, new DateTime(2026, 10, 6, 0, 0, 0, DateTimeKind.Utc)));
         await context.SaveChangesAsync();
 
         var included = await ReportActivityCountQuery.ExecuteAsync(
@@ -86,7 +121,7 @@ public class ReportActivityCountQueryTests : IDisposable
         await using var context = CreateContext();
         var created = new DateTime(2026, 10, 7, 12, 0, 0, DateTimeKind.Utc);
         var rows = Enumerable.Range(0, 2000).Select(index =>
-            Row($"facility-{index}", ScheduleStatus.New, created)).ToList();
+            Row($"facility-{index}", ReportStatus.Pending, created)).ToList();
         context.Schedules.AddRange(rows);
         await context.SaveChangesAsync();
 
@@ -132,12 +167,15 @@ public class ReportActivityCountQueryTests : IDisposable
         return context;
     }
 
-    private static ReportSchedule Row(string facility, ScheduleStatus status, DateTime created, bool? deleted = false) =>
+    private static ReportSchedule Row(string facility, ReportStatus? reportStatus, DateTime created, bool? deleted = false) =>
         new()
         {
             Id = Guid.NewGuid(),
             FacilityId = facility,
-            Status = status,
+            ReportStatus = reportStatus,
+            // The older status contradicts the report status: finished where the report status is Pending or
+            // missing, unfinished everywhere else. Nothing reads it.
+            Status = reportStatus is null or ReportStatus.Pending ? ScheduleStatus.Submitted : ScheduleStatus.EndOfPeriod,
             CreateDate = created,
             IsDeleted = deleted,
             ReportStartDate = new DateTimeOffset(created),

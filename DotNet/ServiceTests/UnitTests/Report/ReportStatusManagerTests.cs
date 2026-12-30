@@ -561,7 +561,7 @@ public class ReportStatusManagerTests
         Assert.Equal(ReportStatus.Failure, deletedSchedule.ToApiModel().ReportStatus);
         // The facility-facing summary returns the same stored status and says deleted on its own field.
         var summary = await manager.GetReportSummary(schedule.Id.ToString(), cancellationToken);
-        Assert.Equal(ReportStatus.Failure, summary!.ReportStatus);
+        Assert.Equal(ReportStatus.Failure, summary!.Status);
         Assert.True(summary.IsDeleted);
 
         if (restoreByFacility)

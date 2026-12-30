@@ -93,6 +93,12 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
                 request.Url.QueryParams.Add("status", status.ToString());
         }
 
+        if (query.ReportStatuses is { Count: > 0 })
+        {
+            foreach (var reportStatus in query.ReportStatuses)
+                request.Url.QueryParams.Add("reportStatus", reportStatus.ToString());
+        }
+
         return SendAsync<PagedConfigModel<ReportScheduleApiModel>>(() => request.GetAsync(cancellationToken: cancellationToken));
     }
 
@@ -104,7 +110,7 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
 
     public Task<LinkApiResponse<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummariesAsync(
         string? facilityId = null,
-        ReportStatus? status = null,
+        LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus? status = null,
         string? sortBy = null,
         SortOrder? sortOrder = null,
         int pageSize = 10,

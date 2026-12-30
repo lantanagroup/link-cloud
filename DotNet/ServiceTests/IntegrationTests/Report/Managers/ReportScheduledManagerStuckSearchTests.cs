@@ -3,23 +3,33 @@ using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace IntegrationTests.Report.Managers;
 
 /// <summary>
 /// Covers the stuck-report filter of the report search (LEGLINK-1530) on real SQL Server: which statuses count,
-/// soft-deleted reports, the strict cutoff on both dates, and the New (ad hoc) report, which is held to its
+/// soft-deleted reports, the strict cutoff on both dates, and the ad hoc report, which is held to its
 /// creation date alone (LEGLINK-2045).
 /// </summary>
 /// <remarks>
+/// <para>
+/// The filter reads the report status and whether the report is ad hoc (LEGLINK-1236), not the older schedule
+/// status. <see cref="CreateDatedReport"/> still takes the older status, because every report has one, and
+/// fills in the report status, the end-of-period flag and the ad hoc type the way the services would for a
+/// report in that state. The tests at the end set the two against each other.
+/// </para>
+/// <para>
 /// These run on SQL Server and not on the SQLite fixture the other report search tests use, because the filter
 /// compares the reporting period end, a date with an offset, in the database, and SQLite cannot do that. The
 /// fixture's database is shared by the whole collection, so each test works in a facility of its own.
+/// </para>
 /// </remarks>
 [Collection("IntegrationTests")]
 [Trait("Category", "IntegrationTests")]
@@ -303,7 +313,7 @@ public class ReportScheduledManagerStuckSearchTests
 
         var threshold = TimeSpan.FromDays(7);
         DateTimeOffset StuckDate(ReportSchedule r) =>
-            StuckReportRule.StuckDate(r.Status, r.CreateDate, r.ReportEndDate, threshold);
+            StuckReportRule.StuckDate(r.AdHocType.HasValue, r.CreateDate, r.ReportEndDate, threshold);
         var expected = sortOrder == SortOrder.Descending
             ? reports.OrderByDescending(StuckDate)
             : reports.OrderBy(StuckDate);
@@ -352,6 +362,127 @@ public class ReportScheduledManagerStuckSearchTests
         Assert.Equal(ascending.AsEnumerable().Reverse(), descending);
     }
 
+    /// <summary>
+    /// LEGLINK-1236: the filter reads the report status. The older schedule status is not read, so it can say
+    /// anything: a report it calls finished is stuck while its report status is Pending, and a report it calls
+    /// unfinished is not stuck once its report status says it finished, failed or was aborted. A report with no
+    /// report status is not stuck.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_Stuck_DecidesOnTheReportStatus_WhateverTheOlderStatusSays()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var old = StuckCutoff.AddDays(-30);
+        ReportSchedule With(ScheduleStatus olderStatus, LifecycleReportStatus? reportStatus)
+        {
+            var report = CreateDatedReport(facilityId, olderStatus, old, old);
+            report.ReportStatus = reportStatus;
+            return report;
+        }
+
+        var pendingThoughSubmitted = With(ScheduleStatus.Submitted, LifecycleReportStatus.Pending);
+        var pendingThoughBypassed = With(ScheduleStatus.CompletedNotSubmitted, LifecycleReportStatus.Pending);
+        var failed = With(ScheduleStatus.EndOfPeriod, LifecycleReportStatus.Failure);
+        var completed = With(ScheduleStatus.EndOfPeriod, LifecycleReportStatus.Completed);
+        var notSubmitted = With(ScheduleStatus.New, LifecycleReportStatus.CompletedNotSubmitted);
+        var canceled = With(ScheduleStatus.EndOfPeriod, LifecycleReportStatus.Canceled);
+        var noStatus = With(ScheduleStatus.EndOfPeriod, null);
+        await SeedAsync(context, pendingThoughSubmitted, pendingThoughBypassed, failed, completed, notSubmitted,
+            canceled, noStatus);
+
+        var stuck = await SearchStuckAsync(sut, facilityId);
+
+        Assert.Equal(new[] { pendingThoughSubmitted.Id, pendingThoughBypassed.Id }.Order(), stuck.Order());
+    }
+
+    /// <summary>
+    /// LEGLINK-1236: whether the period end is waited for depends on the report being ad hoc, which is its ad hoc
+    /// type, not the older status New.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_Stuck_TakesAdHocFromTheAdHocType_NotFromTheOlderStatus()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var created = StuckCutoff.AddDays(-1);
+        var openPeriodEnd = StuckCutoff.AddDays(30);
+
+        // Ad hoc by its type, whatever the older status: the open period does not hold it back.
+        var adHocCalledEndOfPeriod = CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod, openPeriodEnd, created);
+        adHocCalledEndOfPeriod.AdHocType = AdHocType.Census;
+
+        // Not ad hoc by its type, although the older status is New: it waits for its period to end.
+        var scheduledCalledNew = CreateDatedReport(facilityId, ScheduleStatus.New, openPeriodEnd, created);
+        scheduledCalledNew.AdHocType = null;
+        await SeedAsync(context, adHocCalledEndOfPeriod, scheduledCalledNew);
+
+        var stuck = await SearchStuckAsync(sut, facilityId);
+
+        Assert.Equal(adHocCalledEndOfPeriod.Id, Assert.Single(stuck));
+    }
+
+    /// <summary>
+    /// The dashboard count comes from the filter and the list shows the date worked out for each record, so
+    /// the two must agree: the stuck search returns exactly the reports for which
+    /// <see cref="StuckReportRule.StuckSince"/> gives a date.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_Stuck_ReturnsExactlyTheReportsStuckSinceGivesADateFor()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var threshold = TimeSpan.FromDays(7);
+        var now = StuckCutoff + threshold;
+        var before = StuckCutoff.AddDays(-30);
+        var after = StuckCutoff.AddDays(30);
+
+        var reports = new List<ReportSchedule>();
+        foreach (var reportStatus in new LifecycleReportStatus?[]
+                 {
+                     null, LifecycleReportStatus.Pending, LifecycleReportStatus.Completed,
+                     LifecycleReportStatus.CompletedNotSubmitted, LifecycleReportStatus.Failure,
+                     LifecycleReportStatus.Canceled
+                 })
+        foreach (var adHocType in new AdHocType?[] { null, AdHocType.Manual })
+        foreach (var isDeleted in new bool?[] { null, false, true })
+        foreach (var periodEnd in new[] { before, after })
+        foreach (var created in new[] { before, after })
+        {
+            var report = CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod, periodEnd, created, isDeleted);
+            report.ReportStatus = reportStatus;
+            report.AdHocType = adHocType;
+            reports.Add(report);
+        }
+
+        await SeedAsync(context, reports.ToArray());
+
+        var page = await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+            includeDeleted: true, sortBy: null, sortOrder: null, pageSize: 100, pageNumber: 1,
+            stuckBefore: StuckReportRule.Cutoff(now, threshold));
+
+        var expected = reports
+            .Where(r => StuckReportRule.StuckSince(
+                r.ReportStatus, r.IsDeleted, r.AdHocType.HasValue, r.CreateDate, r.ReportEndDate, threshold, now).HasValue)
+            .Select(r => r.Id)
+            .ToList();
+
+        // Pending, not deleted (flag not set or false), and either ad hoc with an old creation date, whatever the
+        // period end, or scheduled with both dates old.
+        Assert.Equal(6, expected.Count);
+        Assert.Equal(expected.Count, page.Metadata.TotalCount);
+        Assert.Equal(expected.Order(), page.Records.Select(r => r.Id).Order());
+    }
+
     private static async Task<List<Guid>> SearchStuckAsync(ReportScheduledManager sut,
                                                            string facilityId,
                                                            bool includeDeleted = false)
@@ -374,6 +505,16 @@ public class ReportScheduledManagerStuckSearchTests
             Id = Guid.NewGuid(),
             FacilityId = facilityId,
             Status = status,
+            // What a report in that state has in the fields the stuck filter reads: only an ad hoc report is
+            // created New, and a report is Pending until it finishes.
+            AdHocType = status == ScheduleStatus.New ? AdHocType.Manual : null,
+            EndOfReportPeriodJobHasRun = status != ScheduleStatus.Scheduled,
+            ReportStatus = status switch
+            {
+                ScheduleStatus.Submitted => LifecycleReportStatus.Completed,
+                ScheduleStatus.CompletedNotSubmitted => LifecycleReportStatus.CompletedNotSubmitted,
+                _ => LifecycleReportStatus.Pending
+            },
             IsDeleted = isDeleted,
             ReportStartDate = periodEnd.AddDays(-30),
             ReportEndDate = periodEnd,
