@@ -119,6 +119,49 @@ describe('TypeAhead', () => {
     expect(onChange).not.toHaveBeenCalledWith(null);
   });
 
+  it.each([null, FOUND[0]])('empties text that matches nothing from the clear button (chosen: %o)', async value => {
+    const user = userEvent.setup();
+    renderTypeAhead({value});
+    const box = screen.getByRole('combobox', {name: 'CPT or SNOMED code'}) as HTMLInputElement;
+    await user.clear(box);
+    await user.type(box, 'zzzz');
+
+    await user.click(document.querySelector('.k-clear-value') as HTMLElement);
+
+    expect(box.value).not.toContain('zzzz');
+  });
+
+  it.each([
+    ['ArrowDown', 40],
+    ['ArrowUp', 38]
+  ])('only opens a closed list on %s', async (key, keyCode) => {
+    const {onChange} = renderTypeAhead({value: FOUND[0], options: FOUND});
+    const box = screen.getByRole('combobox', {name: 'CPT or SNOMED code'}) as HTMLInputElement;
+    box.focus();
+
+    fireEvent.keyDown(box, {key, code: key, keyCode});
+
+    expect(await screen.findByRole('listbox')).toBeTruthy();
+    expect(box.value).toBe(FOUND[0].label);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('opens its list in the component root, outside a scroll region that would clip it', async () => {
+    const user = userEvent.setup();
+    const {container} = render(
+      <div className="nhsn-link">
+        <section className="nhsn-link__ds-table-scroll">
+          <TypeAhead label="L" value={null} options={FOUND} noOptionsText="-" onSearch={vi.fn()} onChange={vi.fn()} />
+        </section>
+      </div>
+    );
+
+    await user.type(screen.getByRole('combobox', {name: 'L'}), 'hos');
+
+    const listbox = await screen.findByRole('listbox');
+    expect(container.querySelector('.nhsn-link__ds-table-scroll')?.contains(listbox)).toBe(false);
+  });
+
   describe('onScrollEnd', () => {
     function scrollTo(list: HTMLElement, scrollTop: number) {
       Object.defineProperty(list, 'clientHeight', {configurable: true, value: 100});

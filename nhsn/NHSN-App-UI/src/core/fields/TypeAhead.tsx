@@ -3,11 +3,14 @@ import {ComboBox} from '@progress/kendo-react-dropdowns';
 import {FieldFrame, fieldDescribedBy} from './layout';
 import type {Option} from '../shared/appConstants';
 import {
+  COMBOBOX_CLEAR_SELECTOR,
+  COMBOBOX_OPEN_KEYS,
   FIELD_ID_SUFFIX,
   OPTION_KEY,
   OPTION_TEXT,
   SELECT_POPUP_MARKER_PREFIX,
   SELECT_POPUP_MARKER_STRIP,
+  SELECT_POPUP_ROOT_SELECTOR,
   SELECT_SCROLL_END_THRESHOLD
 } from '../shared/appConstants';
 
@@ -37,7 +40,7 @@ export interface TypeAheadProps {
   /** Already resolved by the caller, which owns validation timing. */
   error?: string;
   disabled?: boolean;
-  /** Where the open list is drawn. Defaults to the field itself; pass a wider element when an ancestor (a scrolling table) would clip the list. */
+  /** Where the open list is drawn. Defaults to the component root, so a scrolling table does not clip the list. */
   popupContainer?: HTMLElement | null;
   /** Called when the open list is scrolled to its end, so the caller can load the next page of `options`. */
   onScrollEnd?: () => void;
@@ -69,10 +72,12 @@ export function TypeAhead({
   const generatedId = useId();
   const id = idProp ?? generatedId;
   const [fieldContainer, setFieldContainer] = useState<HTMLDivElement | null>(null);
-  const popupContainer = popupContainerProp ?? fieldContainer;
+  const rootContainer = useMemo(() => fieldContainer?.closest<HTMLElement>(SELECT_POPUP_ROOT_SELECTOR) ?? fieldContainer, [fieldContainer]);
+  const popupContainer = popupContainerProp ?? rootContainer;
   const popupMarker = `${SELECT_POPUP_MARKER_PREFIX}${id.replace(SELECT_POPUP_MARKER_STRIP, '')}`;
   const [typed, setTyped] = useState('');
   const [arrowed, setArrowed] = useState<Option | null>(null);
+  const [open, setOpen] = useState(false);
   const search = (text: string) => {
     setTyped(text);
     onSearch(text);
@@ -130,7 +135,20 @@ export function TypeAhead({
     <div
       ref={setFieldContainer}
       className="nhsn-link__ds-select-field"
+      onClickCapture={event => {
+        if ((event.target as Element).closest(COMBOBOX_CLEAR_SELECTOR)) {
+          search('');
+        }
+      }}
       onKeyDownCapture={event => {
+        if (!open && !disabled && !event.altKey && COMBOBOX_OPEN_KEYS.includes(event.key)) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(true);
+          setArrowed(null);
+          search('');
+          return;
+        }
         if (event.key === 'Enter' && arrowed) {
           event.preventDefault();
           event.stopPropagation();
@@ -178,7 +196,10 @@ export function TypeAhead({
               onChange(null);
             }
           }}
+          opened={open}
+          onClose={() => setOpen(false)}
           onOpen={() => {
+            setOpen(true);
             setArrowed(null);
             search('');
           }}
@@ -199,6 +220,7 @@ export function TypeAhead({
             onChoose(chosen);
           }}
           onBlur={() => {
+            setOpen(false);
             setArrowed(null);
             onBlur?.();
           }}

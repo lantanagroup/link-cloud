@@ -379,6 +379,58 @@ describe('HslocStep', () => {
     await waitFor(() => expect(page).toHaveBeenCalledWith({page: 1, pageSize: HSLOC_PICKER_PAGE_SIZE, search: undefined}));
   });
 
+  describe('HSLOC code field', () => {
+    const picker = () => screen.getByRole('combobox', {name: /HSLOC Code, mapping 1/i}) as HTMLInputElement;
+
+    it('empties the code from the cross button', async () => {
+      const user = userEvent.setup();
+      renderStep([mapping(1)]);
+      await waitFor(() => expect(picker().value).toContain('1060-3'));
+
+      await waitFor(() => expect(document.querySelector('.k-clear-value')).toBeTruthy());
+      await user.click(document.querySelector('.k-clear-value') as HTMLElement);
+
+      await waitFor(() => expect(picker().value).toBe(''));
+    });
+
+    it('lists only the codes that match the search, not the chosen one', async () => {
+      const user = userEvent.setup();
+      renderStep([mapping(1)]);
+
+      await user.clear(picker());
+      await user.type(picker(), 'burn');
+
+      expect(await screen.findByRole('option', {name: /1026-4/})).toBeTruthy();
+      await waitFor(() => expect(screen.queryByRole('option', {name: /1060-3/})).toBeNull());
+    });
+
+    it('asks the server once for a search, after the typing pauses', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      const page = vi.spyOn(client, 'getHslocCodesPage');
+      renderStep([mapping(1)], client);
+      await user.clear(picker());
+      page.mockClear();
+
+      await user.type(picker(), 'burn');
+
+      await waitFor(() => expect(page).toHaveBeenCalledWith({page: 1, pageSize: HSLOC_PICKER_PAGE_SIZE, search: 'burn'}));
+      expect(page.mock.calls.map(([request]) => request.search).filter(Boolean)).toEqual(['burn']);
+    });
+
+    it('keeps the name of a code chosen from a search', async () => {
+      const user = userEvent.setup();
+      const found = MOCK_HSLOC_CODES[MOCK_HSLOC_CODES.length - 1];
+      renderStep([mapping(1)]);
+
+      await user.clear(picker());
+      await user.type(picker(), found.code);
+      await user.click(await screen.findByRole('option', {name: new RegExp(found.code)}, {timeout: 5000}));
+
+      await waitFor(() => expect(picker().value).toContain(found.cdcLabel ?? found.display));
+    });
+  });
+
   describe('HSLOC Reference Table', () => {
     it('opens from the section header and pages the codes on the server', async () => {
       const user = userEvent.setup();
