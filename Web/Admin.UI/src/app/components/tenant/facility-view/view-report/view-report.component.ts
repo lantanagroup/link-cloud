@@ -57,6 +57,7 @@ import {
   patientReportingStatusLabel,
   toPatientReportingStatus
 } from '../../../../interfaces/report/patient-reporting-status';
+import { validationMessageCountLabel, validationOutcomeDisplay } from '../../../../interfaces/report/validation-outcome';
 import {
   FailedPatientsDialogComponent,
   REPORTING_STATUS_QUERY_PARAM,
@@ -144,7 +145,7 @@ export class ViewReportComponent implements OnInit {
   sortOrder: 'ascending' | 'descending' | null = null;
   measureReports: IMeasureReportSummary[] = [];
   paginationMetadata: PaginationMetadata = new PaginationMetadata;
-  displayedColumns: string[] = ['id', 'measure', 'resourceCount', 'patientReportingStatus', 'submitReportDateTime', 'action'];
+  displayedColumns: string[] = ['id', 'measure', 'resourceCount', 'patientReportingStatus', 'validation', 'submitReportDateTime', 'action'];
   dataSource = new MatTableDataSource<IReportEntry>([]);
 
   //filters
@@ -158,6 +159,9 @@ export class ViewReportComponent implements OnInit {
   readonly reportingStatusLabel = patientReportingStatusLabel;
   readonly reportingStatusBadgeClass = patientReportingStatusBadgeClass;
   readonly isFailedReportingStatus = isFailedPatientReportingStatus;
+  // The validation result is shown beside the Reporting Status, not as part of it.
+  readonly validationOutcome = validationOutcomeDisplay;
+  readonly validationMessageCount = validationMessageCountLabel;
   // Schedule status display comes from the shared map; bound as fields so the template
   // can call them.
   readonly statusLabel = scheduleStatusLabel;

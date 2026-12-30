@@ -285,6 +285,32 @@ test.describe('patient reporting status', () => {
     await expect(page.getByText('Pending Validation')).toHaveCount(0);
   });
 
+  test('each patient shows whether it passed validation and how many messages it produced', async ({ page, api }) => {
+    const validationOf = (patientId: string) => patientRow(page, patientId).getByTestId('patient-validation');
+    mockReportView(api, 'None', [
+      reportEntry('patient-clean', PatientReportingStatus.Submitted, { validationPassed: true, validationMessageCount: 0 }),
+      reportEntry('patient-warned', PatientReportingStatus.Submitted, { validationPassed: true, validationMessageCount: 1 }),
+      // Did not pass, and was submitted all the same: the result is not a Reporting Status.
+      reportEntry('patient-flagged', PatientReportingStatus.Submitted, { validationPassed: false, validationMessageCount: 12 }),
+      reportEntry('patient-early', PatientReportingStatus.InitialEvaluation),
+    ]);
+    await page.goto(path);
+
+    await expect(page.getByRole('columnheader', { name: 'Validation', exact: true })).toBeVisible();
+    await expect(validationOf('patient-clean')).toHaveText('Passed No messages');
+    await expect(validationOf('patient-clean').locator('.validation-outcome')).toHaveCSS('color', 'rgb(4, 120, 87)');
+    await expect(validationOf('patient-warned')).toHaveText('Passed 1 message');
+    await expect(validationOf('patient-flagged')).toHaveText('Not passed 12 messages');
+    // Amber, not the red of a failed patient.
+    await expect(validationOf('patient-flagged').locator('.validation-outcome')).toHaveCSS('color', 'rgb(180, 83, 9)');
+    await expect(statusOf(page, 'patient-flagged')).toHaveText('Submitted');
+    // Not validated yet.
+    await expect(validationOf('patient-early')).toHaveText('-');
+
+    await page.getByRole('row').filter({ hasText: 'patient-flagged' }).getByRole('button', { name: 'View Details' }).click();
+    await expect(page.getByRole('dialog').getByTestId('patient-validation')).toHaveText('Not passed 12 messages');
+  });
+
   test('a failed status opens the error that was reported, and no other status opens anything', async ({ page, api }) => {
     const error = 'InitialAcquisition failed: the EHR returned 503 for Encounter.\nLog ids: 41, 42';
     mockReportView(api, 'None', [

@@ -69,7 +69,21 @@ describe('ViewReportComponent patient reporting status', () => {
 
   it('shows one Reporting Status column where the two older statuses were', () => {
     expect(component.displayedColumns)
-      .toEqual(['id', 'measure', 'resourceCount', 'patientReportingStatus', 'submitReportDateTime', 'action']);
+      .toEqual(['id', 'measure', 'resourceCount', 'patientReportingStatus', 'validation', 'submitReportDateTime', 'action']);
+  });
+
+  // The validation result has its own column: it is not one more Reporting Status.
+  it('shows the validation result beside the Reporting Status', () => {
+    expect(component.validationOutcome(true)?.label).toBe('Passed');
+    expect(component.validationOutcome(false)?.label).toBe('Not passed');
+    expect(component.validationOutcome(null)).toBeUndefined();
+    expect(component.validationMessageCount(3)).toBe('3 messages');
+  });
+
+  it('cannot sort by the validation result, which the API does not sort', () => {
+    component.onSortChange({ active: 'validation', direction: 'asc' });
+
+    expect(lastSearch()[SORT_BY]).toBeUndefined();
   });
 
   it('offers every Reporting Status as a filter', () => {

@@ -110,3 +110,23 @@ button.patient-reporting-status {
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+// A patient's validation result, shown beside the Reporting Status. Plain text rather than a badge, and
+// amber rather than red when it did not pass: such a patient is still submitted, so it is not a failure.
+.validation-outcome {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.validation-outcome-passed {
+  color: #047857;
+}
+
+.validation-outcome-notPassed {
+  color: #b45309;
+}
+
+.validation-message-count {
+  color: #5f6672;
+  white-space: nowrap;
+}

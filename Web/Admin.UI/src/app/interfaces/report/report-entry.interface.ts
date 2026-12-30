@@ -20,6 +20,10 @@ export interface IReportEntry {
   patientReportingStatusUpdatedOn?: string | null;
   /** Why the patient failed, as the failing service reported it. Only a Failed patient has one. */
   errorMessage?: string | null;
+  /** Whether the patient passed validation. Null or absent until validation has run. */
+  validationPassed?: boolean | null;
+  /** How many validation messages the patient produced, of every kind. Null or absent until validation has run. */
+  validationMessageCount?: number | null;
   submitReportDateTime?: Date;
   aggregateReportUri: string;
   aggregateReportBlobName: string;

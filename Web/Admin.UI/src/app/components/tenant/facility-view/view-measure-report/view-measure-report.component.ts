@@ -19,6 +19,7 @@ import {
   patientReportingStatusBadgeClass,
   patientReportingStatusLabel
 } from '../../../../interfaces/report/patient-reporting-status';
+import { validationMessageCountLabel, validationOutcomeDisplay } from '../../../../interfaces/report/validation-outcome';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { downloadBlockedReason } from '../../../../interfaces/report/retention-status';
 
@@ -45,6 +46,8 @@ export class ViewMeasureReportComponent implements OnInit {
   readonly reportingStatusLabel = patientReportingStatusLabel;
   readonly reportingStatusBadgeClass = patientReportingStatusBadgeClass;
   readonly isFailedReportingStatus = isFailedPatientReportingStatus;
+  readonly validationOutcome = validationOutcomeDisplay;
+  readonly validationMessageCount = validationMessageCountLabel;
 
   resourceTypes: string[] = [];
   selectedResourceType: string = 'any';

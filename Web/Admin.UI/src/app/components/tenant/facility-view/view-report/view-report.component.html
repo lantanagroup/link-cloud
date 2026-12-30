@@ -239,6 +239,20 @@
             </td>
           </ng-container>
 
+          <!-- Validation Column: whether the patient passed validation, and how many messages it produced.
+               Not sortable: the API has no sort for it. -->
+          <ng-container matColumnDef="validation">
+            <th mat-header-cell *matHeaderCellDef>Validation</th>
+            <td mat-cell *matCellDef="let element" data-testid="patient-validation">
+              <ng-container *ngIf="validationOutcome(element.validationPassed) as outcome; else notValidated">
+                <!-- &ngsp; keeps a real space between the two, so they are not read or copied as one word. -->
+                <span [ngClass]="outcome.class">{{ outcome.label }}</span>&ngsp;
+                <span class="validation-message-count" *ngIf="validationMessageCount(element.validationMessageCount) as messages">{{ messages }}</span>
+              </ng-container>
+              <ng-template #notValidated><span>-</span></ng-template>
+            </td>
+          </ng-container>
+
           <!-- Submitted Date/Time Column -->
           <ng-container matColumnDef="submitReportDateTime">
             <th mat-header-cell *matHeaderCellDef mat-sort-header>Submitted</th>
