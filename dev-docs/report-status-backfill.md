@@ -113,13 +113,16 @@ SELECT ReportingStatus, SubmissionStatus, COUNT(*) AS Patients
 FROM ReportEntry
 GROUP BY ReportingStatus, SubmissionStatus;
 
--- Unfinished patients under finished reports; should be zero
+-- Unfinished patients under finished reports; should be zero.
+-- A blank SubmissionStatus is tested on its own: without that, NOT (...) is unknown for a
+-- validated or not-reportable patient with no submission status, and the row is left out.
 SELECT s.Status, COUNT(*) AS Patients
 FROM ReportEntry e
 JOIN ReportSchedule s ON s.Id = e.ReportScheduleId
 WHERE s.Status IN ('Submitted', 'CompletedNotSubmitted')
-  AND NOT (e.ReportingStatus IN ('NotReportable', 'PassedValidation', 'FailedValidation')
-           AND e.SubmissionStatus IN ('Submitted', 'NotEligable', 'NotSubmitted'))
+  AND (e.SubmissionStatus IS NULL
+       OR NOT (e.ReportingStatus IN ('NotReportable', 'PassedValidation', 'FailedValidation')
+               AND e.SubmissionStatus IN ('Submitted', 'NotEligable', 'NotSubmitted')))
 GROUP BY s.Status;
 ```
 
