@@ -11,7 +11,7 @@ import type { CheckTestData } from '../rubric-dry-run-v2/rubric-dry-run-v2.compo
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
 import { compareVersions, FIRST_SEMVER, newDefinition, nextVersion, RubricIssue } from '../rubric-draft';
 import { deletingRemovesRubric, planAction } from '../rubric-lifecycle';
-import { takeEditorDefinition, takeEditorNotice } from '../rubric-editor/rubric-editor-state';
+import { takeEditorDefinition, takeEditorErrors, takeEditorNotice } from '../rubric-editor/rubric-editor-state';
 import { showToast } from '../../core/toast/toast';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
@@ -102,7 +102,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       }
       // /rubrics-v2/-/new: a copy or an import handed over by the page that sent us here, or a blank rubric
       const definition = takeEditorDefinition() ?? newDefinition();
-      this.store.loadNew(definition);
+      this.store.loadNew(definition, takeEditorErrors());
       if (!definition.id) {
         afterNextRender(() => this.document.querySelector<HTMLInputElement>('#ov-id')?.focus(), { injector: this.injector });
       }

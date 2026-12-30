@@ -9,7 +9,7 @@ import { IRubricCopySource, IRubricValidationResult } from '../../../interfaces/
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SidePanelComponent } from '../../core/side-panel/side-panel.component';
 import { TextFileInputComponent } from '../../core/text-file-input/text-file-input.component';
-import { EDITOR_DEFINITION_STATE, EDITOR_NOTICE_STATE, openInEditor } from '../rubric-editor/rubric-editor-state';
+import { EDITOR_DEFINITION_STATE, EDITOR_ERRORS_STATE, EDITOR_NOTICE_STATE, openInEditor } from '../rubric-editor/rubric-editor-state';
 import { DEFINITION_FILE_TYPES, definitionFormat, SAMPLE_DEFINITION_TEXT } from '../rubric-v2-shared/definition-file';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 
@@ -169,7 +169,9 @@ export class NewRubricPanelComponent {
         const { id, semver } = result.definition!;
         void this.router.navigate(target.path, { state: {
           [EDITOR_DEFINITION_STATE]: result.definition,
-          [EDITOR_NOTICE_STATE]: this.text.importNotice(id, semver)
+          [EDITOR_NOTICE_STATE]: this.text.importNotice(id, semver),
+          // what $validate found (a decimal threshold, say) shows on its fields at once, not only at Save draft
+          [EDITOR_ERRORS_STATE]: result.valid ? [] : result.errors
         } });
       },
       error: (error: RubricApiError) => {

@@ -11,6 +11,9 @@ export const EDITOR_DEFINITION_STATE = 'rubricEditorDefinition';
 /** A message for the editor to show once it has opened. */
 export const EDITOR_NOTICE_STATE = 'rubricEditorNotice';
 
+/** What the service found wrong with a handed definition ($validate's errors), shown on its fields once it opens. */
+export const EDITOR_ERRORS_STATE = 'rubricEditorErrors';
+
 /** The rubric a new draft was copied from, so the editor can offer to copy another one instead. */
 export const EDITOR_COPY_FROM_STATE = 'rubricEditorCopyFrom';
 
@@ -33,6 +36,11 @@ export function takeEditorNotice(): string | null {
 /** The rubric the handed definition was copied from, read once. */
 export function takeEditorCopyFrom(): string | null {
   return take(EDITOR_COPY_FROM_STATE, (value): value is string => typeof value === 'string');
+}
+
+/** The service's errors about the handed definition, read once; none when there were none. */
+export function takeEditorErrors(): string[] {
+  return take(EDITOR_ERRORS_STATE, (value): value is string[] => Array.isArray(value) && value.every(item => typeof item === 'string')) ?? [];
 }
 
 /** The definition handed to the editor, read once. */

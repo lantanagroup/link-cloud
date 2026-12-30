@@ -261,9 +261,10 @@ export class RubricEditorStore {
 
   /**
    * Opens a definition that is not saved yet (a blank one, a copy or an import) as an unsaved draft. Its id and
-   * version can be changed until the first save, which creates it.
+   * version can be changed until the first save, which creates it. `serviceErrors` are what the service already found
+   * wrong with it (an import's $validate), placed on their fields as a refused save's are, until the draft changes.
    */
-  loadNew(definition: IRubricDefinition): void {
+  loadNew(definition: IRubricDefinition, serviceErrors: string[] = []): void {
     this.last = null;
     this.isNewState.set(true);
     this.request?.unsubscribe();
@@ -274,6 +275,9 @@ export class RubricEditorStore {
     this.serverCheck.set(null);
     const version = { rubricId: definition.id, semver: definition.semver, status: 'DRAFT', definition } as IRubricVersionDetail;
     this.draftState.set(toDraft(definition, this.settings()));
+    if (serviceErrors.length) {
+      this.serverCheck.set({ key: this.draftKey()!, issues: serviceErrors.map(text => placeServerError(text, definition)) });
+    }
     // nothing saved: the draft counts as unsaved changes from the start
     this.savedKey.set(null);
     this.state.set({ ...NO_SETTINGS_PROBLEM, version, settings: null, loading: true, error: null });
@@ -300,8 +304,14 @@ export class RubricEditorStore {
       const settings = answer.settings;
       const draft = this.draftState();
       if (settings && draft) {
+        const before = this.draftKey();
         const aligned = toDraft(draft, settings);
         this.draftState.set(aligned);
+        // the service's findings were about this draft as it was, so they still apply to it brought in line
+        const check = this.serverCheck();
+        if (check && check.key === before) {
+          this.serverCheck.set({ ...check, key: definitionKey(aligned, settings) });
+        }
         if (!this.isNew()) {
           this.savedKey.set(definitionKey(aligned, settings));
         }

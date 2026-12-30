@@ -445,6 +445,18 @@ describe('RubricEditorStore', () => {
       expect(store.issues().filter(issue => issue.field === 'dimensions').map(issue => issue.message)).toEqual(['must not be empty']);
     }));
 
+    it('include what an import\'s $validate found, shown as soon as the new draft opens and kept once the settings arrive', fakeAsync(() => {
+      const imported = { ...store.draft()!, id: 'piqi.imported', semver: '1.0.0' };
+      store.loadNew(imported, [SERVER_ERROR]);
+      const placed = jasmine.objectContaining({ checkIndex: 0, field: 'parameters.profiles', message: 'profile is not known to the server' });
+      expect(store.issues()).withContext('before the settings are read').toContain(placed);
+      tick(300);
+      expect(store.issues()).withContext('after the settings are read').toContain(placed);
+
+      store.setDraft({ ...store.draft()!, owner: 'Someone' });
+      expect(store.serverIssues()).withContext('stale after an edit').toEqual([]);
+    }));
+
     it('are forgotten when the version is loaded again', fakeAsync(() => {
       refuse(SERVER_ERROR);
       void store.save();
