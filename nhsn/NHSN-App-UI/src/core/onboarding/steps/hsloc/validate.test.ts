@@ -36,6 +36,28 @@ describe('validateHsloc', () => {
     expect(result.errors['mappings[1].sourceCode']).toBe(TASK_ERROR.duplicateRow);
   });
 
+  it('flags a repeated identifier system and value on the later row, ignoring case and spaces', () => {
+    const row = {identifierSystem: 'https://h.example.org/l', identifierValue: 'LOC-3W', hslocCode: '1060-3'};
+    const result = validateHsloc({
+      mappings: [
+        {...row, sourceCode: 'ICU-3W'},
+        {...row, sourceCode: 'NICU', identifierValue: ' loc-3w '}
+      ]
+    });
+    expect(result.errors).toEqual({'mappings[1].identifierValue': TASK_ERROR.duplicateRow});
+  });
+
+  it('allows the same identifier value under another system', () => {
+    const row = {identifierValue: 'LOC-3W', hslocCode: '1060-3'};
+    const result = validateHsloc({
+      mappings: [
+        {...row, sourceCode: 'W1', identifierSystem: 'https://a.example.org/l'},
+        {...row, sourceCode: 'W2', identifierSystem: 'https://b.example.org/l'}
+      ]
+    });
+    expect(result.errors).toEqual({});
+  });
+
   it('asks for at least one mapping', () => {
     expect(validateHsloc({mappings: []}).missing).toContain('mappings');
   });
