@@ -1,5 +1,10 @@
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import { RubricService } from '../../../services/gateway/validation/rubric.service';
 import { newDefinition } from '../rubric-draft';
-import { importTarget } from './new-rubric-panel.component';
+import { importTarget, NewRubricPanelComponent } from './new-rubric-panel.component';
 
 describe('new rubric panel import', () => {
   const definition = { ...newDefinition(), id: 'labs', semver: '2.0.0' };
@@ -16,4 +21,22 @@ describe('new rubric panel import', () => {
     expect(importTarget({ valid: false, errors: ['checks: required'], definition, rubricExists: true })).toEqual(exists);
     expect(importTarget({ valid: true, errors: [], definition, existingStatus: 'PUBLISHED' })).toEqual(exists);
   });
+});
+
+describe('new rubric panel copy', () => {
+  it('searches as the id is typed, and asks nothing more when a rubric found is picked', fakeAsync(() => {
+    const service = jasmine.createSpyObj<RubricService>('RubricService', ['searchCopySources']);
+    service.searchCopySources.and.returnValue(of([{ rubricId: 'labs-dq', versions: ['1.1.0', '1.0.0'] }]));
+    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: RubricService, useValue: service }] });
+    const panel = TestBed.runInInjectionContext(() => TestBed.createComponent(NewRubricPanelComponent)).componentInstance;
+
+    panel.searchSources('lab');
+    tick(300);
+    expect(service.searchCopySources).toHaveBeenCalledOnceWith('lab');
+
+    panel.searchSources('labs-dq');
+    tick(300);
+    expect(service.searchCopySources).toHaveBeenCalledTimes(1);
+    expect(panel.copySource?.versions).toEqual(['1.1.0', '1.0.0']);
+  }));
 });

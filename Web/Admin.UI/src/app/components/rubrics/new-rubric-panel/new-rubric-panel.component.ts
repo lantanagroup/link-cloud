@@ -102,11 +102,17 @@ export class NewRubricPanelComponent {
     void this.router.navigate(['/rubrics-v2', '-', 'new']);
   }
 
-  /** The field's text changed, typed or picked from the list: it is the rubric chosen only when it is one found. */
+  /**
+   * The field's text changed, typed or picked from the list: it is the rubric chosen only when it is one found. A rubric
+   * found already carries its versions, so picking it (or typing its whole id) asks the API nothing more.
+   */
   searchSources(term: string): void {
-    this.chooseSource(this.copySources.find(source => source.rubricId === term.trim()) ?? null);
+    const found = this.copySources.find(source => source.rubricId === term.trim()) ?? null;
+    this.chooseSource(found);
     this.copyError = null;
-    this.searchTerms.next(term);
+    if (!found) {
+      this.searchTerms.next(term);
+    }
   }
 
   /** Picks the rubric to copy, and its only version when it has just one. */
