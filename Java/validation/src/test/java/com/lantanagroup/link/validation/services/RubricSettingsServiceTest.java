@@ -130,7 +130,7 @@ class RubricSettingsServiceTest {
 
         assertThat(settings.getIdMinLength()).isEqualTo(3);
         assertThat(settings.getIdMaxLength()).isEqualTo(128);
-        assertThat(settings.getTitleMaxLength()).isEqualTo(600);
+        assertThat(settings.getDescriptionMaxLength()).isEqualTo(600);
         assertThat(settings.getOwnerMaxLength()).isEqualTo(128);
 
         var validator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
@@ -138,18 +138,18 @@ class RubricSettingsServiceTest {
         assertThat(violations(validator, "a".repeat(settings.getIdMinLength() - 1), "t", "o")).containsExactly("id");
         assertThat(violations(validator, "a".repeat(settings.getIdMaxLength()), "t", "o")).isEmpty();
         assertThat(violations(validator, "a".repeat(settings.getIdMaxLength() + 1), "t", "o")).containsExactly("id");
-        assertThat(violations(validator, "abc", "t".repeat(settings.getTitleMaxLength()), "o")).isEmpty();
-        assertThat(violations(validator, "abc", "t".repeat(settings.getTitleMaxLength() + 1), "o")).containsExactly("title");
+        assertThat(violations(validator, "abc", "t".repeat(settings.getDescriptionMaxLength()), "o")).isEmpty();
+        assertThat(violations(validator, "abc", "t".repeat(settings.getDescriptionMaxLength() + 1), "o")).containsExactly("description");
         assertThat(violations(validator, "abc", "t", "o".repeat(settings.getOwnerMaxLength()))).isEmpty();
         assertThat(violations(validator, "abc", "t", "o".repeat(settings.getOwnerMaxLength() + 1))).containsExactly("owner");
     }
 
     // the names of the id, title and owner properties a save would refuse
     private static List<String> violations(jakarta.validation.Validator validator, String id, String title, String owner) {
-        RubricVersionPayloadDto payload = RubricVersionPayloadDto.builder().id(id).semver("1.0.0").title(title)
+        RubricVersionPayloadDto payload = RubricVersionPayloadDto.builder().id(id).semver("1.0.0").description(title)
                 .owner(owner).dimensions(List.of(PiqiDimension.CONFORMANCE)).checks(List.of()).build();
         return validator.validate(payload).stream().map(v -> v.getPropertyPath().toString())
-                .filter(p -> p.equals("id") || p.equals("title") || p.equals("owner")).distinct().sorted().toList();
+                .filter(p -> p.equals("id") || p.equals("description") || p.equals("owner")).distinct().sorted().toList();
     }
 
     @Test
@@ -235,7 +235,7 @@ class RubricSettingsServiceTest {
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("dryRunRequiredForPublish",
                 "pipelineRubricId", "pipelineEnabled", "pipelineShadowEnabled", "maxChecks", "maxPayloadBytes",
                 "testChecksMaxPayloadBytes", "maxProfiles", "maxCombinatorChecks", "maxCombinatorDepth", "maxApplicableContextEntries",
-                "idMinLength", "idMaxLength", "titleMaxLength", "ownerMaxLength", "semverMaxLength", "codeMaxLength",
+                "idMinLength", "idMaxLength", "descriptionMaxLength", "ownerMaxLength", "semverMaxLength", "codeMaxLength",
                 "regexMaxLength", "workflowTagMaxLength", "checkTypes", "dimensions",
                 "dimensionDetails", "severities", "scoringPolicies", "rollups", "rollupDetails", "severityDetails",
                 "versionStatuses", "dryRunResults", "numericScoringDefaults", "numericRanges", "matchModes",

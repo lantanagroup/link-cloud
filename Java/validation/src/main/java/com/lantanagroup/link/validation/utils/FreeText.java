@@ -1,7 +1,7 @@
 package com.lantanagroup.link.validation.utils;
 
 /**
- * Free text a person types, such as a rubric's title or owner, in the one form it is stored and compared in.
+ * Free text a person types, such as a rubric's description or owner, in the one form it is stored and compared in.
  */
 public final class FreeText {
 

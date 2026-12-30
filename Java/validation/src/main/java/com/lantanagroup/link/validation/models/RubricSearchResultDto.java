@@ -24,8 +24,8 @@ import java.util.Objects;
 public class RubricSearchResultDto {
 
     private String rubricId;
-    // the rubric's current title and owner, which track its most recently saved version
-    private String rubricTitle;
+    // the rubric's current description and owner, which track its most recently saved version
+    private String rubricDescription;
     private String rubricOwner;
     private List<Version> versions;
     private OffsetDateTime createdAt;
@@ -38,7 +38,7 @@ public class RubricSearchResultDto {
     public static RubricSearchResultDto from(Rubric rubric, List<RubricVersion> versions, ObjectMapper objectMapper) {
         return RubricSearchResultDto.builder()
                 .rubricId(rubric.getRubricId())
-                .rubricTitle(rubric.getTitle())
+                .rubricDescription(rubric.getTitle())
                 .rubricOwner(rubric.getOwner())
                 .versions(versions.stream().map(v -> Version.from(v, objectMapper)).toList())
                 .createdAt(rubric.getCreatedAt())
@@ -58,8 +58,8 @@ public class RubricSearchResultDto {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public static class Version {
 
-        // the version's own title and owner
-        private String title;
+        // the version's own description and owner
+        private String description;
         private String owner;
         private Long rubricVersionId;
         private String semver;
@@ -70,7 +70,7 @@ public class RubricSearchResultDto {
 
         static Version from(RubricVersion version, ObjectMapper objectMapper) {
             return Version.builder()
-                    .title(version.getTitle())
+                    .description(version.getTitle())
                     .owner(version.getOwner())
                     .rubricVersionId(version.getRubricVersionId())
                     .semver(version.getSemver())

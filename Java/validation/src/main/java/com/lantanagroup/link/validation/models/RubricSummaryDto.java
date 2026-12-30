@@ -17,7 +17,7 @@ import java.util.List;
 public class RubricSummaryDto {
 
     private String rubricId;
-    private String title;
+    private String description;
     private String owner;
     private List<RubricVersionSummaryDto> versions;
     private OffsetDateTime createdAt;
@@ -26,7 +26,7 @@ public class RubricSummaryDto {
     public static RubricSummaryDto from(Rubric rubric, List<RubricVersionSummaryDto> versions) {
         return RubricSummaryDto.builder()
                 .rubricId(rubric.getRubricId())
-                .title(rubric.getTitle())
+                .description(rubric.getTitle())
                 .owner(rubric.getOwner())
                 .versions(versions)
                 .createdAt(rubric.getCreatedAt())

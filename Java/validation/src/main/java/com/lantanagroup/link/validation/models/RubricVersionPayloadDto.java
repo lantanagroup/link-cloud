@@ -31,7 +31,7 @@ public class RubricVersionPayloadDto {
     // the limits on the fields a client sets, which the settings tell the client
     public static final int ID_MIN_LENGTH = 3;
     public static final int ID_MAX_LENGTH = 128;
-    public static final int TITLE_MAX_LENGTH = 600;
+    public static final int DESCRIPTION_MAX_LENGTH = 600;
     public static final int OWNER_MAX_LENGTH = 128;
     public static final int SEMVER_MAX_LENGTH = 32;
     // the form of a rubric id, shared with the id check (N2) so both accept exactly the same ids
@@ -55,8 +55,8 @@ public class RubricVersionPayloadDto {
             message = "must be a semantic version like 1.2.0 (MAJOR.MINOR.PATCH, no pre-release tag)")
     private String semver;
 
-    @Size(max = TITLE_MAX_LENGTH)
-    private String title;
+    @Size(max = DESCRIPTION_MAX_LENGTH)
+    private String description;
 
     @Size(max = OWNER_MAX_LENGTH)
     private String owner;
@@ -74,12 +74,12 @@ public class RubricVersionPayloadDto {
     @NotEmpty
     private List<CheckDto> checks;
 
-    // title and owner are kept as FreeText.clean leaves them, from the moment they are read, so the length check, the
-    // stored definition, its checksum and the title and owner columns all see the same text. A title or owner that
-    // is only white space is the same as none: the rubric is then titled by its id.
+    // description and owner are kept as FreeText.clean leaves them, from the moment they are read, so the length
+    // check, the stored definition, its checksum and the columns (the description's is named title) all see the same
+    // text. A description or owner that is only white space is the same as none: the rubric is then described by its id.
 
-    public void setTitle(String title) {
-        this.title = FreeText.clean(title);
+    public void setDescription(String description) {
+        this.description = FreeText.clean(description);
     }
 
     public void setOwner(String owner) {

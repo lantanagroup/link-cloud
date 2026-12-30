@@ -112,7 +112,17 @@ class RubricSearchRubricIdsSampleDataTest extends RubricSampleDataTestBase {
     void eachEntryHasTheRubricIdAndItsVersionsOnly() throws Exception {
         JsonNode entry = findIds(TIE_A).get(0);
         assertThat(entry.fieldNames()).toIterable().containsExactly("rubricId", "versions");
-        assertThat(entry.get("versions").get(0).isTextual()).isTrue();
+        assertThat(entry.get("versions").get(0).fieldNames()).toIterable().containsExactly("semver", "description");
+    }
+
+    @Test
+    void eachVersionCarriesItsOwnDescriptionAndOneWithoutLeavesItOut() throws Exception {
+        for (JsonNode version : findIds(VITALS).get(0).get("versions")) {
+            String semver = version.get("semver").asText();
+            assertThat(version.get("description").asText()).as(semver)
+                    .isEqualTo(getVersionOk(VITALS, semver).get("description").asText());
+        }
+        assertThat(findIds(UNTITLED).get(0).get("versions").get(0).has("description")).isFalse();
     }
 
     @Test
@@ -365,7 +375,7 @@ class RubricSearchRubricIdsSampleDataTest extends RubricSampleDataTestBase {
         for (JsonNode entry : data) {
             if (entry.get("rubricId").asText().equals(rubricId)) {
                 List<String> out = new ArrayList<>();
-                entry.get("versions").forEach(v -> out.add(v.asText()));
+                entry.get("versions").forEach(v -> out.add(v.get("semver").asText()));
                 return out;
             }
         }

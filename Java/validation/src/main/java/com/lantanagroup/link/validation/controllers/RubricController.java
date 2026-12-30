@@ -51,6 +51,7 @@ import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
+import com.lantanagroup.link.validation.utils.StoredDefinitions;
 import com.lantanagroup.link.validation.utils.BoundedErrors;
 import com.lantanagroup.link.validation.utils.DecimalYamlFactory;
 import io.swagger.v3.oas.annotations.Operation;
@@ -108,7 +109,7 @@ public class RubricController {
     private static final String TEXT_YAML_VALUE = "text/yaml";
 
     // What the list can be sorted by. A sort on anything else is refused rather than passed to the query.
-    private static final Set<String> SORTABLE = Set.of("rubricId", "title", "owner", "createdAt", "updatedAt");
+    private static final Set<String> SORTABLE = Set.of("rubricId", "description", "owner", "createdAt", "updatedAt");
     private static final String INVALID_SEARCH = "Invalid rubric search request";
     // the name the validator gives a value inside a list or map in a violation's path, e.g. ".<list element>"
     private static final Pattern CONTAINER_ELEMENT = Pattern.compile("\\.<[^>]+>");
@@ -250,10 +251,10 @@ public class RubricController {
     }
 
     @Operation(summary = "List rubrics (paged), each with its versions. Optional filters: status (only rubrics "
-            + "having a version in that status), search (text found in the rubric's id, title or owner, or in the own "
-            + "title or owner of a version in that status) and owner (exact). "
+            + "having a version in that status), search (text found in the rubric's id, description or owner, or in the own "
+            + "description or owner of a version in that status) and owner (exact). "
             + "With a status the versions are trimmed to it, unless allVersions=true. "
-            + "Sortable by rubricId, title, owner, createdAt and updatedAt")
+            + "Sortable by rubricId, description, owner, createdAt and updatedAt")
     @GetMapping
     public ResponseEntity<ApiResponse<PagedData<RubricSummaryDto>>> listRubrics(
             @RequestParam(required = false) RubricVersionStatus status,
@@ -285,10 +286,12 @@ public class RubricController {
                         + "'; use one of " + SORTABLE.stream().sorted().toList());
             }
         }
+        // the description is kept in the property named title
+        Sort requested = Sort.by(pageable.getSort().stream()
+                .map(order -> "description".equals(order.getProperty()) ? order.withProperty("title") : order)
+                .toList());
         // Only when the sort does not name the id already: SQL Server refuses a column given twice in ORDER BY.
-        Sort sort = pageable.getSort().getOrderFor("rubricId") != null
-                ? pageable.getSort()
-                : pageable.getSort().and(Sort.by("rubricId"));
+        Sort sort = requested.getOrderFor("rubricId") != null ? requested : requested.and(Sort.by("rubricId"));
         // a larger page is served as the largest one, the cap $search applies too
         int size = Math.min(pageable.getPageSize(), RubricSearchRequest.MAX_SIZE);
         return PageRequest.of(pageable.getPageNumber(), size, sort);
@@ -297,7 +300,7 @@ public class RubricController {
     @Operation(summary = "Search rubrics (paged). Every filter is optional: status, dimension and owner keep the "
             + "versions matching any of their values (owner: the version's own owner, exactly with case ignored, as "
             + "$rubric-owners lists them), noOwner=true also keeps the versions without an owner, and search keeps "
-            + "the versions whose rubric's id, or whose own owner, contains the text (the rubric's owner and titles "
+            + "the versions whose rubric's id, or whose own owner, contains the text (the rubric's owner and descriptions "
             + "are not searched). All filters apply to the same version; a rubric is returned "
             + "with only the versions kept. Sortable by rubricId and updatedAt (the newest update among "
             + "the versions kept); default updatedAt,desc. The response also carries statusCounts: the number of "
@@ -593,7 +596,7 @@ public class RubricController {
         boolean yaml = isYaml(accept);
         String body;
         try {
-            JsonNode definition = objectMapper.readTree(version.getDefinitionJson());
+            JsonNode definition = StoredDefinitions.withDescription(objectMapper.readTree(version.getDefinitionJson()));
             body = yaml
                     ? yamlWriter.writeValueAsString(definition)
                     : objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(definition);
@@ -690,7 +693,7 @@ public class RubricController {
         RubricRegistryService.RegisteredVersion registered =
                 registry.register(payload, actor(principal), precondition(ifMatch, ifNoneMatch));
         RubricVersion version = registered.version();
-        // the rubric as this save left it, so the response shows the title and owner just sent; the service already
+        // the rubric as this save left it, so the response shows the description and owner just sent; the service already
         // has it, so it is not read again
         RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version, registered.rubric(), objectMapper);
         // 201 only when the version was created; replacing a draft in place is an update 
@@ -841,7 +844,7 @@ public class RubricController {
             @PathVariable String semver,
             Principal principal) {
         RubricVersion version = registry.publish(rubricId, semver, actor(principal));
-        // with the rubric's current title and owner, as a save returns them
+        // with the rubric's current description and owner, as a save returns them
         return ResponseEntity.ok(ApiResponse.ok("Rubric version published",
                 RubricVersionSummaryDto.from(version, registry.getRubric(version.getRubricId()), objectMapper)));
     }
@@ -858,7 +861,7 @@ public class RubricController {
             @PathVariable String semver,
             Principal principal) {
         RubricVersion version = registry.retire(rubricId, semver, actor(principal));
-        // with the rubric's current title and owner, as a save and a publish return them
+        // with the rubric's current description and owner, as a save and a publish return them
         return ResponseEntity.ok(ApiResponse.ok("Rubric version retired",
                 RubricVersionSummaryDto.from(version, registry.getRubric(version.getRubricId()), objectMapper)));
     }

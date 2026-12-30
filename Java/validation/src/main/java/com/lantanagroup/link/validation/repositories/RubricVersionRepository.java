@@ -63,9 +63,9 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
             + "from RubricVersion v where v.rubricId = :rubricId and v.deleted = false")
     List<RubricVersionKey> findKeysByRubricId(@Param("rubricId") String rubricId);
 
-    // the id and semver of every version of these rubrics, and nothing else: no definition JSON is read. Callers
+    // the id, semver and description of every version of these rubrics, and nothing else: no definition JSON is read. Callers
     // pass one page of ids (at most PageParams.MAX_SIZE), well inside SQL Server's limit of 2,100 parameters
-    @Query("select new com.lantanagroup.link.validation.records.RubricVersionRef(v.rubricId, v.semver) "
+    @Query("select new com.lantanagroup.link.validation.records.RubricVersionRef(v.rubricId, v.semver, v.title) "
             + "from RubricVersion v where v.rubricId in :rubricIds and v.deleted = false")
     List<RubricVersionRef> findRefsByRubricIdIn(@Param("rubricIds") Collection<String> rubricIds);
 
