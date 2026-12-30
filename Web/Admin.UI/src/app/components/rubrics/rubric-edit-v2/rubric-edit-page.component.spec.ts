@@ -6,6 +6,8 @@ import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angul
 import { BehaviorSubject, throwError } from 'rxjs';
 
 import { IRubricDefinition } from '../../../interfaces/validation/rubric.interface';
+import { newDefinition } from '../rubric-draft';
+import { EDITOR_DEFINITION_STATE, EDITOR_ERRORS_STATE } from '../rubric-editor/rubric-editor-state';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from './data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
@@ -254,6 +256,15 @@ describe('RubricEditPageComponent', () => {
       expect(page().querySelector('rb-issues-card')).toBeNull();
     }));
   });
+
+  it('opens the issues card when an import hands over the service\'s errors', fakeAsync(() => {
+    window.history.replaceState({ [EDITOR_DEFINITION_STATE]: { ...newDefinition(), id: 'imported' }, [EDITOR_ERRORS_STATE]: ['Something is wrong'] }, '');
+    params.next(convertToParamMap({}));
+    create();
+    tick(300);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('rb-issues-card')?.textContent).toContain('Something is wrong');
+  }));
 
   describe('Save draft', () => {
     let snackBar: MatSnackBar;

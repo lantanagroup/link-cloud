@@ -490,10 +490,15 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     return rubric.versions?.[0];
   }
 
+  /**
+   * Open only with more than one version to list: a filter can leave a rubric opened by hand with one version, which
+   * its own row already shows (the choice is kept for when more versions match again).
+   */
   isOpen(rubric: IRubricSearchResult): boolean {
-    return rubric.rubricId in this.expanded
-      ? this.expanded[rubric.rubricId]
-      : this.statusFilter.length > 0 && (rubric.versions?.length ?? 0) > 1;
+    if ((rubric.versions?.length ?? 0) < 2) {
+      return false;
+    }
+    return rubric.rubricId in this.expanded ? this.expanded[rubric.rubricId] : this.statusFilter.length > 0;
   }
 
   toggle(rubric: IRubricSearchResult): void {

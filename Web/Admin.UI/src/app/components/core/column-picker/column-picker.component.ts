@@ -17,11 +17,20 @@ export function moveKey(keys: string[], key: string, by: -1 | 1): string[] {
   return moved;
 }
 
-/** The keys with the one at `from` dropped at `to`; a drop among the hidden columns, after the shown ones, lands last. */
+/** The keys with the one at `from` dropped at `to`; a drop past the end lands last. */
 export function dropKey(keys: string[], from: number, to: number): string[] {
   const moved = [...keys];
   moveItemInArray(moved, from, Math.min(to, keys.length - 1));
   return moved;
+}
+
+/**
+ * `order` with the shown keys put, in `shown`'s order, into the places shown keys hold; hidden keys stay where they are.
+ * So hiding, showing and reordering never move a column the user did not move.
+ */
+export function fillSlots(order: string[], shown: string[]): string[] {
+  let next = 0;
+  return order.map(key => shown.includes(key) ? shown[next++] : key);
 }
 
 /**
@@ -44,37 +53,43 @@ export class ColumnPickerComponent {
   readonly shown = model.required<string[]>();
 
   readonly open = signal(false);
-  readonly draft = signal<string[]>([]);
-  /** Shown columns in their order, then the hidden ones. */
+  /** Every column in the menu's order: ticking one only shows or hides it, so nothing else moves. */
+  private readonly order = signal<string[]>([]);
+  private readonly on = signal<string[]>([]);
+  /** The working copy: the shown columns, in order. */
+  readonly draft = computed(() => this.order().filter(key => this.on().includes(key)));
   readonly rows = computed(() => {
-    const draft = this.draft();
+    const draft = this.draft(), on = this.on();
     const byKey = new Map(this.columns().map(column => [column.key, column]));
-    return [...draft, ...this.columns().map(column => column.key).filter(key => !draft.includes(key))]
-      .filter(key => byKey.has(key))
-      .map(key => ({ ...byKey.get(key)!, on: draft.includes(key), index: draft.indexOf(key) }));
+    return this.order().filter(key => byKey.has(key))
+      .map(key => ({ ...byKey.get(key)!, on: on.includes(key), index: draft.indexOf(key) }));
   });
+  private readonly allKeys = computed(() => this.columns().map(column => column.key));
   readonly changed = computed(() => this.draft().join() !== this.shown().join());
   readonly isDefault = computed(() => this.draft().join() === this.defaults().join());
 
   toggleOpen(): void {
-    this.draft.set([...this.shown()]);
+    // the columns in their own order, the shown ones as the user arranged them
+    this.order.set(fillSlots(this.allKeys(), this.shown()));
+    this.on.set([...this.shown()]);
     this.open.update(open => !open);
   }
 
   setShown(key: string, on: boolean): void {
-    this.draft.update(keys => on ? [...keys, key] : keys.filter(k => k !== key));
+    this.on.update(keys => on ? [...keys, key] : keys.filter(k => k !== key));
   }
 
   move(key: string, by: -1 | 1): void {
-    this.draft.update(keys => moveKey(keys, key, by));
+    this.order.update(order => fillSlots(order, moveKey(this.draft(), key, by)));
   }
 
   drop(event: CdkDragDrop<unknown>): void {
-    this.draft.update(keys => dropKey(keys, event.previousIndex, event.currentIndex));
+    this.order.update(keys => dropKey(keys, event.previousIndex, event.currentIndex));
   }
 
   reset(): void {
-    this.draft.set([...this.defaults()]);
+    this.order.set(this.allKeys());
+    this.on.set([...this.defaults()]);
   }
 
   apply(): void {

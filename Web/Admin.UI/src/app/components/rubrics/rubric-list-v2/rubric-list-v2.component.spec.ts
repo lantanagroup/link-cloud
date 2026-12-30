@@ -138,6 +138,17 @@ describe('rubric list v2', () => {
       expect(Array.from(el.querySelectorAll('table thead th')).map(th => th.textContent?.trim())).toContain('Status');
     }));
 
+    it('opens a rubric only while more than one of its versions is listed, even one opened by hand', () => {
+      const list = TestBed.createComponent(RubricListV2Component).componentInstance;
+      const rubric = (versions: number) => ({ rubricId: 'a', versions: Array.from({ length: versions }, () => ({})) }) as never;
+      list.setStatusFilter(['DRAFT']);
+      expect(list.isOpen(rubric(3))).withContext('a status filter opens it').toBeTrue();
+      expect(list.isOpen(rubric(1))).withContext('its own row already shows the one version').toBeFalse();
+      list.expanded = { a: true };
+      expect(list.isOpen(rubric(1))).toBeFalse();
+      expect(list.isOpen(rubric(2))).withContext('the choice is kept').toBeTrue();
+    });
+
     it('clears the filter of a column that is hidden, and keeps the others', fakeAsync(() => {
       service.getSettings.and.returnValue(of(settings));
       const fixture = TestBed.createComponent(RubricListV2Component);
