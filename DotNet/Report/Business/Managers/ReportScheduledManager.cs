@@ -15,6 +15,7 @@ using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 
 namespace LantanaGroup.Link.Report.Domain.Managers
 {
@@ -385,6 +386,12 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
                     ReportStatus = r.ReportStatus,
+                    // Counted here and not kept on the report: a report with a failed patient stays Pending
+                    // until its period closes and every patient is final, so its own status cannot say that
+                    // a patient has failed. Only this search fills it; the other reads of a report leave it
+                    // null and do not pay for the count.
+                    FailedPatientCount = r.ReportEntries.Count(e =>
+                        e.PatientReportingStatus == PatientReportingStatus.Failed),
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,

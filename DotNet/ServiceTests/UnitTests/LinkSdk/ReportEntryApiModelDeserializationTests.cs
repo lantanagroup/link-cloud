@@ -65,6 +65,32 @@ public class ReportEntryApiModelDeserializationTests
         Assert.Equal(response.MeasureReports[0].MeasureReportFileName, Assert.Single(entry.MeasureReports).MeasureReportFileName);
     }
 
+    [Fact]
+    public void TheErrorMessageOfAFailedPatientSurvivesTheServiceResponse()
+    {
+        var serviceOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        serviceOptions.Converters.Add(new JsonNullableDateTimeConverter());
+        var failed = new ReportEntryModel
+        {
+            PatientId = "patient-1",
+            PatientReportingStatus = PatientReportingStatus.Failed,
+            ErrorMessage = "Submission failed."
+        };
+        var submitted = new ReportEntryModel
+        {
+            PatientId = "patient-2",
+            PatientReportingStatus = PatientReportingStatus.Submitted
+        };
+
+        var json = JsonSerializer.Serialize(
+            new PagedConfigModel<ReportEntryModel>([failed, submitted], new PaginationMetadata(10, 1, 2)),
+            serviceOptions);
+
+        var page = JsonSerializer.Deserialize<PagedConfigModel<ReportEntryApiModel>>(json, Options)!;
+        Assert.Equal(failed.ErrorMessage, page.Records.Single(r => r.PatientId == "patient-1").ErrorMessage);
+        Assert.Null(page.Records.Single(r => r.PatientId == "patient-2").ErrorMessage);
+    }
+
     private const string DetailPayload = """
         {
           "id": "6662f72c-d1fc-40f0-9414-2189b05c7c0a",

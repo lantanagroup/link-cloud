@@ -33,6 +33,12 @@ public class ScheduledReportListSummary
     public ReportStatus? ReportStatus { get; set; }
 
     /// <summary>
+    /// How many of the report's patients are in the Failed reporting status. Filled by the list, not by the
+    /// single summary, where it is null. See <c>ReportScheduleApiModel.FailedPatientCount</c>.
+    /// </summary>
+    public int? FailedPatientCount { get; set; }
+
+    /// <summary>
     /// Where the report stands in data retention. Filled by both the list and the single summary. See
     /// <c>ReportScheduleApiModel.RetentionStatus</c>.
     /// </summary>

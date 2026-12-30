@@ -14,6 +14,15 @@ public class ReportEntryModel
     public SubmissionStatus? SubmissionStatus { get; set; }
     public PatientReportingStatus? PatientReportingStatus { get; set; }
     public DateTime? PatientReportingStatusUpdatedOn { get; set; }
+
+    /// <summary>
+    /// The error the last status update carried, as the reporting service sent it. Set when the patient's
+    /// <see cref="PatientReportingStatus"/> is Failed; null when the last update reported no error.
+    /// </summary>
+    /// <remarks>
+    /// Read only. The status update is the one writer, so saving this model never changes the stored value.
+    /// </remarks>
+    public string? ErrorMessage { get; set; }
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }
     public DateTime? ValidationResultUpdatedOn { get; set; }

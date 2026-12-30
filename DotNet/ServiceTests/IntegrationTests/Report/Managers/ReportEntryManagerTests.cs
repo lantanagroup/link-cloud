@@ -691,6 +691,118 @@ public class ReportEntryManagerTests
     }
 
     [Fact]
+    public async Task SearchAsync_FiltersByPatientReportingStatus()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = await SeedLifecyclePatientsAsync(context);
+
+        var failed = await SearchByPatientReportingStatusAsync(sut, scheduleId, PatientReportingStatus.Failed);
+        Assert.Equal(new[] { "failed" }, failed.Select(r => r.PatientId));
+
+        var failedOrSubmitted = await SearchByPatientReportingStatusAsync(
+            sut, scheduleId, PatientReportingStatus.Failed, PatientReportingStatus.Submitted);
+        Assert.Equal(new[] { "failed", "submitted" }, failedOrSubmitted.Select(r => r.PatientId).Order());
+    }
+
+    [Fact]
+    public async Task SearchAsync_WithoutPatientReportingStatuses_ReturnsEveryPatient()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = await SeedLifecyclePatientsAsync(context);
+
+        // An empty list is what a caller that sends no value binds to, and must not filter anything out.
+        var all = await SearchByPatientReportingStatusAsync(sut, scheduleId);
+
+        Assert.Equal(new[] { "acquiring", "failed", "no-status", "submitted" }, all.Select(r => r.PatientId).Order());
+    }
+
+    [Fact]
+    public async Task SearchAsync_PatientWithoutAStatus_MatchesNoPatientReportingStatus()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = await SeedLifecyclePatientsAsync(context);
+
+        var matches = await SearchByPatientReportingStatusAsync(
+            sut, scheduleId, Enum.GetValues<PatientReportingStatus>());
+
+        Assert.Equal(new[] { "acquiring", "failed", "submitted" }, matches.Select(r => r.PatientId).Order());
+    }
+
+    [Theory]
+    [InlineData(SortOrder.Ascending, "failed,acquiring,submitted")]
+    [InlineData(SortOrder.Descending, "submitted,acquiring,failed")]
+    public async Task SearchAsync_SortByPatientReportingStatus_OrdersByThatColumn(SortOrder sortOrder, string expected)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = await SeedLifecyclePatientsAsync(context);
+
+        // The status is stored as text, so it sorts by name. The patient without one is left out: where it
+        // lands depends on the direction, and that is not what this test is about.
+        var sorted = await SearchPatientIdsAsync(sut, scheduleId, "patientReportingStatus", sortOrder, 10, 1);
+
+        Assert.Equal(expected.Split(','), sorted.Where(id => id != "no-status"));
+    }
+
+    [Fact]
+    public async Task ReadMethods_ReturnTheErrorMessageOfAFailedPatient()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = await SeedLifecyclePatientsAsync(context);
+
+        var searched = await SearchByPatientReportingStatusAsync(sut, scheduleId);
+        Assert.Equal(FailedPatientError, searched.Single(r => r.PatientId == "failed").ErrorMessage);
+        Assert.All(searched.Where(r => r.PatientId != "failed"), r => Assert.Null(r.ErrorMessage));
+
+        var byPatient = await sut.GetEntry(scheduleId, "failed");
+        Assert.Equal(FailedPatientError, byPatient!.ErrorMessage);
+
+        var detail = await sut.GetEntryDetail(scheduleId, "failed");
+        Assert.Equal(FailedPatientError, detail!.ErrorMessage);
+
+        var found = await sut.FindAsync(e => e.ReportScheduleId == scheduleId && e.PatientId == "failed");
+        Assert.Equal(FailedPatientError, found.Single().ErrorMessage);
+
+        var single = await sut.SingleOrDefaultAsync(e => e.ReportScheduleId == scheduleId && e.PatientId == "failed");
+        Assert.Equal(FailedPatientError, single!.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_DoesNotChangeTheStoredErrorMessage()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = await SeedLifecyclePatientsAsync(context);
+
+        // The status update is the only writer of the message. A model that carries another value, or none,
+        // must leave what is stored alone.
+        var model = await sut.GetEntry(scheduleId, "failed");
+        model!.ErrorMessage = null;
+        await sut.UpdateAsync(model, default);
+        context.ChangeTracker.Clear();
+
+        var stored = await context.ReportEntry.AsNoTracking()
+            .SingleAsync(e => e.ReportScheduleId == scheduleId && e.PatientId == "failed");
+        Assert.Equal(FailedPatientError, stored.ErrorMessage);
+    }
+
+    [Fact]
     public async Task SearchAsync_DeletedSchedule_ReturnsEmptyResults()
     {
         using var scope = _scopeFactory.CreateScope();
@@ -951,6 +1063,67 @@ public class ReportEntryManagerTests
             Entry("d", 3, 3, ReportingStatus.PassedValidation, SubmissionStatus.FailedSubmission));
 
         return scheduleId;
+    }
+
+    private const string FailedPatientError = "Validation failed: the terminology service did not answer.";
+
+    /// <summary>
+    /// Seeds one report with four patients, named after where each stands: failed (with an error message),
+    /// submitted, acquiring, and no-status, a patient from before the status existed.
+    /// </summary>
+    private static async Task<Guid> SeedLifecyclePatientsAsync(ReportDbContext context)
+    {
+        var scheduleId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid().ToString();
+
+        await SeedAsync(
+            context,
+            CreateEntryModel(facilityId, scheduleId, "failed"),
+            CreateEntryModel(facilityId, scheduleId, "submitted"),
+            CreateEntryModel(facilityId, scheduleId, "acquiring"),
+            CreateEntryModel(facilityId, scheduleId, "no-status"));
+
+        var statuses = new Dictionary<string, PatientReportingStatus?>
+        {
+            ["failed"] = PatientReportingStatus.Failed,
+            ["submitted"] = PatientReportingStatus.Submitted,
+            ["acquiring"] = PatientReportingStatus.InitialAcquisition,
+            ["no-status"] = null
+        };
+
+        foreach (var entry in await context.ReportEntry.Where(e => e.ReportScheduleId == scheduleId).ToListAsync())
+        {
+            entry.PatientReportingStatus = statuses[entry.PatientId];
+            entry.ErrorMessage = entry.PatientId == "failed" ? FailedPatientError : null;
+        }
+
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        return scheduleId;
+    }
+
+    private static async Task<List<ReportEntryModel>> SearchByPatientReportingStatusAsync(
+        IReportEntryManager sut,
+        Guid scheduleId,
+        params PatientReportingStatus[] patientReportingStatuses)
+    {
+        var result = await sut.SearchAsync(
+            facilityId: null,
+            patientId: null,
+            reportScheduleId: scheduleId,
+            reportingStatuses: null,
+            submissionStatuses: null,
+            submissionStatusIsNull: false,
+            reportType: null,
+            sortBy: null,
+            sortOrder: null,
+            pageSize: 10,
+            pageNumber: 1,
+            cancellationToken: default,
+            patientReportingStatuses: patientReportingStatuses.ToList());
+
+        return result.Records;
     }
 
     private static async Task<List<string>> SearchPatientIdsAsync(IReportEntryManager sut,

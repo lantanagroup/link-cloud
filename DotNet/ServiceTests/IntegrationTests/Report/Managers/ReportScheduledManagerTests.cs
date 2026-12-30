@@ -9,6 +9,8 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
+using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace IntegrationTests.Report.Managers;
@@ -959,6 +961,96 @@ public class ReportScheduledManagerTests
             Status = status,
             IsDeleted = report.IsDeleted
         };
+    }
+
+    #endregion
+
+    #region Failed patient count (LEGLINK-1236)
+
+    [Fact]
+    public async Task SearchAsync_CountsTheFailedPatientsOfEachReport()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var withFailures = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var withoutFailures = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var withoutPatients = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        await SeedAsync(context, withFailures, withoutFailures, withoutPatients);
+
+        // A patient with no status is one from before the status existed. It is not a failed patient.
+        await SeedPatientsAsync(context, withFailures,
+            PatientReportingStatus.Failed,
+            PatientReportingStatus.Failed,
+            PatientReportingStatus.Submitted,
+            PatientReportingStatus.Validation,
+            null);
+        await SeedPatientsAsync(context, withoutFailures,
+            PatientReportingStatus.Submitted,
+            PatientReportingStatus.NotReportable);
+
+        var searched = await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+            includeDeleted: false, sortBy: null, sortOrder: null, pageSize: 10, pageNumber: 1);
+
+        Assert.Equal(3, searched.Metadata.TotalCount);
+        Assert.Equal(2, searched.Records.Single(r => r.Id == withFailures.Id).FailedPatientCount);
+        Assert.Equal(0, searched.Records.Single(r => r.Id == withoutFailures.Id).FailedPatientCount);
+        Assert.Equal(0, searched.Records.Single(r => r.Id == withoutPatients.Id).FailedPatientCount);
+    }
+
+    // Null means "not counted". Only the search pays for the count; a zero here would read as "none failed".
+    [Fact]
+    public async Task OtherReadMethods_LeaveTheFailedPatientCountEmpty()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var report = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        await SeedAsync(context, report);
+        await SeedPatientsAsync(context, report, PatientReportingStatus.Failed);
+
+        Assert.Null((await sut.GetReportSchedule(facilityId, report.Id))!.FailedPatientCount);
+        Assert.Null((await sut.SingleOrDefaultAsync(r => r.Id == report.Id))!.FailedPatientCount);
+        Assert.Null((await sut.FindAsync(r => r.Id == report.Id)).Single().FailedPatientCount);
+    }
+
+    [Fact]
+    public void ToApiModel_CarriesTheFailedPatientCount()
+    {
+        var counted = new ReportScheduleModel { Id = Guid.NewGuid(), FailedPatientCount = 4 };
+        var notCounted = new ReportScheduleModel { Id = Guid.NewGuid() };
+
+        Assert.Equal(4, counted.ToApiModel().FailedPatientCount);
+        Assert.Null(notCounted.ToApiModel().FailedPatientCount);
+    }
+
+    /// <summary>
+    /// Adds one patient to the report for each status given. Null is a patient with no status.
+    /// </summary>
+    private static async Task SeedPatientsAsync(ReportDbContext context,
+                                                ReportSchedule report,
+                                                params PatientReportingStatus?[] statuses)
+    {
+        foreach (var status in statuses)
+        {
+            context.ReportEntry.Add(new ReportEntry
+            {
+                Id = Guid.NewGuid(),
+                FacilityId = report.FacilityId,
+                ReportScheduleId = report.Id,
+                PatientId = Guid.NewGuid().ToString(),
+                CreateDate = DateTime.UtcNow,
+                ReportingStatus = ReportingStatus.PatientIdentified,
+                PatientReportingStatus = status
+            });
+        }
+
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
     }
 
     #endregion

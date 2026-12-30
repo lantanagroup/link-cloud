@@ -19,6 +19,13 @@ public class ReportScheduleApiModel
     public DateTime? SubmitReportDateTime { get; set; }
     public ScheduleStatus Status { get; set; }
     public LifecycleReportStatus? ReportStatus { get; set; }
+
+    /// <summary>
+    /// How many of the report's patients are in the Failed reporting status. Above zero, the report needs
+    /// attention even while its own status is still Pending. Filled only by the schedule search; null from
+    /// any other read, which means "not counted", not "none failed".
+    /// </summary>
+    public int? FailedPatientCount { get; set; }
     public AdHocType? AdHocType { get; set; }
     public bool EndOfReportPeriodJobHasRun { get; set; }
     public bool EnableSubmission { get; set; }
@@ -66,6 +73,12 @@ public class ReportEntryApiModel
     public SubmissionStatus? SubmissionStatus { get; set; }
     public PatientReportingStatus? PatientReportingStatus { get; set; }
     public DateTime? PatientReportingStatusUpdatedOn { get; set; }
+
+    /// <summary>
+    /// The error the last status update carried. Set when <see cref="PatientReportingStatus"/> is Failed;
+    /// null when the last update reported no error.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }
     public DateTime? ValidationResultUpdatedOn { get; set; }
