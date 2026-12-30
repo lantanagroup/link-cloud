@@ -1,6 +1,7 @@
 import {useEffect, useId, useMemo, useState} from 'react';
 import {ComboBox} from '@progress/kendo-react-dropdowns';
 import {FieldFrame, fieldDescribedBy} from './layout';
+import {useHighlightedChoice} from './useHighlightedChoice';
 import type {Option} from '../shared/appConstants';
 import {
   COMBOBOX_CLEAR_SELECTOR,
@@ -76,43 +77,32 @@ export function TypeAhead({
   const popupContainer = popupContainerProp ?? rootContainer;
   const popupMarker = `${SELECT_POPUP_MARKER_PREFIX}${id.replace(SELECT_POPUP_MARKER_STRIP, '')}`;
   const [typed, setTyped] = useState('');
-  const [arrowed, setArrowed] = useState<Option | null>(null);
   const [open, setOpen] = useState(false);
   const search = (text: string) => {
     setTyped(text);
     onSearch(text);
-  };
-  const onChoose = (chosen: Option | null) => {
-    setArrowed(null);
-    search('');
-    onChange(chosen);
   };
   const data = useMemo(
     () => (typed === '' && value && !options.some(option => option[OPTION_KEY] === value[OPTION_KEY]) ? [value, ...options] : options),
     [typed, value, options]
   );
 
+  const {highlighted: arrowed, setHighlighted: setArrowed, choose: onChoose} = useHighlightedChoice({
+    container: popupContainer,
+    marker: popupMarker,
+    items: data,
+    onChoose: chosen => {
+      search('');
+      onChange(chosen);
+    }
+  });
+
   useEffect(() => {
     if (typed === '' || options.length === 0) {
       return;
     }
     setArrowed(current => (current && options.some(option => option[OPTION_KEY] === current[OPTION_KEY]) ? current : options[0]));
-  }, [typed, options]);
-
-  useEffect(() => {
-    if (!popupContainer || !arrowed) {
-      return;
-    }
-    const handleClick = (event: Event) => {
-      const item = (event.target as HTMLElement).closest?.(`.${popupMarker} .k-list-item`);
-      const index = item?.parentElement ? Array.from(item.parentElement.children).indexOf(item) : -1;
-      if (index >= 0 && options[index]?.[OPTION_KEY] === arrowed[OPTION_KEY]) {
-        onChoose(arrowed);
-      }
-    };
-    popupContainer.addEventListener('click', handleClick, true);
-    return () => popupContainer.removeEventListener('click', handleClick, true);
-  });
+  }, [typed, options, setArrowed]);
 
   useEffect(() => {
     if (!popupContainer || !onScrollEnd) {
