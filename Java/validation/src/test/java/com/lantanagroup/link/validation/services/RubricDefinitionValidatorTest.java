@@ -810,20 +810,20 @@ class RubricDefinitionValidatorTest {
     @DisplayName("text parameters: at most 4000 characters, in a check and in a combinator child")
     void longTextParameter() {
         String longest = "x".repeat(RubricDefinitionValidator.MAX_TEXT_PARAMETER_LENGTH);
-        var atLimit = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+        var atLimit = payload(check("chk1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
                 .parameters(params("{\"expression\":\"Patient.name\",\"failureMessage\":\"" + longest + "\"}")).build()).build();
         assertThatCode(() -> validator.validate(atLimit)).doesNotThrowAnyException();
 
-        var over = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+        var over = payload(check("chk1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
                 .parameters(params("{\"expression\":\"Patient.name\",\"failureMessage\":\"" + longest + "x\"}")).build()).build();
         assertThat(errorsOf(() -> validator.validate(over))).containsExactly(
-                "checks[c1].parameters.failureMessage: must be at most 4000 characters (got 4001)");
+                "checks[chk1].parameters.failureMessage: must be at most 4000 characters (got 4001)");
 
-        var child = payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY)
-                .parameters(params("{\"checks\":[{\"id\":\"a\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.name\","
+        var child = payload(check("chk1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY)
+                .parameters(params("{\"checks\":[{\"id\":\"sub1\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.name\","
                         + "\"failureMessage\":\"" + longest + "x\"}}]}")).build()).build();
         assertThat(errorsOf(() -> validator.validate(child))).containsExactly(
-                "checks[c1.checks[0]].parameters.failureMessage: must be at most 4000 characters (got 4001)");
+                "checks[chk1.checks[0]].parameters.failureMessage: must be at most 4000 characters (got 4001)");
     }
 
     @Test
@@ -833,7 +833,7 @@ class RubricDefinitionValidatorTest {
         String children = "{\"weight\":1},".repeat(20_000) + "{\"weight\":1}";
         String nested = "{\"checks\":[{\"parameters\":".repeat(300) + "{\"checks\":[" + children + "]}" + "}]}".repeat(300);
         for (String parameters : List.of(nested, "{\"checks\":[" + children + "]}")) {
-            var p = payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(parameters)).build())
+            var p = payload(check("chk1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(parameters)).build())
                     .scoringPolicy(params("{\"type\":\"piqi-check-score\"}")).build();
             assertThat(String.join("", errorsOf(() -> validator.validate(p)))).hasSizeLessThan(50_000);
         }
@@ -841,11 +841,11 @@ class RubricDefinitionValidatorTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "'type':'fhirpath'                                 | checks[c1.checks[0]]: unknown type 'fhirpath'",
-            "'type':'FHIRPATH','Weight':2                      | checks[c1.checks[0]]: unknown property 'Weight'",
-            "'type':'FHIRPATH','SeverityOverride':'WARNING'    | checks[c1.checks[0]]: unknown property 'SeverityOverride'",
-            "'type':'FHIRPATH','severityOverride':'warning'    | checks[c1.checks[0]].severityOverride: must be one of [ERROR, WARNING, INFORMATION] (got \"warning\")",
-            "'type':'FHIRPATH','dimension':'Currency'          | checks[c1.checks[0]].dimension: must be one of [CONFORMANCE, TERMINOLOGY, COMPLETENESS, PLAUSIBILITY, CURRENCY] (got \"Currency\")"
+            "'type':'fhirpath'                                 | checks[chk1.checks[0]]: unknown type 'fhirpath'",
+            "'type':'FHIRPATH','Weight':2                      | checks[chk1.checks[0]]: unknown property 'Weight'",
+            "'type':'FHIRPATH','SeverityOverride':'WARNING'    | checks[chk1.checks[0]]: unknown property 'SeverityOverride'",
+            "'type':'FHIRPATH','severityOverride':'warning'    | checks[chk1.checks[0]].severityOverride: must be one of [ERROR, WARNING, INFORMATION] (got \"warning\")",
+            "'type':'FHIRPATH','dimension':'Currency'          | checks[chk1.checks[0]].dimension: must be one of [CONFORMANCE, TERMINOLOGY, COMPLETENESS, PLAUSIBILITY, CURRENCY] (got \"Currency\")"
     }, quoteCharacter = '`')
     @DisplayName("a combinator child's names must be exact, capitals included")
     void childNamesAreExact(String fields, String error) {
@@ -856,14 +856,14 @@ class RubricDefinitionValidatorTest {
     @DisplayName("matchMode must be exact; a child may give any field a check has")
     void matchModeIsExact() {
         assertThat(errorsOf(() -> validator.validate(combinator("any", "'type':'FHIRPATH'")))).singleElement().asString()
-                .startsWith("checks[c1].parameters.matchMode: must be one of ").endsWith("(got 'any')");
+                .startsWith("checks[chk1].parameters.matchMode: must be one of ").endsWith("(got 'any')");
         assertThatCode(() -> validator.validate(combinator("ALL", "'type':'FHIRPATH','dimension':'CURRENCY',"
                 + "'severityOverride':'WARNING','ordinal':1,'enabled':true"))).doesNotThrowAnyException();
     }
 
     private static RubricVersionPayloadDto combinator(String matchMode, String childFields) {
-        return payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(("{'matchMode':'"
-                + matchMode + "','checks':[{'id':'a','parameters':{'expression':'Patient.name'}," + childFields + "}]}")
+        return payload(check("chk1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(("{'matchMode':'"
+                + matchMode + "','checks':[{'id':'sub1','parameters':{'expression':'Patient.name'}," + childFields + "}]}")
                 .replace('\'', '"'))).build()).build();
     }
 
@@ -881,7 +881,7 @@ class RubricDefinitionValidatorTest {
         }
         assertThat(errorsOf(() -> validator.validate(combinator(x.substring(0, 3_000), "'type':'FHIRPATH'")))).singleElement().asString()
                 .endsWith("(got '" + "x".repeat(30) + "... [3000 characters]')");
-        var context = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+        var context = payload(check("chk1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
                 .parameters(params("{\"expression\":\"Patient.name\"}")).build())
                 .applicableContext(params("{\"fhirResources\":[\"" + x + "\"]}")).build();
         assertThat(errorsOf(() -> validator.validate(context))).singleElement().asString()

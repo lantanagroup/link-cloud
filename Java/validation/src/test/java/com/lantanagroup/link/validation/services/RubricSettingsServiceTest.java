@@ -219,9 +219,11 @@ class RubricSettingsServiceTest {
         assertThat(defaults.get("weight").asInt()).isEqualTo(1);
 
         var ranges = json.get("numericRanges");
-        assertThat(ranges.get("thresholds").toString()).isEqualTo("{\"min\":0,\"max\":100,\"wholeNumber\":true}");
+        assertThat(ranges.get("acceptable").toString()).isEqualTo("{\"min\":2,\"max\":100,\"wholeNumber\":true}");
+        assertThat(ranges.get("acceptableWithWarnings").toString())
+                .isEqualTo("{\"min\":1,\"max\":100,\"wholeNumber\":true}");
         assertThat(ranges.get("warningCredit").toString())
-                .isEqualTo("{\"min\":0,\"max\":1,\"wholeNumber\":false,\"maxDecimals\":2}");
+                .isEqualTo("{\"min\":0,\"max\":1,\"wholeNumber\":false,\"maxDecimals\":1}");
         assertThat(ranges.get("weight").toString()).isEqualTo("{\"min\":1,\"max\":100,\"wholeNumber\":true}");
     }
 
@@ -244,7 +246,9 @@ class RubricSettingsServiceTest {
         assertThat(json.get("numericScoringDefaults").fieldNames()).toIterable()
                 .containsExactly("acceptable", "acceptableWithWarnings", "warningCredit", "weight");
         // a whole-number range has no maxDecimals
-        assertThat(json.get("numericRanges").get("thresholds").fieldNames()).toIterable()
+        assertThat(json.get("numericRanges").fieldNames()).toIterable()
+                .containsExactly("acceptable", "acceptableWithWarnings", "warningCredit", "weight");
+        assertThat(json.get("numericRanges").get("acceptable").fieldNames()).toIterable()
                 .containsExactly("min", "max", "wholeNumber");
         assertThat(json.get("numericRanges").get("warningCredit").fieldNames()).toIterable()
                 .containsExactly("min", "max", "wholeNumber", "maxDecimals");
