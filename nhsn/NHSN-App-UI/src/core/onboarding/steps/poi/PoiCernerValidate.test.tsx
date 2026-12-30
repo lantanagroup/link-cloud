@@ -79,7 +79,7 @@ describe('PoiStep Cerner validation', () => {
     await user.click(validateButton());
 
     expect(await screen.findByText("NHSNLink couldn't connect to the SFTP server")).toBeTruthy();
-    expect(screen.queryByRole('checkbox', {name: /I confirm these files/})).toBeNull();
+    expect(screen.queryByRole('checkbox', {name: /I acknowledge that/})).toBeNull();
   });
 
   it('records the acknowledgement with a hash of the username, never the username', async () => {
@@ -91,7 +91,10 @@ describe('PoiStep Cerner validation', () => {
     await user.click(validateButton());
     await screen.findByText('2 files read, 3 patients found.');
 
-    await user.click(screen.getByRole('checkbox', {name: /I confirm these files/}));
+    await user.click(screen.getByRole('checkbox', {name: /I acknowledge that/}));
+
+    expect(review).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {name: 'Back to Home'}));
 
     await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(1));
     const [answer, , hash] = review.mock.calls[0];
@@ -110,7 +113,7 @@ describe('PoiStep Cerner validation', () => {
     await user.type(screen.getByRole('textbox', {name: /^SFTP username/}), 'x');
 
     expect(screen.queryByText('2 files read, 3 patients found.')).toBeNull();
-    expect(screen.queryByRole('checkbox', {name: /I confirm these files/})).toBeNull();
+    expect(screen.queryByRole('checkbox', {name: /I acknowledge that/})).toBeNull();
   });
 
   it('downloads one file from the preview dialog, named for the file', async () => {

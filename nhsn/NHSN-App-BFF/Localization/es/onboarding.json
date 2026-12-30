@@ -1141,6 +1141,7 @@
       "noFilesTitle": "No se encontraron archivos del censo",
       "noFilesBody": "NHSNLink se conectó pero no encontró archivos en el directorio. Agregue una extracción del censo y valide de nuevo.",
       "acknowledgeNeedsValidation": "Valide los archivos de nuevo en esta sesión para confirmarlos.",
+      "staleBody": "Valide de nuevo para leer sus archivos del censo con los datos y la frecuencia más recientes.",
       "files": {
         "name": "Archivo",
         "patients": "Pacientes",
@@ -1157,6 +1158,8 @@
         "close": "Cerrar",
         "pagesLabel": "Páginas de pacientes",
         "empty": "No hay pacientes en este archivo.",
+        "queriedAt": "Consultado el {{time}}",
+        "patientCount": "Número de pacientes: {{total}}",
         "columns": {
           "id": "ID de paciente FHIR",
           "lastName": "Apellido",
@@ -1184,6 +1187,7 @@
     "footer": {
       "validate": "Validar el censo",
       "review": "Indique si los resultados son válidos",
+      "acknowledge": "Reconozca los resultados del censo",
       "complete": "Completo"
     },
     "edit": {

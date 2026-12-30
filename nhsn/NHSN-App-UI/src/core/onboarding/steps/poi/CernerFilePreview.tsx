@@ -9,12 +9,13 @@ import {CERNER_PREVIEW_COLUMN, CERNER_PREVIEW_PAGE_SIZE} from './constants';
 
 export interface CernerFilePreviewProps {
   file: CernerCensusFile | null;
+  readOn?: string;
   onClose: () => void;
 }
 
 const getRowKey = (row: DataTableRow) => String(row[CERNER_PREVIEW_COLUMN.ID]);
 
-export function CernerFilePreview({file, onClose}: CernerFilePreviewProps) {
+export function CernerFilePreview({file, readOn, onClose}: CernerFilePreviewProps) {
   const {t, i18n} = useTranslation('onboarding');
   const pagerLabels = usePagerLabels(t('poi.cerner.preview.pagesLabel'));
   const [page, setPage] = useState(1);
@@ -38,6 +39,11 @@ export function CernerFilePreview({file, onClose}: CernerFilePreviewProps) {
     <Dialog open={file !== null} title={t('poi.cerner.preview.title', {file: file?.fileName ?? ''})} closeLabel={t('poi.cerner.preview.close')}
       footer={file ? <CensusDownloadButton cerner fileName={file.fileName} /> : undefined}
       onClose={close}>
+      {file && readOn && (
+        <p className="nhsn-link__task-hint">
+          {t('poi.cerner.preview.queriedAt', {time: formatTimestamp(readOn, i18n.language)})} · {t('poi.cerner.preview.patientCount', {total: file.patientCount})}
+        </p>
+      )}
       <DataTable
         columns={[
           {key: CERNER_PREVIEW_COLUMN.ID, label: t('poi.cerner.preview.columns.id')},

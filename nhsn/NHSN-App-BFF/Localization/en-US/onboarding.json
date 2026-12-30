@@ -1735,6 +1735,7 @@
       "noFilesTitle": "No census files found",
       "noFilesBody": "NHSNLink connected but found no files in the directory. Add a census extract, then validate again.",
       "acknowledgeNeedsValidation": "Validate the files again in this session to confirm them.",
+      "staleBody": "Validate again to read your census files with the latest details and frequency.",
       "files": {
         "name": "File",
         "patients": "Patients",
@@ -1751,6 +1752,8 @@
         "close": "Close",
         "pagesLabel": "Patient pages",
         "empty": "No patients in this file.",
+        "queriedAt": "Queried at {{time}}",
+        "patientCount": "Patient count: {{total}}",
         "columns": {
           "id": "FHIR Patient Id",
           "lastName": "Last Name",
@@ -1778,6 +1781,7 @@
     "footer": {
       "validate": "Validate the census",
       "review": "Say whether the results are valid",
+      "acknowledge": "Acknowledge the census results",
       "complete": "Complete"
     },
     "edit": {

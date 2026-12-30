@@ -102,7 +102,7 @@ export function CernerCensusSection({
       {failed && outcome.requestFailed && <Alert tone={ALERT_TONE.DANGER} title={t('poi.census.requestFailed')} body={t('poi.census.requestFailedBody')} />}
       {failed && outcome.connectionFailed && <Alert tone={ALERT_TONE.DANGER} title={t('poi.cerner.connectionFailedTitle')} body={t('poi.cerner.connectionFailedBody')} />}
       {noFiles && <Alert tone={ALERT_TONE.WARNING} title={t('poi.cerner.noFilesTitle')} body={t('poi.cerner.noFilesBody')} />}
-      {showResult && !current && <Alert tone={ALERT_TONE.WARNING} title={t('poi.census.staleTitle')} body={t('poi.census.staleBody')} />}
+      {showResult && !current && <Alert tone={ALERT_TONE.WARNING} title={t('poi.census.staleTitle')} body={t('poi.cerner.staleBody')} />}
       {running && (
         <p className="nhsn-link__task-hint" role="status">
           <span className="nhsn-link__ds-spin">
@@ -151,7 +151,7 @@ export function CernerCensusSection({
           onChange={onAcknowledge}
         />
       )}
-      <CernerFilePreview file={previewing} onClose={() => setPreviewing(null)} />
+      <CernerFilePreview file={previewing} readOn={outcome?.pulledOn} onClose={() => setPreviewing(null)} />
     </Section>
   );
 }

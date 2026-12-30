@@ -257,7 +257,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
       nextLabel: t('tasks.page.backToHome'),
       nextDisabled: false,
       remaining: issues,
-      pendingLabel: pullFound ? (review ? null : t('poi.footer.review')) : t('poi.footer.validate'),
+      pendingLabel: pullFound ? (review ? null : t(cerner ? 'poi.footer.acknowledge' : 'poi.footer.review')) : t('poi.footer.validate'),
       edited,
       doneLabel: ready ? t('poi.footer.complete') : null
     },
