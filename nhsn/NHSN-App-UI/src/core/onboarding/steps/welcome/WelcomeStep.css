@@ -184,10 +184,6 @@
     padding-top: calc(var(--s-2) + var(--welcome-x) * 0.08);
   }
 
-  .nhsn-link__welcome-more .nhsn-link__ds-link-wrap {
-    gap: 2px;
-  }
-
   .nhsn-link__welcome-cta {
     margin-top: calc(var(--s-2) + var(--welcome-x) * 0.28);
     padding: var(--s-2) 0 var(--s-3);
@@ -239,16 +235,6 @@
     padding-top: calc(6px + var(--welcome-y) * 0.1);
   }
 
-  .nhsn-link__welcome-more .nhsn-link__ds-link-wrap {
-    flex-direction: row;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .nhsn-link__welcome-more .nhsn-link__ds-link-prefix {
-    white-space: nowrap;
-  }
-
   .nhsn-link__welcome .nhsn-link__welcome-more .nhsn-link__ds-learn-more {
     min-height: 36px;
     padding: 0 var(--s-3);
@@ -272,12 +258,6 @@
 }
 
 /* Too narrow for the label and chip on one line. */
-@media (max-height: 783px) and (min-width: 901px) and (max-width: 1010px) {
-  .nhsn-link__welcome-more .nhsn-link__ds-link-wrap {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
 
 @container (max-width: 900px) {
   /* No spare-height spacing in one column, as in the prototype (--x: 0px). */
