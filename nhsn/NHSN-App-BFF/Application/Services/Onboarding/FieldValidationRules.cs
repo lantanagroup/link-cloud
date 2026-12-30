@@ -48,7 +48,7 @@ public static class FieldValidationRules
     // to fhirBaseUrl which is a full HTTP(S) URL. Deliberately permissive (this isn't RFC 1123
     // validation): it exists to catch someone pasting a full sftp:// URL or a path into the Host
     // cell, not to reject every unusual-but-real hostname.
-    public static readonly Regex SftpHostPattern = new("^[A-Za-z0-9]([A-Za-z0-9.\\-:]*[A-Za-z0-9])?$", RegexOptions.Compiled);
+    public static readonly Regex SftpHostPattern = new("^(?![^:]*:\\d+$)[A-Za-z0-9]([A-Za-z0-9.\\-:]*[A-Za-z0-9])?$", RegexOptions.Compiled);
 
     public static bool IsValidSftpHost(string value) =>
         value.Trim().Length is > 0 and <= 253 && SftpHostPattern.IsMatch(value.Trim());

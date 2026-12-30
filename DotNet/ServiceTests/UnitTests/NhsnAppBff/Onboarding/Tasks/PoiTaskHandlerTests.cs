@@ -165,6 +165,7 @@ public class PoiTaskHandlerTests
     [InlineData("sftp://files.example.org")]
     [InlineData("files.example.org/census")]
     [InlineData("files example")]
+    [InlineData("files.example.org:22")]
     public void Evaluate_CernerHostWithASchemeOrPath_IsInvalid(string host)
     {
         _handler.Evaluate(Json(Cerner() with { SftpHost = host })).Errors.Should().ContainKey("sftpHost")
