@@ -56,7 +56,7 @@ public class CernerCensusValidatorTests
             .ReturnsAsync(new SftpPreviewResult(new ConnectionResult { Success = success, MessageKey = "k" }, files));
 
     [Fact]
-    public async Task Validate_SavesLocationAndCredentials_ThenTestsWithTheTypedCredentials()
+    public async Task Validate_TestsWithTheTypedCredentials_ThenSavesThem()
     {
         Returns(true, File("a.dat", "p1"));
 
@@ -66,6 +66,17 @@ public class CernerCensusValidatorTests
         _files.Verify(g => g.TestConnectionWithPreviewAsync(
             It.Is<SftpConfig>(c => c.Host == "sftp.example.org" && c.RemoteDirectory == "/census" && c.Username == "svc" && c.Password == "pw"),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Validate_AFailedTest_SavesNothing()
+    {
+        Returns(false);
+
+        await _validator.ValidateAsync(Facility, Values, Credentials);
+
+        _sftp.VerifyNoOtherCalls();
+        _lists.VerifyNoOtherCalls();
     }
 
     [Fact]

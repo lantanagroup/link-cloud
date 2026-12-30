@@ -187,8 +187,8 @@ public class OnboardingTasksEndpoints : IApi
             .ProducesProblem(StatusCodes.Status412PreconditionFailed)
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .WithSummary("Validate the Cerner census files with the typed SFTP credentials.")
-            .WithDescription("Saves the SFTP location and credentials, reads the census files with them and records " +
-                "what was read. A connection that fails is a 200 with result.success=false; a file with no " +
+            .WithDescription("Reads the census files with the typed credentials and records what was read; the SFTP " +
+                "location and credentials are saved only when the connection succeeds. A connection that fails is a 200 with result.success=false; a file with no " +
                 "patients is listed as not readable. The credentials are never stored by the BFF or returned. " +
                 "Clears any earlier review answer.");
 

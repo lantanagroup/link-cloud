@@ -28,8 +28,6 @@ public sealed class CernerCensusValidator : ICernerCensusValidator
         SftpCredentialsRequest credentials,
         CancellationToken cancellationToken = default)
     {
-        await _poiHandler.SaveSftpLocationAsync(facilityId, values, credentials, cancellationToken);
-
         var config = PoiTaskHandler.ToSftpConfig(values);
         config.Username = credentials.Username;
         config.Password = credentials.Password;
@@ -37,6 +35,7 @@ public sealed class CernerCensusValidator : ICernerCensusValidator
 
         if (result.Success)
         {
+            await _poiHandler.SaveSftpLocationAsync(facilityId, values, credentials, cancellationToken);
             _sftpFiles.Set(facilityId, files);
         }
         else
