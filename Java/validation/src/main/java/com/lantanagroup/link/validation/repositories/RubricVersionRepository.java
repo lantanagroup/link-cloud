@@ -136,16 +136,17 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
                                 @Param("updatedAt") OffsetDateTime updatedAt,
                                 @Param("updatedBy") String updatedBy);
 
-    // same trick for retire: status <> RETIRED makes a double retire a no-op (0 rows) so we don't
-    // overwrite retiredAt/retiredBy or record a second event. a draft soft deleted in between is not retired
+    // same trick for retire: only a PUBLISHED version is retired, so a double retire is a no-op (0 rows) and we
+    // don't overwrite retiredAt/retiredBy or record a second event
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update RubricVersion v set v.status = :retired, v.retiredAt = :retiredAt, v.retiredBy = :retiredBy "
-            + "where v.rubricVersionId = :rubricVersionId and v.status <> :retired and v.deleted = false")
-    int retireIfNotRetired(@Param("rubricVersionId") Long rubricVersionId,
-                           @Param("retired") RubricVersionStatus retired,
-                           @Param("retiredAt") OffsetDateTime retiredAt,
-                           @Param("retiredBy") String retiredBy);
+            + "where v.rubricVersionId = :rubricVersionId and v.status = :published and v.deleted = false")
+    int retireIfPublished(@Param("rubricVersionId") Long rubricVersionId,
+                          @Param("published") RubricVersionStatus published,
+                          @Param("retired") RubricVersionStatus retired,
+                          @Param("retiredAt") OffsetDateTime retiredAt,
+                          @Param("retiredBy") String retiredBy);
 
     // guarded delete of a draft: the status check runs under the delete's row lock, so a version that
     // was published or retired between the caller's read and here is left alone (0 rows)

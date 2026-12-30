@@ -263,21 +263,35 @@ class RubricGovernanceRepositoriesJpaTest {
     }
 
     @Test
-    void retireIfNotRetired_flipsPublishedToRetiredExactlyOnce() {
+    void retireIfPublished_flipsPublishedToRetiredExactlyOnce() {
         persistRubric("piqi.core");
         RubricVersion version = persistVersion("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
         entityManager.clear();
         OffsetDateTime retiredAt = OffsetDateTime.now();
 
-        int firstAttempt = versionRepository.retireIfNotRetired(
-                version.getRubricVersionId(), RubricVersionStatus.RETIRED, retiredAt, "qa");
-        int secondAttempt = versionRepository.retireIfNotRetired(
-                version.getRubricVersionId(), RubricVersionStatus.RETIRED, retiredAt, "qa");
+        int firstAttempt = versionRepository.retireIfPublished(version.getRubricVersionId(),
+                RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED, retiredAt, "qa");
+        int secondAttempt = versionRepository.retireIfPublished(version.getRubricVersionId(),
+                RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED, retiredAt, "qa");
 
         assertThat(firstAttempt).isEqualTo(1);
         assertThat(secondAttempt).as("a double retire must be a no-op").isEqualTo(0);
         RubricVersion reloaded = versionRepository.findById(version.getRubricVersionId()).orElseThrow();
         assertThat(reloaded.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
+    }
+
+    @Test
+    void retireIfPublished_leavesADraftAlone() {
+        persistRubric("piqi.core");
+        RubricVersion draft = persistVersion("piqi.core", "1.0.0", RubricVersionStatus.DRAFT);
+        entityManager.clear();
+
+        int updated = versionRepository.retireIfPublished(draft.getRubricVersionId(),
+                RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED, OffsetDateTime.now(), "qa");
+
+        assertThat(updated).as("only a published version is retired").isZero();
+        assertThat(versionRepository.findById(draft.getRubricVersionId()).orElseThrow().getStatus())
+                .isEqualTo(RubricVersionStatus.DRAFT);
     }
 
     // ------------------------------------------------------------------

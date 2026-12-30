@@ -263,7 +263,7 @@ class RubricCheckTestServiceTest {
         void notEvaluatedIsSkipped() {
             unresolvableValueSet();
 
-            CheckResult result = only(test(check("vs", CheckType.VALUESET, PiqiDimension.TERMINOLOGY,
+            CheckResult result = only(test(check("chk-vs", CheckType.VALUESET, PiqiDimension.TERMINOLOGY,
                     Severity.ERROR, "{\"path\":\"Observation.code\",\"valueSet\":\"http://x/vs\"}")));
 
             assertThat(result.outcome()).isEqualTo(CheckTestOutcome.SKIPPED);
@@ -306,18 +306,18 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("two checks that differ only in id are both run: a rubric refuses that, a test does not")
         void sameDefinitionTwice() {
-            CheckTestResultDto result = test(fhirPath("a", "Patient.gender.exists()"),
-                    fhirPath("b", "Patient.gender.exists()"));
+            CheckTestResultDto result = test(fhirPath("chk-a", "Patient.gender.exists()"),
+                    fhirPath("chk-b", "Patient.gender.exists()"));
 
-            assertThat(result.results()).extracting(CheckResult::checkId).containsExactly("a", "b");
+            assertThat(result.results()).extracting(CheckResult::checkId).containsExactly("chk-a", "chk-b");
         }
 
         @Test
         @DisplayName("when every check is disabled nothing runs, the sample is not needed, and all are counted as disabled")
         void allDisabled() {
-            CheckDto a = fhirPath("a", "Patient.gender.exists()");
+            CheckDto a = fhirPath("chk-a", "Patient.gender.exists()");
             a.setEnabled(false);
-            CheckDto b = fhirPath("b", "Patient.gender.exists()");
+            CheckDto b = fhirPath("chk-b", "Patient.gender.exists()");
             b.setEnabled(false);
 
             CheckTestResultDto result = service("not json").test(List.of(a, b), POLICY, null, "corr-1");
@@ -330,15 +330,15 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("the correlation id is echoed back")
         void correlationId() {
-            assertThat(service(SAMPLE).test(List.of(fhirPath("a", "Patient.gender.exists()")), POLICY, null, "abc-123")
+            assertThat(service(SAMPLE).test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, null, "abc-123")
                     .correlationId()).isEqualTo("abc-123");
-            assertThat(test(fhirPath("a", "Patient.gender.exists()")).correlationId()).isNull();
+            assertThat(test(fhirPath("chk-a", "Patient.gender.exists()")).correlationId()).isNull();
         }
 
         @Test
         @DisplayName("nothing is saved and nothing is recorded as a dry run")
         void nothingSaved() {
-            test(fhirPath("a", "Patient.gender.exists()"), fhirPath("b", "Patient.birthDate.exists()"));
+            test(fhirPath("chk-a", "Patient.gender.exists()"), fhirPath("chk-b", "Patient.birthDate.exists()"));
 
             verifyNoInteractions(versionRepository, persister, resolver);
         }
@@ -346,7 +346,7 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("one INFO line sums the test up")
         void logsASummary(CapturedOutput output) {
-            service(SAMPLE).test(List.of(fhirPath("a", "Patient.gender.exists()")), POLICY, null, "corr-9");
+            service(SAMPLE).test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, null, "corr-9");
 
             assertThat(output.getOut()).contains("Tested 1 check(s) against the rubric sample (correlation id corr-9): "
                     + "1 pass, 0 fail, 0 skipped, 0 error, 0 disabled");
@@ -400,13 +400,13 @@ class RubricCheckTestServiceTest {
     class Combinator {
 
         private CheckDto combinator(String matchMode, String children) {
-            return check("dx", CheckType.VALUESET, PiqiDimension.TERMINOLOGY, Severity.ERROR,
+            return check("chk-dx", CheckType.VALUESET, PiqiDimension.TERMINOLOGY, Severity.ERROR,
                     "{\"matchMode\":\"" + matchMode + "\",\"failureMessage\":\"No branch held\",\"checks\":[" + children + "]}");
         }
 
-        private static final String FAILS_A = "{\"id\":\"a\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.gender = 'male'\"}}";
-        private static final String PASSES_B = "{\"id\":\"b\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.gender = 'female'\"}}";
-        private static final String FAILS_C = "{\"id\":\"c\",\"type\":\"COMPLETENESS\",\"parameters\":{\"expression\":\"Patient.birthDate.exists()\"}}";
+        private static final String FAILS_A = "{\"id\":\"chk-a\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.gender = 'male'\"}}";
+        private static final String PASSES_B = "{\"id\":\"chk-b\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.gender = 'female'\"}}";
+        private static final String FAILS_C = "{\"id\":\"chk-c\",\"type\":\"COMPLETENESS\",\"parameters\":{\"expression\":\"Patient.birthDate.exists()\"}}";
 
         @Test
         @DisplayName("ANY: the parent's result is the executor's own, and every child is listed with its own result, "
@@ -416,7 +416,7 @@ class RubricCheckTestServiceTest {
 
             assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
             assertThat(result.findings()).isEmpty();
-            assertThat(result.children()).extracting(ChildResult::checkId).containsExactly("a", "b", "c");
+            assertThat(result.children()).extracting(ChildResult::checkId).containsExactly("chk-a", "chk-b", "chk-c");
             assertThat(result.children()).extracting(ChildResult::type)
                     .containsExactly(CheckType.FHIRPATH, CheckType.FHIRPATH, CheckType.COMPLETENESS);
             assertThat(result.children()).extracting(ChildResult::outcome)
@@ -436,7 +436,7 @@ class RubricCheckTestServiceTest {
 
             assertThat(result.outcome()).isEqualTo(CheckTestOutcome.FAIL);
             assertThat(result.findings()).singleElement().satisfies(f -> {
-                assertThat(f.code()).isEqualTo("dx");
+                assertThat(f.code()).isEqualTo("chk-dx");
                 assertThat(f.message()).startsWith("No branch held");
             });
             assertThat(result.children()).extracting(ChildResult::outcome)
@@ -446,7 +446,7 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("children take the parent's severity unless they give their own, as the executor runs them")
         void childSeverity() {
-            String warningChild = "{\"id\":\"w\",\"type\":\"FHIRPATH\",\"severityOverride\":\"WARNING\","
+            String warningChild = "{\"id\":\"chk-w\",\"type\":\"FHIRPATH\",\"severityOverride\":\"WARNING\","
                     + "\"parameters\":{\"expression\":\"Patient.gender = 'male'\"}}";
 
             CheckResult result = only(test(combinator("ALL", FAILS_A + "," + warningChild)));
@@ -465,10 +465,10 @@ class RubricCheckTestServiceTest {
 
             CheckResult result = only(test(combinator("ANY", FAILS_A + "," + inner)));
 
-            assertThat(result.children()).extracting(ChildResult::checkId).containsExactly("a", "inner");
+            assertThat(result.children()).extracting(ChildResult::checkId).containsExactly("chk-a", "inner");
             ChildResult innerResult = result.children().get(1);
             assertThat(innerResult.type()).isEqualTo(CheckType.VALUESET);
-            assertThat(innerResult.children()).extracting(ChildResult::checkId).containsExactly("b", "c");
+            assertThat(innerResult.children()).extracting(ChildResult::checkId).containsExactly("chk-b", "chk-c");
             assertThat(innerResult.children()).extracting(ChildResult::outcome)
                     .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
             assertThat(innerResult.children()).allSatisfy(c -> assertThat(c.children()).isNull());
@@ -478,7 +478,7 @@ class RubricCheckTestServiceTest {
         @DisplayName("a child that cannot be evaluated is SKIPPED")
         void childSkipped() {
             unresolvableValueSet();
-            String vsChild = "{\"id\":\"vs\",\"type\":\"VALUESET\",\"parameters\":{\"path\":\"Observation.code\","
+            String vsChild = "{\"id\":\"chk-vs\",\"type\":\"VALUESET\",\"parameters\":{\"path\":\"Observation.code\","
                     + "\"valueSet\":\"http://x/vs\"}}";
 
             CheckResult result = only(test(combinator("ANY", vsChild + "," + FAILS_A)));
@@ -494,11 +494,11 @@ class RubricCheckTestServiceTest {
             CheckDto combinator = combinator("ALL", PASSES_B + "," + FAILS_A);
             combinator.setWeight(new BigDecimal("3"));
 
-            CheckTestResultDto result = service(SAMPLE).test(List.of(combinator, fhirPath("g", "Patient.gender.exists()")),
+            CheckTestResultDto result = service(SAMPLE).test(List.of(combinator, fhirPath("chk-g", "Patient.gender.exists()")),
                     policy("{\"type\":\"piqi-check-score\"}"), null, null);
 
             assertThat(result.results().get(0).children()).hasSize(2);
-            assertThat(result.score().getByCheck()).containsOnlyKeys("dx", "g");
+            assertThat(result.score().getByCheck()).containsOnlyKeys("chk-dx", "chk-g");
             // the failing combinator weighs 3, the passing check 1: 1 of 4 points
             assertThat(result.score().getValue()).isEqualByComparingTo("25.00");
         }
@@ -507,7 +507,7 @@ class RubricCheckTestServiceTest {
         @DisplayName("a weight on a child is refused, as a save refuses it")
         void childWeightRefused() {
             CheckDto combinator = combinator("ALL",
-                    PASSES_B.replace("{\"id\":\"b\"", "{\"id\":\"b\",\"weight\":2") + "," + FAILS_A);
+                    PASSES_B.replace("{\"id\":\"chk-b\"", "{\"id\":\"chk-b\",\"weight\":2") + "," + FAILS_A);
 
             assertThatThrownBy(() -> service(SAMPLE).test(List.of(combinator), policy("{\"type\":\"piqi-check-score\"}"),
                     null, null))
@@ -522,7 +522,7 @@ class RubricCheckTestServiceTest {
             when(ok.isOk()).thenReturn(true);
             when(chain.validateCode(any(), any(), any(), any(), any(), eq("http://x/vs"))).thenReturn(ok);
 
-            CheckResult result = only(test(check("vs", CheckType.VALUESET, PiqiDimension.TERMINOLOGY,
+            CheckResult result = only(test(check("chk-vs", CheckType.VALUESET, PiqiDimension.TERMINOLOGY,
                     Severity.ERROR, "{\"path\":\"Observation.code\",\"valueSet\":\"http://x/vs\"}")));
 
             assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
@@ -555,7 +555,7 @@ class RubricCheckTestServiceTest {
         void tooMany() {
             List<CheckDto> checks = new ArrayList<>();
             for (int i = 0; i <= MAX_CHECKS; i++) {
-                checks.add(fhirPath("c" + i, "Patient.gender.exists()"));
+                checks.add(fhirPath("chk-c" + i, "Patient.gender.exists()"));
             }
             assertThat(errorsFor(checks)).containsExactly("checks: at most 5 checks are allowed (got 6)");
         }
@@ -563,13 +563,13 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("duplicate ids and duplicate ordinals")
         void duplicates() {
-            CheckDto a = fhirPath("a", "Patient.gender.exists()");
+            CheckDto a = fhirPath("chk-a", "Patient.gender.exists()");
             a.setOrdinal(1);
-            CheckDto b = fhirPath("a", "Patient.birthDate.exists()");
+            CheckDto b = fhirPath("chk-a", "Patient.birthDate.exists()");
             b.setOrdinal(1);
 
             assertThat(errorsFor(List.of(a, b)))
-                    .containsExactly("checks[a]: duplicate check id", "checks[a]: duplicate ordinal 1");
+                    .containsExactly("checks[chk-a]: duplicate check id", "checks[chk-a]: duplicate ordinal 1");
         }
 
         @Test
@@ -595,17 +595,17 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("a combinator child that breaks a rule")
         void brokenChild() {
-            assertThat(errorsFor(List.of(check("dx", CheckType.VALUESET, PiqiDimension.TERMINOLOGY, Severity.ERROR,
-                    "{\"checks\":[{\"id\":\"a\",\"type\":\"NOPE\"}]}"))))
-                    .containsExactly("checks[dx.checks[0]]: unknown type 'NOPE'");
+            assertThat(errorsFor(List.of(check("chk-dx", CheckType.VALUESET, PiqiDimension.TERMINOLOGY, Severity.ERROR,
+                    "{\"checks\":[{\"id\":\"chk-a\",\"type\":\"NOPE\"}]}"))))
+                    .containsExactly("checks[chk-dx.checks[0]]: unknown type 'NOPE'");
         }
 
         @Test
         @DisplayName("a CUSTOM check whose plug-in is not there")
         void unknownPlugin() {
-            assertThat(errorsFor(List.of(check("x", CheckType.CUSTOM, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
+            assertThat(errorsFor(List.of(check("chk-x", CheckType.CUSTOM, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
                     "{\"customCheckId\":\"missing\"}"))))
-                    .containsExactly("checks[x]: no CustomCheck plug-in found for customCheckId 'missing'");
+                    .containsExactly("checks[chk-x]: no CustomCheck plug-in found for customCheckId 'missing'");
         }
 
         @Test
@@ -650,7 +650,7 @@ class RubricCheckTestServiceTest {
             });
             RubricCheckTestService service = new RubricCheckTestService(
                     definitionValidator, executionService, samples, INPUT_READER, envelopeAssembler, objectMapper, 1, 30);
-            List<CheckDto> checks = List.of(fhirPath("a", "Patient.gender.exists()"));
+            List<CheckDto> checks = List.of(fhirPath("chk-a", "Patient.gender.exists()"));
             var running = java.util.concurrent.CompletableFuture.supplyAsync(() -> service.test(checks, POLICY, null, null));
             try {
                 assertThat(inSample.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
@@ -677,7 +677,7 @@ class RubricCheckTestServiceTest {
             RubricCheckTestService service = new RubricCheckTestService(
                     definitionValidator, executionService, samples, INPUT_READER, envelopeAssembler, objectMapper, 1, 1);
             try {
-                assertThatThrownBy(() -> service.test(List.of(fhirPath("a", "Patient.gender.exists()")), POLICY, null, null))
+                assertThatThrownBy(() -> service.test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, null, null))
                         .isInstanceOf(RubricCheckTestBusyException.class)
                         .hasMessageContaining("did not finish within 1 seconds");
             } finally {
@@ -707,7 +707,7 @@ class RubricCheckTestServiceTest {
             RubricCheckTestService service = new RubricCheckTestService(
                     definitionValidator, executionService, samples, INPUT_READER, envelopeAssembler, objectMapper);
 
-            assertThatThrownBy(() -> service.test(List.of(fhirPath("a", "Patient.gender.exists()")), POLICY, null, null))
+            assertThatThrownBy(() -> service.test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, null, null))
                     .isInstanceOf(RubricSampleUnavailableException.class)
                     .hasMessage("Sample is unavailable");
         }
@@ -719,7 +719,7 @@ class RubricCheckTestServiceTest {
                 "[\"Confidential Person\"]"})
         @DisplayName("when it is JSON but not FHIR, the test cannot run, and the error does not quote it")
         void notFhir(String sample) {
-            assertThatThrownBy(() -> service(sample).test(List.of(fhirPath("a", "Patient.gender.exists()")), POLICY, null, null))
+            assertThatThrownBy(() -> service(sample).test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, null, null))
                     .isInstanceOf(IllegalStateException.class)
                     .hasMessageStartingWith("The rubric sample is not FHIR that can be parsed (")
                     .hasMessageNotContaining("Confidential")
@@ -881,10 +881,10 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("it is required, and its errors are listed with the checks' errors")
         void required() {
-            CheckDto noSeverity = fhirPath("a", "Patient.exists()").toBuilder().severityOverride(null).build();
+            CheckDto noSeverity = fhirPath("chk-a", "Patient.exists()").toBuilder().severityOverride(null).build();
 
             assertThat(errorsOf(null, noSeverity))
-                    .contains("checks[a]: severityOverride is required", "scoringPolicy: is required");
+                    .contains("checks[chk-a]: severityOverride is required", "scoringPolicy: is required");
         }
 
         @Test
@@ -907,7 +907,7 @@ class RubricCheckTestServiceTest {
                 "\"piqi-dimension-status\""})
         @DisplayName("a policy a save refuses is refused, and nothing runs")
         void refused(String policy) {
-            assertThat(errorsOf(policy(policy), fhirPath("a", "Patient.exists()")))
+            assertThat(errorsOf(policy(policy), fhirPath("chk-a", "Patient.exists()")))
                     .anySatisfy(e -> assertThat(e).contains("scoringPolicy"));
             verifyNoInteractions(versionRepository, persister);
         }
@@ -915,22 +915,22 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("a weight is refused with a status policy")
         void weightNeedsNumericPolicy() {
-            CheckDto weighted = fhirPath("a", "Patient.exists()");
+            CheckDto weighted = fhirPath("chk-a", "Patient.exists()");
             weighted.setWeight(new BigDecimal("2"));
 
             assertThat(errorsOf(POLICY, weighted)).containsExactly(ScoringPolicyValidator.NUMERIC_FIELD_NOT_ALLOWED
-                    + ": checks[a].weight: allowed only for the numeric scoring policy types, not piqi-dimension-status");
+                    + ": checks[chk-a].weight: allowed only for the numeric scoring policy types, not piqi-dimension-status");
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"2.5", "0", "-3", "101"})
         @DisplayName("a weight that is not a whole number from 1 to 100 is refused with a numeric policy")
         void weightRange(String weight) {
-            CheckDto weighted = fhirPath("a", "Patient.exists()");
+            CheckDto weighted = fhirPath("chk-a", "Patient.exists()");
             weighted.setWeight(new BigDecimal(weight));
 
             assertThat(errorsOf(policy("{\"type\":\"piqi-check-score\"}"), weighted)).singleElement().asString()
-                    .startsWith(ScoringPolicyValidator.NUMERIC_VALUE_INVALID + ": checks[a].weight: must be a whole number");
+                    .startsWith(ScoringPolicyValidator.NUMERIC_VALUE_INVALID + ": checks[chk-a].weight: must be a whole number");
         }
     }
 
@@ -977,7 +977,7 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("one that cannot be used is refused (400) even when no check is enabled")
         void refusedEvenWhenNothingRuns() {
-            CheckDto disabled = fhirPath("a", "Patient.gender.exists()").toBuilder().enabled(false).build();
+            CheckDto disabled = fhirPath("chk-a", "Patient.gender.exists()").toBuilder().enabled(false).build();
 
             assertThatThrownBy(() -> service.test(List.of(disabled), POLICY, "resourceType: [", null))
                     .isInstanceOf(InvalidRubricRequestException.class)
@@ -994,7 +994,7 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("the summary line says the checks ran against the resource sent")
         void logsIt(CapturedOutput output) {
-            service.test(List.of(fhirPath("a", "Patient.gender.exists()")), POLICY, MALE_PATIENT_BUNDLE_YAML, "corr-7");
+            service.test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, MALE_PATIENT_BUNDLE_YAML, "corr-7");
 
             assertThat(output.getOut()).contains("Tested 1 check(s) against the resource sent (correlation id corr-7): "
                     + "1 pass, 0 fail, 0 skipped, 0 error, 0 disabled");
