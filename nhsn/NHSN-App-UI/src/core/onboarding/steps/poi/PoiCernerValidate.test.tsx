@@ -93,9 +93,6 @@ describe('PoiStep Cerner validation', () => {
 
     await user.click(screen.getByRole('checkbox', {name: /I acknowledge that/}));
 
-    expect(review).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', {name: 'Back to Home'}));
-
     await vi.waitFor(() => expect(review).toHaveBeenCalledTimes(1));
     const [answer, , hash] = review.mock.calls[0];
     expect(answer).toBe('Valid');

@@ -129,24 +129,20 @@ describe('PoiStep census results', () => {
       expect(acknowledgement().disabled).toBe(true);
     });
 
-    const leaveScreen = () => act(() => stub.leaveGuard.mock.lastCall![0]());
+    const leaveScreen = () => stub.leaveGuard.mock.lastCall![0]() as Promise<boolean>;
 
-    it('confirms "valid" at once, and saves it only on leaving', async () => {
+    it('saves "valid" as soon as the box is ticked', async () => {
       const {user, client} = await validated();
       const review = vi.spyOn(client, 'reviewCensus');
 
       await user.click(acknowledgement());
 
+      await waitFor(() => expect(review).toHaveBeenCalledExactlyOnceWith('Valid', expect.anything(), undefined));
       expect(await screen.findAllByText('Census results confirmed accurate.')).not.toHaveLength(0);
       expect(await screen.findByText('Complete')).toBeTruthy();
-      expect(review).not.toHaveBeenCalled();
-
-      await leaveScreen();
-
-      expect(review).toHaveBeenCalledWith('Valid', expect.anything(), undefined);
     });
 
-    it('saves "does not match" when the box is cleared', async () => {
+    it('saves "does not match" as soon as the box is cleared', async () => {
       const {user, client} = await validated();
       const review = vi.spyOn(client, 'reviewCensus');
       await user.click(acknowledgement());
@@ -154,19 +150,45 @@ describe('PoiStep census results', () => {
 
       await user.click(acknowledgement());
 
+      await waitFor(() => expect(review).toHaveBeenLastCalledWith('DoesNotMatch', expect.anything(), undefined));
       await waitFor(() => expect(screen.queryByText('Complete')).toBeNull());
-      await leaveScreen();
-      expect(review).toHaveBeenCalledExactlyOnceWith('DoesNotMatch', expect.anything(), undefined);
     });
 
-    it('says so when the answer could not be saved', async () => {
+    it('clears the box and says so when the answer could not be saved', async () => {
       const {user, client} = await validated();
       vi.spyOn(client, 'reviewCensus').mockRejectedValue(new Error('down'));
 
       await user.click(acknowledgement());
-      await leaveScreen();
 
       expect(await screen.findByText("NHSNLink couldn't save your answer. Try again.")).toBeTruthy();
+      expect(acknowledgement().checked).toBe(false);
+      expect(screen.queryByText('Complete')).toBeNull();
+      expect(await leaveScreen()).toBe(true);
+    });
+
+    it('keeps the last of two quick answers, and waits for it before leaving', async () => {
+      const {user, client} = await validated();
+      const send = client.reviewCensus.bind(client);
+      let release = () => {};
+      const held = new Promise<void>(resolve => (release = resolve));
+      const review = vi.spyOn(client, 'reviewCensus').mockImplementation(async (...args) => {
+        await held;
+        return send(...args);
+      });
+      await user.click(acknowledgement());
+      await user.click(acknowledgement());
+      let left: boolean | undefined;
+      const leaving = leaveScreen().then(result => (left = result as boolean));
+      expect(left).toBeUndefined();
+
+      await act(async () => {
+        release();
+        await leaving;
+      });
+
+      expect(left).toBe(true);
+      expect(review.mock.calls.map(call => call[0])).toEqual(['Valid', 'DoesNotMatch']);
+      expect(acknowledgement().checked).toBe(false);
     });
 
     it('forgets the answer when the lists are validated again', async () => {
