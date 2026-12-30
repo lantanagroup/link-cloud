@@ -83,7 +83,7 @@ export function NumberStepper({
           id={id}
           className="nhsn-link__ds-stepper-input"
           value={hasValue ? value : null}
-          inputAttributes={{'aria-valuemin': min, 'aria-valuemax': max}}
+          inputAttributes={{'aria-valuemin': min, 'aria-valuemax': max, 'aria-invalid': Boolean(error) || undefined}}
           rangeOnEnter={false}
           step={step}
           format={STEPPER_NUMBER_FORMAT}

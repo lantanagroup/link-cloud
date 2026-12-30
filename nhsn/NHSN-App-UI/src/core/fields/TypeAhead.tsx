@@ -149,6 +149,7 @@ export function TypeAhead({
           required={required}
           disabled={disabled}
           valid={!error}
+          inputAttributes={{'aria-invalid': Boolean(error) || undefined}}
           placeholder={placeholder}
           loading={loading}
           filterable

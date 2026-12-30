@@ -60,6 +60,17 @@ describe('NumberStepper', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it('marks its box invalid only while it has an error', () => {
+    const stepper = (error?: string) => (
+      <NumberStepper label="Retries" value={3} onChange={vi.fn()} min={1} max={8} decreaseLabel="Less" increaseLabel="More" error={error} />
+    );
+    const {rerender} = render(stepper('Out of range.'));
+    const box = screen.getByRole('spinbutton', {name: /Retries/});
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    rerender(stepper());
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+  });
+
   it('names its box by the label', () => {
     render(<NumberStepper {...LABELS} value={4} min={1} max={8} onChange={vi.fn()} />);
     const box = screen.getByRole('spinbutton', {name: LABELS.label});
