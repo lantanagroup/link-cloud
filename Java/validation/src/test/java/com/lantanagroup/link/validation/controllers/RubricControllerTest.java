@@ -798,7 +798,6 @@ class RubricControllerTest {
             when(registry.getVersion("piqi.core", "1.0.0")).thenReturn(v);
             when(registry.getRubric("piqi.core")).thenReturn(Rubric.builder()
                     .rubricId("piqi.core").title("Core").owner("Team B").build());
-            when(registry.getChecks(any())).thenReturn(List.of());
             when(registry.listVersionKeys("piqi.core")).thenReturn(List.of(
                     new RubricVersionKey("1.1.0", RubricVersionStatus.DRAFT),
                     new RubricVersionKey("1.0.0", RubricVersionStatus.PUBLISHED)));

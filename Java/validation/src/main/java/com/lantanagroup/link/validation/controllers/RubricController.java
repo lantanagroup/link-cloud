@@ -559,8 +559,7 @@ public class RubricController {
             @PathVariable String semver) {
         RubricVersion version = registry.getVersion(rubricId, semver);
         RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, registry.getRubric(version.getRubricId()),
-                registry.getChecks(version.getRubricVersionId()), registry.listVersionKeys(version.getRubricId()),
-                objectMapper);
+                registry.listVersionKeys(version.getRubricId()), objectMapper);
         return ResponseEntity.ok(ApiResponse.ok("Rubric version fetched successfully", dto));
     }
 
