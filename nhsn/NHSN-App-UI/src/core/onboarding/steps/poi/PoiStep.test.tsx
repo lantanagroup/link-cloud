@@ -183,6 +183,15 @@ describe('PoiStep', () => {
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
   });
 
+  it('goes on to an unfinished Step 2 task instead of the dashboard', async () => {
+    const user = userEvent.setup();
+    renderPoi(new MockApiClient(), COMPLETE, {}, 'InProgress', 'Epic', ['Facility', 'Server', 'Hsloc']);
+
+    await user.click(screen.getByRole('button', {name: 'Next unfinished: Map Encounter Codes'}));
+
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.ENCOUNTER}}));
+  });
+
   it('lets the user leave while a bad value is shown', async () => {
     const user = userEvent.setup();
     renderStep(COMPLETE);

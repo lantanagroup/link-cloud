@@ -4,6 +4,7 @@ import {useApiClient} from '../../../api/ApiClientContext';
 import type {OnboardingTaskState, ServerTaskValues} from '../../../api/contracts';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
+import {useNextTask} from '../../useNextTask';
 import {Alert, Chip, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
@@ -196,6 +197,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
 
   // Breaking a completed task locks Step 2 again.
   const backToHome = !ready && (completedValues !== null || lastTest?.success === true);
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.SERVER, !backToHome);
 
   const goNext = () => {
     if (issues > 0) {
@@ -208,15 +210,14 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
         notifyInfo(t('server.footer.runTestToast'));
       }
     } else {
-      void goTo(ROUTE_ID.HSLOC);
+      void goTo(nextRoute);
     }
   };
 
   useTaskFooter(
     {
       previousLabel: t('server.previous'),
-      nextLabel: t(backToHome ? 'tasks.page.backToHome' : 'server.next'),
-      nextShortLabel: backToHome ? t('tasks.page.backToHome') : undefined,
+      ...nextLabels,
       nextDisabled: false,
       remaining: issues,
       pendingLabel: testPassed ? null : t('server.footer.runTest'),
