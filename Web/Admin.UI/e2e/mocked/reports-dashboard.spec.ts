@@ -3,6 +3,7 @@ import { ApiMock } from '../support/api-mock';
 import { ReportsDashboardPage } from '../support/pages/reports-dashboard.page';
 import { NavPage } from '../support/pages/nav.page';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
+import { failedReportEntry, pagedReportEntries } from '../fixtures/report-entries';
 import { facilityLookup, facilitySearch, testFacilities } from '../fixtures/facilities';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
 
@@ -526,4 +527,114 @@ test('a report whose facility is deleted or gone says so and cannot be rerun', a
   await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_FACILITY_DELETED);
   await wrapper.hover();
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_FACILITY_DELETED);
+});
+
+// LEGLINK-1236: a report whose patients failed says so on the list, without anyone opening it.
+test.describe('critical reporting issues', () => {
+  const ENTRIES = '/api/entries/search';
+  const [healthy, troubled] = reportSchedules;
+
+  function mockReportsWithFailures(api: ApiMock, changes: Partial<IReportSchedule> = {}): void {
+    mockReports(api, pagedReportSchedules([
+      { ...healthy, failedPatientCount: 0 },
+      { ...troubled, failedPatientCount: 3, ...changes },
+    ]));
+  }
+
+  test('only a report with failed patients shows the indicator, beside its own status', async ({ page, api }) => {
+    mockReportsWithFailures(api);
+
+    const reports = new ReportsDashboardPage(page);
+    await reports.goto();
+
+    const indicator = reports.criticalReportingIssues(reports.rows.filter({ hasText: troubled.id }));
+    await expect(indicator).toHaveText('3 failed patients');
+    await expect(indicator).toHaveAccessibleName('Critical reporting issues: 3 failed patients. View the errors.');
+    await expect(indicator).toHaveCSS('background-color', 'rgb(185, 28, 28)');
+    // It is an extra signal: the report's status is still there.
+    await expect(reports.rows.filter({ hasText: troubled.id })).toContainText(troubled.status);
+    await expect(reports.criticalReportingIssues(reports.rows.filter({ hasText: healthy.id }))).toHaveCount(0);
+    await expect(page.getByTestId('critical-reporting-issues')).toHaveCount(1);
+    // Nothing is asked about the patients until the indicator is used.
+    expect(api.callsTo('GET', ENTRIES)).toEqual([]);
+  });
+
+  // A BFF or Report service that predates the count leaves it out; that must not read as a problem, or as none.
+  test('a list that does not carry the count shows no indicator', async ({ page, api }) => {
+    mockReports(api);
+
+    const reports = new ReportsDashboardPage(page);
+    await reports.goto();
+
+    await expect(reports.rows).toHaveCount(reportSchedules.length);
+    await expect(page.getByTestId('critical-reporting-issues')).toHaveCount(0);
+  });
+
+  test('a deleted report shows no indicator, since it cannot be opened', async ({ page, api }) => {
+    mockReportsWithFailures(api, { isDeleted: true });
+
+    const reports = new ReportsDashboardPage(page);
+    await reports.goto();
+
+    await expect(reports.rows).toHaveCount(2);
+    await expect(page.getByTestId('critical-reporting-issues')).toHaveCount(0);
+  });
+
+  test('the indicator opens the failed patients with their errors, and leads to them in the report', async ({ page, api }) => {
+    mockReportsWithFailures(api);
+    // More failed than one page of the dialog holds, as after an outage.
+    api.mock(`GET ${ENTRIES}`, pagedReportEntries([
+      failedReportEntry('patient-1', 'InitialAcquisition failed: 503 from the EHR'),
+      failedReportEntry('patient-2', 'Evaluation failed: library not found'),
+    ], 40));
+
+    const reports = new ReportsDashboardPage(page);
+    await reports.goto();
+    await reports.criticalReportingIssues(reports.rows.filter({ hasText: troubled.id })).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Critical Reporting Issues');
+    await expect(dialog).toContainText(troubled.id);
+    await expect(dialog.getByTestId('failed-patient')).toHaveCount(2);
+    await expect(dialog.getByTestId('failed-patient').first()).toContainText('patient-1');
+    await expect(dialog.getByTestId('failed-patient-error').first()).toHaveText('InitialAcquisition failed: 503 from the EHR');
+    await expect(dialog.getByTestId('failed-patient-error').nth(1)).toHaveText('Evaluation failed: library not found');
+    await expect(dialog.getByTestId('failed-patients-truncated')).toHaveText('Showing the first 2 of 40 failed patients.');
+
+    const asked = new URL(api.callsTo('GET', ENTRIES)[0].url).searchParams;
+    expect(asked.get('reportScheduleId')).toBe(troubled.id);
+    expect(asked.get('facilityId')).toBe(troubled.facilityId);
+    expect(asked.getAll('patientReportingStatuses')).toEqual(['Failed']);
+
+    // The report view makes its own three requests once the link is followed.
+    api.mock(`GET ${SUMMARIES}/${troubled.id}`, troubled);
+    api.mock(`GET /api/entries/schedules/${troubled.id}/summary`, {
+      reportTypeCounts: {}, reportingStatusCounts: {}, submissionStatusCounts: {}, patientReportingStatusCounts: { Failed: 40 },
+    });
+    await dialog.getByTestId('view-failed-patients-in-report').click();
+
+    await expect(page).toHaveURL(`/tenant/facility/${troubled.facilityId}/report/${troubled.id}?reportingStatus=Failed`);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Reporting Status' })).toContainText('Failed');
+    await expect(page.getByTestId('critical-reporting-issues')).toHaveText('40 failed patients');
+  });
+
+  test('the dialog says when the failed patients cannot be loaded, and loads them on retry', async ({ page, api }) => {
+    mockReportsWithFailures(api);
+    api.mock(`GET ${ENTRIES}`, { status: 503, json: { title: 'Service Unavailable', detail: 'Report is restarting.' } });
+
+    const reports = new ReportsDashboardPage(page);
+    await reports.goto();
+    await reports.criticalReportingIssues(reports.rows.filter({ hasText: troubled.id })).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('alert')).toContainText('The failed patients could not be loaded.');
+    await expect(dialog.getByTestId('failed-patient')).toHaveCount(0);
+
+    api.mock(`GET ${ENTRIES}`, pagedReportEntries([failedReportEntry('patient-1', 'Query timed out')]));
+    await dialog.getByRole('button', { name: 'Retry loading the failed patients' }).click();
+
+    await expect(dialog.getByTestId('failed-patient')).toHaveCount(1);
+    await expect(dialog.getByRole('alert')).toHaveCount(0);
+  });
 });

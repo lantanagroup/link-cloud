@@ -1,8 +1,11 @@
+import { Page } from '@playwright/test';
 import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { reportSchedules } from '../fixtures/report-summaries';
 import { IReportEntry, IReportEntrySummary, SubmissionStatus } from '../../src/app/interfaces/report/report-entry.interface';
 import { ScheduleStatus } from '../../src/app/interfaces/report/schedule-status';
+import { PatientReportingStatus } from '../../src/app/interfaces/report/patient-reporting-status';
+import { failedReportEntry, reportEntry } from '../fixtures/report-entries';
 
 const report = reportSchedules[0];
 const path = `/tenant/facility/${report.facilityId}/report/${report.id}`;
@@ -192,8 +195,7 @@ test('a patient bundle conflict displays the error in the main page', async ({ p
 
 for (const [header, field] of [
   ['Patient ID', 'PatientId'],
-  ['Reporting Status', 'ReportingStatus'],
-  ['Submission Status', 'SubmissionStatus'],
+  ['Reporting Status', 'PatientReportingStatus'],
   ['Submitted', 'SubmitReportDateTime'],
 ]) {
   test(`sorting by ${header} asks the API for ${field} and returns to the first page`, async ({ page, api }) => {
@@ -233,3 +235,160 @@ for (const [header, field] of [
     expect(api.unmatched).toEqual([]);
   });
 }
+
+// LEGLINK-1236: one Reporting Status per patient, in place of the reporting and submission statuses.
+test.describe('patient reporting status', () => {
+  const ENTRIES = '/api/entries/search';
+  const patientRow = (page: Page, patientId: string) => page.getByRole('row').filter({ hasText: patientId });
+  const statusOf = (page: Page, patientId: string) =>
+    patientRow(page, patientId).getByTestId('patient-reporting-status').locator('.patient-reporting-status');
+  const lastEntriesQuery = (api: ApiMock): URLSearchParams => {
+    const calls = api.callsTo('GET', ENTRIES);
+    expect(calls.length, 'expected at least one patient search').toBeGreaterThan(0);
+    return new URL(calls[calls.length - 1].url).searchParams;
+  };
+  const mockSummary = (api: ApiMock, patientReportingStatusCounts: Record<string, number>): void => {
+    api.mock(`GET /api/entries/schedules/${report.id}/summary`, { ...emptyEntrySummary, patientReportingStatusCounts });
+  };
+
+  test('each patient shows its Reporting Status, colour-coded, and the old statuses are gone', async ({ page, api }) => {
+    mockReportView(api, 'None', [
+      reportEntry('patient-submitted', PatientReportingStatus.Submitted),
+      reportEntry('patient-evaluating', PatientReportingStatus.InitialEvaluation),
+      reportEntry('patient-validating', PatientReportingStatus.Validation),
+      failedReportEntry('patient-failed', 'Query timed out'),
+      reportEntry('patient-excluded', PatientReportingStatus.NotReportable),
+      reportEntry('patient-old'),
+    ]);
+    await page.goto(path);
+
+    // Green for success, yellow while in progress, red for a failure. The colours come from the global
+    // stylesheet, so asserting them also proves it reached the grid.
+    await expect(statusOf(page, 'patient-submitted')).toHaveText('Submitted');
+    await expect(statusOf(page, 'patient-submitted')).toHaveCSS('background-color', 'rgb(236, 253, 245)');
+    await expect(statusOf(page, 'patient-evaluating')).toHaveText('Initial Evaluation');
+    await expect(statusOf(page, 'patient-evaluating')).toHaveCSS('background-color', 'rgb(254, 249, 195)');
+    await expect(statusOf(page, 'patient-validating')).toHaveText('Validation');
+    await expect(statusOf(page, 'patient-validating')).toHaveCSS('background-color', 'rgb(254, 249, 195)');
+    await expect(statusOf(page, 'patient-failed')).toHaveText('Failed');
+    await expect(statusOf(page, 'patient-failed')).toHaveCSS('background-color', 'rgb(254, 226, 226)');
+    await expect(statusOf(page, 'patient-excluded')).toHaveText('Not Reportable');
+    // A patient from before the status existed has none, and says so rather than showing an empty cell.
+    await expect(statusOf(page, 'patient-old')).toHaveText('Not recorded');
+
+    await expect(page.getByRole('columnheader', { name: 'Reporting Status' })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: 'Submission Status' })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Reporting Status' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Submission Status' })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Report Status' })).toHaveCount(0);
+    await expect(page.getByText('Submission Status')).toHaveCount(0);
+    await expect(page.getByText('Pending Validation')).toHaveCount(0);
+  });
+
+  test('a failed status opens the error that was reported, and no other status opens anything', async ({ page, api }) => {
+    const error = 'InitialAcquisition failed: the EHR returned 503 for Encounter.\nLog ids: 41, 42';
+    mockReportView(api, 'None', [
+      failedReportEntry('patient-failed', error),
+      reportEntry('patient-submitted', PatientReportingStatus.Submitted),
+    ]);
+    await page.goto(path);
+    await expect(statusOf(page, 'patient-submitted')).toBeVisible();
+    await expect(patientRow(page, 'patient-submitted').getByTestId('patient-reporting-status').getByRole('button')).toHaveCount(0);
+    const searches = api.callsTo('GET', ENTRIES).length;
+
+    await page.getByRole('button', { name: 'Failed: view the error details for patient patient-failed' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText('Patient Reporting Failure');
+    await expect(dialog.getByTestId('failed-patient')).toHaveCount(1);
+    await expect(dialog.getByTestId('failed-patient')).toContainText('patient-failed');
+    await expect(dialog.getByTestId('failed-patient-error')).toHaveText(error);
+    // The list already carried the error, so opening it asks the server for nothing.
+    expect(api.callsTo('GET', ENTRIES).length).toBe(searches);
+
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+
+  test('a failure with no message says none was recorded', async ({ page, api }) => {
+    mockReportView(api, 'None', [failedReportEntry('patient-failed', null)]);
+    await page.goto(path);
+
+    await statusOf(page, 'patient-failed').click();
+
+    await expect(page.getByRole('dialog').getByTestId('failed-patient-error'))
+      .toHaveText('No error message was recorded for this failure.');
+  });
+
+  test('filtering by Reporting Status sends one status name per selection', async ({ page, api }) => {
+    mockReportView(api, 'None', [reportEntry('patient-a', PatientReportingStatus.Submitted)]);
+    await page.goto(path);
+    await expect(statusOf(page, 'patient-a')).toBeVisible();
+
+    // While nothing is chosen the label sits inside the field, over the select, so the field takes the click.
+    await page.locator('mat-form-field').filter({ hasText: 'Reporting Status' }).click();
+    await expect(page.getByRole('option')).toHaveCount(13);
+    await page.getByRole('option', { name: 'Failed', exact: true }).click();
+    await page.getByRole('option', { name: 'Initial Evaluation', exact: true }).click();
+    await page.keyboard.press('Escape');
+
+    await expect.poll(() => lastEntriesQuery(api).getAll('patientReportingStatuses'))
+      .toEqual(['InitialEvaluation', 'Failed']);
+    expect(lastEntriesQuery(api).has('reportingStatuses')).toBe(false);
+    expect(lastEntriesQuery(api).has('submissionStatuses')).toBe(false);
+
+    await page.getByRole('button', { name: 'Clear Filters' }).click();
+    await expect.poll(() => lastEntriesQuery(api).has('patientReportingStatuses')).toBe(false);
+  });
+
+  test('a report with failed patients says so, and shows them when asked', async ({ page, api }) => {
+    mockReportView(api, 'None', [failedReportEntry('patient-failed', 'Query timed out')]);
+    mockSummary(api, { Failed: 2, Submitted: 40 });
+    await page.goto(path);
+
+    const indicator = page.getByTestId('critical-reporting-issues');
+    await expect(indicator).toHaveText('2 failed patients');
+    await expect(indicator).toHaveAccessibleName(
+      'Critical reporting issues: 2 failed patients. Show them in the patient list.');
+    // The report keeps its own status beside the indicator.
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+
+    await indicator.click();
+
+    await expect.poll(() => lastEntriesQuery(api).getAll('patientReportingStatuses')).toEqual(['Failed']);
+    expect(lastEntriesQuery(api).get('pageNumber')).toBe('1');
+  });
+
+  test('a report with no failed patients shows no critical reporting issues', async ({ page, api }) => {
+    mockReportView(api, 'None', [reportEntry('patient-a', PatientReportingStatus.Submitted)]);
+    mockSummary(api, { Submitted: 40, NotReportable: 3 });
+    await page.goto(path);
+
+    await expect(statusOf(page, 'patient-a')).toBeVisible();
+    await expect(page.getByTestId('critical-reporting-issues')).toHaveCount(0);
+  });
+
+  test('a report opened on its failed patients loads them, already filtered', async ({ page, api }) => {
+    mockReportView(api, 'None', [failedReportEntry('patient-failed', 'Query timed out')]);
+    await page.goto(`${path}?reportingStatus=Failed`);
+
+    await expect(statusOf(page, 'patient-failed')).toBeVisible();
+    const searches = api.callsTo('GET', ENTRIES);
+    expect(searches.length).toBe(1);
+    expect(new URL(searches[0].url).searchParams.getAll('patientReportingStatuses')).toEqual(['Failed']);
+    await expect(page.getByRole('combobox', { name: 'Reporting Status' })).toContainText('Failed');
+  });
+
+  test('the patient details show the Reporting Status and, for a failure, its error', async ({ page, api }) => {
+    mockReportView(api, 'None', [failedReportEntry('patient-failed', 'Evaluation failed')]);
+    await page.goto(path);
+
+    await page.getByRole('button', { name: 'View Details' }).click();
+
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByTestId('patient-reporting-status')).toHaveText('Failed');
+    await expect(dialog.getByTestId('failed-patient-error')).toHaveText('Evaluation failed');
+    await expect(dialog.getByText('Submission Status')).toHaveCount(0);
+    await expect(dialog.getByText('Validation Status')).toHaveCount(0);
+  });
+});

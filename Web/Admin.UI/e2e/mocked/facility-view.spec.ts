@@ -3,6 +3,7 @@ import { ApiMock } from '../support/api-mock';
 import { FacilityViewPage } from '../support/pages/facility-view.page';
 import { facilitySearch, testFacilities } from '../fixtures/facilities';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
+import { failedReportEntry, pagedReportEntries } from '../fixtures/report-entries';
 import { locationMappings, pagedLocationMappings, pagedOperations } from '../fixtures/facility-detail';
 import { measureDefinitions } from '../fixtures/measure-defs';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
@@ -303,4 +304,31 @@ test('Refresh picks up that the facility was deleted since the page opened', asy
 
   await expect(row.getByRole('button', { name: RERUN_BLOCKED_FACILITY_DELETED })).toBeDisabled();
   await expect(row.getByTestId('rerun-control')).toHaveAttribute('aria-label', RERUN_BLOCKED_FACILITY_DELETED);
+});
+
+// LEGLINK-1236: the facility's own report list carries the same indicator as the reports dashboard.
+test('a report with failed patients shows the critical reporting issues indicator, which opens their errors', async ({ page, api }) => {
+  mockFacilityView(api, pagedReportSchedules([
+    { ...schedules[0], failedPatientCount: 0 },
+    { ...schedules[1], failedPatientCount: 1 },
+  ]));
+  api.mock('GET /api/entries/search', pagedReportEntries([failedReportEntry('patient-1', 'Validation failed: bundle too large')]));
+
+  const view = new FacilityViewPage(page);
+  await view.goto(facilityId);
+
+  await expect(view.criticalReportingIssues(view.reportRow(schedules[0].id))).toHaveCount(0);
+  const indicator = view.criticalReportingIssues(view.reportRow(schedules[1].id));
+  await expect(indicator).toHaveText('1 failed patient');
+
+  await indicator.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('failed-patient')).toHaveCount(1);
+  await expect(dialog.getByTestId('failed-patient-error')).toHaveText('Validation failed: bundle too large');
+  const asked = new URL(api.callsTo('GET', '/api/entries/search')[0].url).searchParams;
+  expect(asked.get('reportScheduleId')).toBe(schedules[1].id);
+  expect(asked.getAll('patientReportingStatuses')).toEqual(['Failed']);
+  await expect(dialog.getByTestId('view-failed-patients-in-report')).toHaveAttribute(
+    'href', `/tenant/facility/${facilityId}/report/${schedules[1].id}?reportingStatus=Failed`);
 });

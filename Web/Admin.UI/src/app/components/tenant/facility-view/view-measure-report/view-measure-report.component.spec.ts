@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ViewMeasureReportComponent } from './view-measure-report.component';
 import { IReportEntry, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
+import { PatientReportingStatus } from '../../../../interfaces/report/patient-reporting-status';
 import { FileDownloadService } from '../../../core/file-downlaod/file-download.service';
 import { AppConfigService } from '../../../../services/app-config.service';
 
@@ -76,5 +77,26 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
 
       expect(component.patientBundleUrl).toBeNull();
     });
+  });
+
+  // LEGLINK-1236: the dialog shows the one Reporting Status. The bundle download still goes by the older
+  // submission status, so a patient from before the Reporting Status existed keeps its download.
+  it('shows a patient with no Reporting Status as not recorded, and still offers its bundle', () => {
+    const component = create('None');
+    component.measureReport.id = 'entry-1';
+
+    expect(component.reportingStatusLabel(component.measureReport.patientReportingStatus)).toBe('Not recorded');
+    expect(component.isFailedReportingStatus(component.measureReport.patientReportingStatus)).toBeFalse();
+    expect(component.patientBundleBlockedReason).toBe('');
+  });
+
+  it('shows a failed patient as Failed, in the failure colour', () => {
+    const component = create('None');
+    component.measureReport.patientReportingStatus = PatientReportingStatus.Failed;
+
+    expect(component.reportingStatusLabel(component.measureReport.patientReportingStatus)).toBe('Failed');
+    expect(component.reportingStatusBadgeClass(component.measureReport.patientReportingStatus))
+      .toContain('patient-reporting-status-failure');
+    expect(component.isFailedReportingStatus(component.measureReport.patientReportingStatus)).toBeTrue();
   });
 });

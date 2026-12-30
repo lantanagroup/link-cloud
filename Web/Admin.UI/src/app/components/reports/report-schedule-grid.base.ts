@@ -11,6 +11,10 @@ import { debounceTime, distinctUntilChanged, take } from 'rxjs/operators';
 import { AlertDialogComponent } from '../core/alert-dialog/alert-dialog.component';
 import { DeleteConfirmationDialogComponent } from '../core/delete-confirmation-dialog/delete-confirmation-dialog.component';
 import { ResubmitDialogComponent } from '../tenant/facility-view/resubmit-dialog.component';
+import {
+  FailedPatientsDialogComponent,
+  failedPatientsDialogConfig
+} from './failed-patients-dialog/failed-patients-dialog.component';
 import { IReportSchedule } from '../../interfaces/report/report-schedule.interface';
 import { IFacilityConfigModel } from '../../interfaces/tenant/facility-config-model.interface';
 import {
@@ -148,6 +152,18 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
    * is no longer deleted while its facility still is. Only what Tenant has answered counts against a
    * facility, so a lookup that is still on its way, or that failed, leaves the rerun available.
    */
+  /**
+   * Opens the errors behind a report's critical reporting issues indicator: why its patients failed.
+   * The dialog loads them itself, so the list never carries an error message per row.
+   */
+  onViewFailedPatients(report: Pick<IReportSchedule, 'id' | 'facilityId'>): void {
+    this.dialog.open(FailedPatientsDialogComponent, failedPatientsDialogConfig({
+      facilityId: report.facilityId,
+      reportId: report.id,
+      linkToReport: true
+    }));
+  }
+
   rerunBlockedReason(report: Pick<IReportSchedule, 'facilityId' | 'retentionStatus'>): string {
     return retentionRerunBlockedReason(report.retentionStatus)
       || (this.facilities.get(report.facilityId)?.rerunBlockedReason ?? '');

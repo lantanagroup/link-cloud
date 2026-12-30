@@ -1,0 +1,60 @@
+<div class="link-dialog-header">
+  <div class="link-dialog-title">{{ title }}</div>
+  <div class="link-dialog-button">
+    <button type="button" class="link-button light" aria-label="Close" (click)="close()">
+      <fa-icon [icon]="faXmark"></fa-icon>
+    </button>
+  </div>
+</div>
+
+<div class="link-dialog-content failed-patients-content" data-testid="failed-patients-dialog">
+  <div class="data-label">
+    Report
+    <span class="data-value selectable-value">{{ data.reportId }}</span>
+  </div>
+
+  <!-- Above the list, so it stays in view however long the list is. -->
+  @if (data.linkToReport) {
+    <div class="failed-patients-actions">
+      <a class="link-button primary" data-testid="view-failed-patients-in-report"
+         [routerLink]="['/tenant/facility', data.facilityId, 'report', data.reportId]"
+         [queryParams]="reportQueryParams"
+         (click)="close()">
+        View the failed patients in the report
+      </a>
+    </div>
+  }
+
+  @if (loading) {
+    <p role="status">Loading the failed patients...</p>
+  } @else if (loadError) {
+    <div role="alert">
+      <p>The failed patients could not be loaded.</p>
+      <p>{{ loadError }}</p>
+      <button type="button" class="link-button primary" aria-label="Retry loading the failed patients" (click)="load()">
+        Retry
+      </button>
+    </div>
+  } @else {
+    @if (entries.length === 0) {
+      <p data-testid="no-failed-patients">No patient in this report has a Failed Reporting Status.</p>
+    }
+    @if (totalCount > entries.length) {
+      <p data-testid="failed-patients-truncated">
+        Showing the first {{ entries.length }} of {{ totalCount }} failed patients.
+      </p>
+    }
+    @for (entry of entries; track entry.id) {
+      <div class="failed-patient" data-testid="failed-patient">
+        <div class="failed-patient-header">
+          <span class="failed-patient-id">Patient <span class="selectable-value">{{ entry.patientId }}</span></span>
+          <span [class]="failedBadgeClass">{{ failedLabel }}</span>
+          @if (entry.patientReportingStatusUpdatedOn) {
+            <span class="failed-patient-date">since {{ entry.patientReportingStatusUpdatedOn | date:'M/d/yy h:mm:ss a' }}</span>
+          }
+        </div>
+        <pre class="failed-patient-error" data-testid="failed-patient-error">{{ entry.errorMessage || 'No error message was recorded for this failure.' }}</pre>
+      </div>
+    }
+  }
+</div>

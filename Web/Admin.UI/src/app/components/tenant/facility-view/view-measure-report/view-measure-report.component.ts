@@ -13,7 +13,12 @@ import {DonutChartComponent} from 'src/app/components/core/donut-chart/donut-cha
 import {FileDownloadService} from "../../../core/file-downlaod/file-download.service";
 import {AppConfigService} from "../../../../services/app-config.service";
 import {MatSnackBar} from "@angular/material/snack-bar";
-import { IReportEntry, ReportingStatus, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
+import { IReportEntry, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
+import {
+  isFailedPatientReportingStatus,
+  patientReportingStatusBadgeClass,
+  patientReportingStatusLabel
+} from '../../../../interfaces/report/patient-reporting-status';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { downloadBlockedReason } from '../../../../interfaces/report/retention-status';
 
@@ -35,6 +40,11 @@ export class ViewMeasureReportComponent implements OnInit {
   title: string = '';
   facilityId: string = '';
   measureReport!: IReportEntry;
+
+  // Reporting Status display comes from the shared map; bound as fields so the template can call them.
+  readonly reportingStatusLabel = patientReportingStatusLabel;
+  readonly reportingStatusBadgeClass = patientReportingStatusBadgeClass;
+  readonly isFailedReportingStatus = isFailedPatientReportingStatus;
 
   resourceTypes: string[] = [];
   selectedResourceType: string = 'any';
@@ -113,6 +123,10 @@ export class ViewMeasureReportComponent implements OnInit {
       });
   }
 
+  /**
+   * Still decided by the older submission status rather than the Reporting Status: a patient from
+   * before the Reporting Status existed has none, and its bundle must stay downloadable.
+   */
   get patientBundleBlockedReason(): string {
     const status = this.measureReport.submissionStatus;
     const completed = status === SubmissionStatus.Submitted || status === SubmissionStatus.NotSubmitted;
@@ -123,42 +137,6 @@ export class ViewMeasureReportComponent implements OnInit {
     if (this.patientBundleBlockedReason) return null;
     const entryId = encodeURIComponent(this.measureReport.id);
     return `${this.appConfigService.config?.baseApiUrl}/submission/entries/${entryId}/files`;
-  }
-
-  getReportingStatusText(status: ReportingStatus | undefined): string {
-    switch (status) {
-      case ReportingStatus.PatientIdentified:
-        return 'Patient Identified';
-      case ReportingStatus.NotReportable:
-        return 'Not Reportable';
-      case ReportingStatus.PendingValidation:
-        return 'Pending Validation';
-      case ReportingStatus.PassedValidation:
-        return 'Passed Validation';
-      case ReportingStatus.FailedValidation:
-        return 'Failed Validation';
-      default:
-        return '';
-    }
-  }
-
-  getSubmissionStatusText(status: SubmissionStatus | undefined): string {
-    switch (status) {
-      case SubmissionStatus.PendingValidation:
-        return 'Pending Validation';
-      case SubmissionStatus.Submitting:
-        return 'Submitting';
-      case SubmissionStatus.Submitted:
-        return 'Submitted';
-      case SubmissionStatus.FailedSubmission:
-        return 'Failed Submission';
-      case SubmissionStatus.NotEligable:
-        return 'Not Eligible';
-      case SubmissionStatus.NotSubmitted:
-        return 'Submission Skipped';
-      default:
-        return '';
-    }
   }
 
   protected readonly faDownload = faDownload;

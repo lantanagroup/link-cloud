@@ -247,6 +247,11 @@
             <div *ngIf="retentionLabel(element.retentionStatus)" class="retention-status-row">
               <span [ngClass]="retentionBadgeClass(element.retentionStatus)" data-testid="retention-status">{{ retentionLabel(element.retentionStatus) }}</span>
             </div>
+            <!-- Says the report needs a look; its own status stays above, unchanged. A deleted report cannot be opened, so it shows none. -->
+            <app-critical-reporting-issues *ngIf="!element.isDeleted"
+                                           [failedPatientCount]="element.failedPatientCount"
+                                           (viewDetails)="onViewFailedPatients(element)">
+            </app-critical-reporting-issues>
             <div *ngIf="element.submitReportDateTime" class="status-date">{{element.submitReportDateTime | date:'M/d/yy h:mm a'}}</div>
           </td>
         </ng-container>

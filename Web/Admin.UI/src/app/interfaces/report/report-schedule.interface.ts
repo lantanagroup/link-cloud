@@ -19,6 +19,11 @@ export interface IReportSchedule {
   /** When the report became stuck, as an ISO-8601 date, or null/absent when it is not stuck. Filled by the list only. */
   stuckSince?: string | null;
   /**
+   * How many of the report's patients have a Failed Reporting Status. Filled by the list only: null or
+   * absent means "not counted", never "none".
+   */
+  failedPatientCount?: number | null;
+  /**
    * Where the report stands in data retention: None, PendingDeletion or Scrubbed. Absent from a Report
    * service that predates the field. See interfaces/report/retention-status.ts.
    */

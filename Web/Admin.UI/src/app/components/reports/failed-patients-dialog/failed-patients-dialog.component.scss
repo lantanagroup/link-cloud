@@ -1,0 +1,16 @@
+@use '../../../../styles/link-dialog.scss';
+
+// The list can be long and the error text longer, so the body scrolls rather than the page behind it.
+.failed-patients-content {
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.failed-patients-actions {
+  margin: 8px 0 16px;
+
+  a {
+    display: inline-block;
+    text-decoration: none;
+  }
+}

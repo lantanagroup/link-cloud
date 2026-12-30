@@ -30,6 +30,7 @@ import {MatTableModule} from '@angular/material/table';
 import {MatSortModule} from '@angular/material/sort';
 import {MatPaginatorModule} from '@angular/material/paginator';
 import {ReportScheduleGridBase} from '../../reports/report-schedule-grid.base';
+import {CriticalReportingIssuesComponent} from '../../reports/critical-reporting-issues/critical-reporting-issues.component';
 
 @Component({
   selector: 'app-facility-view',
@@ -56,7 +57,8 @@ import {ReportScheduleGridBase} from '../../reports/report-schedule-grid.base';
     LocationsListComponent,
     HslocLocationsListComponent,
     EncountersListComponent,
-    FacilityReportingPlansComponent
+    FacilityReportingPlansComponent,
+    CriticalReportingIssuesComponent
   ],
   templateUrl: './facility-view.component.html',
   styleUrl: './facility-view.component.scss'

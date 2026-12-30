@@ -1,9 +1,8 @@
 // Badge styling for ScheduleStatus, the report schedule's lifecycle state.
 //
-// Deliberately prefixed to keep this vocabulary apart from the per-patient reporting and
-// submission badges in view-report.component.scss, which use bare .status-* names for a
-// different set of values. Both used to define .status-submitted, meaning one status name
-// carried two meanings and two palettes.
+// Deliberately prefixed to keep this vocabulary apart from the per-patient Reporting Status
+// badges in patient-reporting-status.scss, which are a different set of values. The two once
+// shared bare .status-* names, so one status name carried two meanings and two palettes.
 //
 // The class names are referenced from interfaces/report/schedule-status.ts, which is the
 // single place that maps a status to its label and its class.
