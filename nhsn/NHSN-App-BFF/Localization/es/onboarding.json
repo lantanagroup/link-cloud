@@ -1036,6 +1036,7 @@
       "codeRequired": "Ingrese un código local.",
       "codeDuplicate": "Este código ya está asignado.",
       "systemRequired": "Ingrese el sistema del identificador.",
+      "systemInvalid": "Ingrese una dirección web (http:// o https://), un valor urn:oid: o urn:uuid:.",
       "valueRequired": "Ingrese el valor del identificador.",
       "hslocRequired": "Elija un código HSLOC.",
       "hslocInvalid": "Elija un código de la lista."

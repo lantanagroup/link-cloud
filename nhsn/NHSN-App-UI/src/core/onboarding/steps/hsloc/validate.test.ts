@@ -17,7 +17,7 @@ describe('validateHsloc', () => {
     expect(check('  https://hospital.example.org/loc  ').errors).toEqual({});
   });
 
-  it.each(['not a url', 'urn:oid:1.2.3', 'hospital.example.org/loc', 'https://hospital', 'ftp://hospital.example.org'])(
+  it.each(['not a url', 'hospital.example.org/loc', 'https://hospital', 'ftp://hospital.example.org'])(
     'refuses %s as the identifier system',
     value => {
       expect(check(value).errors[SYSTEM_PATH]).toBe(TASK_ERROR.invalidUrl);
@@ -56,6 +56,22 @@ describe('validateHsloc', () => {
       ]
     });
     expect(result.errors).toEqual({});
+  });
+
+  it.each([
+    ['urn:oid:2.16.840.1.113883.4.1', undefined],
+    ['urn:uuid:53fefa32-fcbb-4ff8-8a92-55ee120877b7', undefined],
+    ['https://h.example.org/l', undefined],
+    ['urn:oid:', TASK_ERROR.invalidUrl],
+    ['urn:oid:2.16.abc', TASK_ERROR.invalidUrl],
+    ['2.16.840.1.113883.4.1', TASK_ERROR.invalidUrl],
+    ['urn:uuid:1234', TASK_ERROR.invalidUrl],
+    ['not a url', TASK_ERROR.invalidUrl]
+  ])('checks the identifier system %s', (identifierSystem, expected) => {
+    const result = validateHsloc({
+      mappings: [{sourceCode: 'W1', identifierSystem, identifierValue: 'LOC-1', hslocCode: '1060-3'}]
+    });
+    expect(result.errors['mappings[0].identifierSystem']).toBe(expected);
   });
 
   it('asks for at least one mapping', () => {

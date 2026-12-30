@@ -1606,6 +1606,7 @@
       "codeRequired": "Enter a local code.",
       "codeDuplicate": "This code is already mapped.",
       "systemRequired": "Enter the identifier system.",
+      "systemInvalid": "Enter a web address (http:// or https://), a urn:oid: or a urn:uuid: value.",
       "valueRequired": "Enter the identifier value.",
       "hslocRequired": "Choose an HSLOC code.",
       "hslocInvalid": "Choose a code from the list."

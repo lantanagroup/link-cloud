@@ -1,6 +1,8 @@
 // Field rules for task values, mirroring FieldValidationRules on the BFF. The BFF re-checks every
 // save, so a rule here that drifts only costs the user a slower error; keep both in step anyway.
 
+import {OID_URN, UUID_URN} from './constants';
+
 export const MAX_TASK_TEXT_LENGTH = 256;
 export const MAX_FHIR_ID_LENGTH = 64;
 export const MAX_CUSTOM_FHIR_PATH_LENGTH = 2048;
@@ -146,6 +148,10 @@ export function isValidFhirServerUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function isValidIdentifierSystem(value: string): boolean {
+  return isValidFhirServerUrl(value) || OID_URN.test(value) || UUID_URN.test(value);
 }
 
 /** UI-only: the BFF accepts it. */

@@ -10,7 +10,8 @@ const ROW_ERROR_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>>
     [TASK_ERROR.duplicateRow]: 'mapLocationCodes.errors.codeDuplicate'
   },
   [HSLOC_ROW_FIELD.SYSTEM]: {
-    [REQUIRED_CODE]: 'mapLocationCodes.errors.systemRequired'
+    [REQUIRED_CODE]: 'mapLocationCodes.errors.systemRequired',
+    [TASK_ERROR.invalidUrl]: 'mapLocationCodes.errors.systemInvalid'
   },
   [HSLOC_ROW_FIELD.VALUE]: {
     [REQUIRED_CODE]: 'mapLocationCodes.errors.valueRequired',

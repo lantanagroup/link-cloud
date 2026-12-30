@@ -273,11 +273,11 @@ describe('HslocStep', () => {
     expect(screen.queryByText('This identifier system and value are already mapped.')).toBeNull();
   });
 
-  it('accepts only a web address as the identifier system, once the field is left', async () => {
+  it('accepts a web address, urn:oid or urn:uuid as the identifier system, once the field is left', async () => {
     const user = userEvent.setup();
     renderStep([{sourceCode: 'W1'}]);
     const system = screen.getByRole('textbox', {name: 'Location.identifier system, mapping 1'});
-    const message = 'Enter a full http:// or https:// address with a real host name.';
+    const message = 'Enter a web address (http:// or https://), a urn:oid: or a urn:uuid: value.';
     expect(system.getAttribute('placeholder')).toBe('e.g. https://hospital.org/fhir/location-id');
 
     await user.click(system);
@@ -287,8 +287,8 @@ describe('HslocStep', () => {
     expect(screen.getByText(message)).toBeTruthy();
 
     await user.clear(system);
-    await user.paste('urn:oid:1.2.3');
-    expect(screen.getByText(message)).toBeTruthy();
+    await user.paste('urn:oid:2.16.840.1.113883.4.1');
+    expect(screen.queryByText(message)).toBeNull();
 
     await user.clear(system);
     await user.paste('http://hospital.example.org/fhir/location');
