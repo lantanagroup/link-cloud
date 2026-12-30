@@ -782,10 +782,6 @@ public class RubricRegistryService {
         return rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, Semver.normalize(semver));
     }
 
-    public List<RubricCheck> getChecks(Long rubricVersionId) {
-        return rubricCheckRepository.findByRubricVersionIdAndDeletedFalseOrderByOrdinalAsc(rubricVersionId);
-    }
-
     public List<RubricLifecycleEvent> listLifecycleEvents(String rubricId) {
         if (!rubricRepository.existsWithLiveVersionById(rubricId)) {
             throw new RubricNotFoundException(rubricId);

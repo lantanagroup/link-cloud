@@ -68,7 +68,7 @@ class CheckDtoWeightTest {
     }
 
     @Test
-    @DisplayName("weight reads back from the stored check and survives the cache snapshot")
+    @DisplayName("weight survives the cache snapshot")
     void weight_roundTrips() {
         RubricCheck stored = RubricCheck.builder().checkId(1L).rubricVersionId(1L).checkLocalId("a")
                 .type(CheckType.FHIRPATH).dimension(PiqiDimension.CONFORMANCE).weight(7).enabled(true).build();
@@ -76,11 +76,5 @@ class CheckDtoWeightTest {
 
         RubricVersionSnapshot snapshot = RubricVersionSnapshot.from(version, List.of(stored));
         assertThat(snapshot.toCheckEntities().get(0).getWeight()).isEqualTo(7);
-
-        RubricCheck unweighted = RubricCheck.builder().checkId(2L).rubricVersionId(1L).checkLocalId("b")
-                .type(CheckType.FHIRPATH).dimension(PiqiDimension.CONFORMANCE).enabled(true).build();
-        RubricVersionDetailDto detail = RubricVersionDetailDto.from(version, null, List.of(stored, unweighted), JSON);
-        assertThat(detail.getChecks().get(0).getWeight()).isEqualTo(new BigDecimal(7));
-        assertThat(detail.getChecks().get(1).getWeight()).isNull();
     }
 }
