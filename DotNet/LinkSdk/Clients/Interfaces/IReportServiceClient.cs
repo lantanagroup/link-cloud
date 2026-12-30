@@ -30,7 +30,13 @@ public interface IReportServiceClient
     Task<LinkApiResponse<ReportSummaryApiModel>> GetReportSummaryAsync(string reportScheduleId, CancellationToken cancellationToken = default);
     Task<LinkApiResponse> SoftDeleteScheduleAsync(string reportId, CancellationToken cancellationToken = default, bool allowInProgress = false);
     Task<LinkApiResponse> RestoreScheduleAsync(string reportId, CancellationToken cancellationToken = default);
-    Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Soft deletes (<paramref name="deleted"/> true) or restores the report schedules of a facility. A delete is
+    /// refused with 409 while a report is in progress or has no report status. With
+    /// <paramref name="allowInProgress"/>, reports in progress are deleted as well and stored as Canceled: use it
+    /// only to tear down a facility whose pipeline has already been stopped.
+    /// </summary>
+    Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default, bool allowInProgress = false);
 
     /// <summary>
     /// Generates a schedule's manifest on demand (<c>GET /schedules/{id}/manifest</c>). Nothing is

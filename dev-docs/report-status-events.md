@@ -82,7 +82,13 @@ The first four are derived from the patients' statuses by the Report service's s
 30 seconds and skips deleted reports. `Canceled` is not derived: it is stored when an admin aborts a report
 that is in progress (`Pending` with its end-of-period job run). A report that is cleaned up keeps the status
 it had reached, and every report API returns that stored status for a deleted report, with `isDeleted`
-saying it is deleted. What each status allows (abort, clean up, restore, rerun, download) is decided in one place,
+saying it is deleted. Deleting a facility is a soft delete of its reports and follows the same rules as cleaning up a report: it
+is refused, and nothing is changed, while one of the facility's reports is in progress or has no report
+status, and it does not store `Canceled`. The one exception is a caller that asks for reports in progress to
+be deleted as well (`allowInProgress`, used by the automation teardown after it has stopped the pipeline):
+that is an abort, and those reports are stored as `Canceled`. Restoring a facility brings back the reports
+the restore rule allows.
+What each status allows (abort, clean up, restore, rerun, download) is decided in one place,
 `ReportStatusRules` in `DotNet/Shared`, which the Admin UI mirrors in `interfaces/report/report-status.ts`.
 
 ## Data Acquisition producer

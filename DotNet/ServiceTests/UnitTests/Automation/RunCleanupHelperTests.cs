@@ -342,8 +342,43 @@ public class RunCleanupHelperTests
             c => c.SoftDeleteScheduleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()),
             Times.Never);
         report.Verify(
-            c => c.SetReportsDeletedStatusForFacilityAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            c => c.SetReportsDeletedStatusForFacilityAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()),
             Times.Never);
+    }
+
+    // LEGLINK-1236: the Report service refuses to delete a facility's reports while one is in progress. This
+    // teardown has just stopped the pipeline, so it asks for the running reports to be deleted as well.
+    [Fact]
+    public async Task AbortAndQuiesce_with_deactivate_deletes_the_facility_reports_including_those_in_progress()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var reportId = Guid.NewGuid().ToString();
+        var report = new Mock<IReportServiceClient>(MockBehavior.Strict);
+        report.Setup(c => c.SoftDeleteScheduleAsync(reportId, It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 204 });
+        report.Setup(c => c.SetReportsDeletedStatusForFacilityAsync(facilityId, true, It.IsAny<CancellationToken>(), true))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 204 })
+            .Verifiable();
+        var da = new Mock<IDataAcquisitionServiceClient>();
+        da.Setup(c => c.CancelAcquisitionLogsByFilterAsync(It.IsAny<object>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LinkApiResponse<DataAcquisitionBulkActionResultApiModel> { StatusCode = 200, Body = new() });
+        var census = new Mock<ICensusServiceClient>();
+        census.Setup(c => c.DisableFacilityJobsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 200 });
+
+        await RunCleanupHelper.AbortAndQuiesceFacilityAsync(
+            new InMemoryPipelineAbortRegistry(),
+            da.Object,
+            census.Object,
+            report.Object,
+            new NullOutput(),
+            facilityId,
+            reportId,
+            TimeSpan.FromDays(14),
+            CancellationToken.None,
+            deactivateSchedules: true);
+
+        report.Verify();
     }
 
     [Fact]
@@ -374,7 +409,7 @@ public class RunCleanupHelperTests
             c => c.SoftDeleteScheduleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()),
             Times.Never);
         report.Verify(
-            c => c.SetReportsDeletedStatusForFacilityAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()),
+            c => c.SetReportsDeletedStatusForFacilityAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()),
             Times.Never);
     }
 

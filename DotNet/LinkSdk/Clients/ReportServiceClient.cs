@@ -137,8 +137,13 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
     public Task<LinkApiResponse> RestoreScheduleAsync(string reportId, CancellationToken cancellationToken = default) =>
         SendAsync(() => Request($"/schedules/{reportId}/restore").PatchAsync(cancellationToken: cancellationToken));
 
-    public Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default) =>
-        SendAsync(() => Request($"/schedules/facility/{facilityId}/status").SetQueryParam("deleted", deleted).PatchAsync(cancellationToken: cancellationToken));
+    public Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default, bool allowInProgress = false)
+    {
+        var request = Request($"/schedules/facility/{facilityId}/status").SetQueryParam("deleted", deleted);
+        if (allowInProgress)
+            request = request.SetQueryParam("allowInProgress", "true");
+        return SendAsync(() => request.PatchAsync(cancellationToken: cancellationToken));
+    }
 
     public Task<LinkApiResponse<string>> GetScheduleManifestAsync(string reportScheduleId, ReportManifestFormat format = ReportManifestFormat.Ndjson, bool force = false, CancellationToken cancellationToken = default) =>
         SendStringAsync(() => Request($"/schedules/{reportScheduleId}/manifest")

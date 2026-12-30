@@ -91,13 +91,13 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <summary>
         /// Returns scheduled reports for the given facility Id.
         /// An optional 'active' parameter is available to only return current active reports.
-        /// An optional 'blocking' parameter filters to only reports with statuses that block facility deletion (New, EndOfPeriod).
+        /// An optional 'blocking' parameter filters to only reports that block facility deletion: the ones in progress.
         /// An optional 'includeDeleted' parameter is available to include soft-deleted reports.
         /// </summary>
         /// <param name="facilityId"></param>
         /// <param name="active"></param>
         /// <param name="blocking">
-        /// When set to <c>true</c>, returns only report schedules with a status of <c>New</c> or <c>EndOfPeriod</c>
+        /// When set to <c>true</c>, returns only report schedules with report status <c>Pending</c> whose end-of-period job has run
         /// � the statuses that indicate a report is actively in progress and would block a facility soft-delete.
         /// Defaults to <c>false</c>.
         /// </param>
@@ -124,13 +124,10 @@ namespace LantanaGroup.Link.Report.Controllers
 
                 if (blocking)
                 {
-                    // Only statuses that cannot be safely cleaned up: New and EndOfPeriod.
-                    // Scheduled reports are handled by deleting their Quartz jobs; Submitted are terminal.
-                    reportSchedules = await _reportScheduledManager.FindAsync(x =>
-                        x.FacilityId == facilityId &&
-                        (x.Status == Shared.Application.Enums.ScheduleStatus.New ||
-                         x.Status == Shared.Application.Enums.ScheduleStatus.EndOfPeriod) &&
-                        (includeDeleted || !x.IsDeleted.HasValue || x.IsDeleted == false));
+                    // Only reports in progress. A report still inside its reporting period is handled by
+                    // deleting its Quartz job, and a finished one can be cleaned up.
+                    reportSchedules = await _reportScheduledManager.FindAsync(
+                        ReportScheduleFilters.InProgressForFacility(facilityId, includeDeleted));
                 }
                 else if (active == true)
                 {
@@ -263,19 +260,39 @@ namespace LantanaGroup.Link.Report.Controllers
         /// The unique identifier of the facility.
         /// </param>
         /// <param name="deleted">
-        /// When set to <c>true</c>, marks all report schedules for the facility as deleted.
-        /// When set to <c>false</c>, restores all previously deleted report schedules.
+        /// When set to <c>true</c>, marks all report schedules for the facility as deleted. This is a soft delete,
+        /// like cleaning up a report: it is refused with 409, and nothing is changed, while a report of the
+        /// facility is in progress (report status Pending with its end-of-period job run) or has no report status.
+        /// When set to <c>false</c>, restores the facility's deleted report schedules, except aborted ones
+        /// (Canceled, or Pending with the end-of-period job run) and ones with no report status.
+        /// </param>
+        /// <param name="allowInProgress">
+        /// Only with <c>deleted=true</c>. When set, reports in progress are deleted as well and stored as
+        /// Canceled, which is an abort. Meant for tearing down a facility whose pipeline has already been stopped.
         /// </param>
         /// <returns>
         /// Returns <see cref="StatusCodes.Status204NoContent"/> when the operation completes successfully.
         /// </returns>
         [HttpPatch("facility/{facilityId}/status")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> SetReportsDeletedStatusForFacility(
             string facilityId,
-            [FromQuery] bool deleted)
+            [FromQuery] bool deleted,
+            [FromQuery] bool allowInProgress = false,
+            CancellationToken cancellationToken = default)
         {
-            await _reportScheduledManager.UpdateReportsDeletedStatusForFacility(facilityId, deleted);
-            return NoContent();
+            try
+            {
+                await _reportScheduledManager.UpdateReportsDeletedStatusForFacility(facilityId, deleted, cancellationToken, allowInProgress);
+                return NoContent();
+            }
+            catch (FacilityReportsDeleteRefusedException ex)
+            {
+                _logger.LogWarning(new EventId(ReportConstants.LoggingIds.UpdateItem, "SetReportsDeletedStatusForFacility"), ex,
+                    "Refused to soft delete the report schedules of facility {FacilityId}", HtmlInputSanitizer.Sanitize(facilityId));
+                return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
         }
 
         /// <summary>

@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Admin.BFF.Aggregation;
@@ -540,56 +541,101 @@ public class SoftDeleteFacilityTests
     }
 
     // ---------------------------------------------------------------------------
-    // Additional: Active reports check returns non-success HTTP — does not block
+    // The check for reports in progress cannot be made — the delete is refused
     // ---------------------------------------------------------------------------
 
-    [Fact]
-    public async Task Handle_ActiveReportsCheckReturnsNonSuccess_DoesNotBlock()
+    // LEGLINK-1236: deleting a facility is a soft delete, like cleaning up a report, and never deletes a report
+    // in progress. Going ahead when the check failed could do exactly that, so nothing is deleted.
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task Handle_ActiveReportsCheckReturnsNonSuccess_Returns502AndDeletesNothing(HttpStatusCode checkStatus)
     {
-        // Arrange: the active-report pre-check returns 500 — the code only blocks
-        // when the check succeeds AND returns a non-empty array, so a failed check
-        // should be treated as "proceed".
-        var tenantDeleteCalled = false;
         var handler = new MockHttpMessageHandler(request =>
         {
             if (request.Method == HttpMethod.Get &&
                 request.RequestUri!.PathAndQuery.Contains("api/schedules/facilities/"))
-                return StatusResponse(HttpStatusCode.InternalServerError);
-
-            if (request.Method == HttpMethod.Delete &&
-                request.RequestUri!.PathAndQuery.Contains("api/facility/softDelete/"))
-            {
-                tenantDeleteCalled = true;
-                return NoContentResponse();
-            }
-
-            if (request.Method == HttpMethod.Patch &&
-                request.RequestUri!.Query.Contains("deleted=true"))
-                return NoContentResponse();
-
-            if (request.Method == HttpMethod.Delete &&
-                request.RequestUri!.PathAndQuery.Contains("api/data-acquisition/acquisition-logs/facility/"))
-                return NoContentResponse();
-
-            // Census jobs delete
-            if (request.Method == HttpMethod.Delete &&
-                request.RequestUri!.PathAndQuery.Contains("api/census/config/") &&
-                request.RequestUri!.PathAndQuery.Contains("/jobs"))
-                return NoContentResponse();
+                return StatusResponse(checkStatus);
 
             throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
         });
 
         var (tenant, report, da, census, _) = BuildServices(handler);
-        var context = BuildHttpContext();
 
-        // Act
-        var result = await SoftDeleteFacility.Handle(_loggerFactory, context, tenant, report, da, census, FacilityId);
+        var result = await SoftDeleteFacility.Handle(_loggerFactory, BuildHttpContext(), tenant, report, da, census, FacilityId);
 
-        // Assert
-        var statusCode = await ExecuteResultAsync(result);
-        Assert.Equal(StatusCodes.Status200OK, statusCode);
-        Assert.True(tenantDeleteCalled, "Expected soft-delete to proceed when active-report check returns non-success.");
+        var (statusCode, body) = await ExecuteResultWithBodyAsync(result);
+        Assert.Equal(StatusCodes.Status502BadGateway, statusCode);
+        Assert.Contains("could not be checked", body);
+    }
+
+    // ---------------------------------------------------------------------------
+    // The Report service refuses the delete — 409 with its reason + rolls back tenant
+    // ---------------------------------------------------------------------------
+
+    // A report can start between the check above and the delete. The Report service then refuses, having
+    // changed nothing, and its reason reaches the user instead of a bare 500.
+    [Fact]
+    public async Task Handle_ReportSoftDeleteRefused_Returns409WithTheReasonAndRollsBackTenant()
+    {
+        const string reason = "The facility's reports cannot be deleted because 1 report(s) are currently in progress.";
+        var tenantRestoreCalled = false;
+        var laterStepCalled = false;
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            if (request.Method == HttpMethod.Get &&
+                request.RequestUri!.PathAndQuery.Contains("api/schedules/facilities/"))
+                return OkResponse("[]");
+
+            if (request.Method == HttpMethod.Delete &&
+                request.RequestUri!.PathAndQuery.Contains("api/facility/softDelete/"))
+                return NoContentResponse();
+
+            if (request.Method == HttpMethod.Patch &&
+                request.RequestUri!.PathAndQuery.Contains("api/schedules/facility/") &&
+                request.RequestUri!.Query.Contains("deleted=true"))
+                return new HttpResponseMessage(HttpStatusCode.Conflict)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(new { status = 409, detail = reason }), Encoding.UTF8, "application/problem+json")
+                };
+
+            if (request.Method == HttpMethod.Patch &&
+                request.RequestUri!.PathAndQuery.Contains("api/facility/restore/"))
+            {
+                tenantRestoreCalled = true;
+                return NoContentResponse();
+            }
+
+            // Acquisition logs, census jobs, the cache purge, and a restore of the reports: none may run.
+            laterStepCalled = true;
+            return NoContentResponse();
+        });
+
+        var (tenant, report, da, census, _) = BuildServices(handler);
+
+        var result = await SoftDeleteFacility.Handle(_loggerFactory, BuildHttpContext(), tenant, report, da, census, FacilityId);
+
+        var (statusCode, body) = await ExecuteResultWithBodyAsync(result);
+        Assert.Equal(StatusCodes.Status409Conflict, statusCode);
+        Assert.Contains("1 report(s) are currently in progress", body);
+        Assert.True(tenantRestoreCalled, "Expected the tenant soft-delete to be rolled back when the Report service refuses.");
+        Assert.False(laterStepCalled, "Nothing after the report step may run, and the reports must not be restored: the Report service changed nothing.");
+    }
+
+    private static async Task<(int StatusCode, string Body)> ExecuteResultWithBodyAsync(IResult result)
+    {
+        var services = new ServiceCollection();
+        services.AddProblemDetails();
+        services.AddLogging();
+
+        var httpContext = new DefaultHttpContext { RequestServices = services.BuildServiceProvider() };
+        httpContext.Response.Body = new MemoryStream();
+        await result.ExecuteAsync(httpContext);
+        httpContext.Response.Body.Position = 0;
+        using var reader = new StreamReader(httpContext.Response.Body);
+        return (httpContext.Response.StatusCode, await reader.ReadToEndAsync());
     }
 
     // ---------------------------------------------------------------------------

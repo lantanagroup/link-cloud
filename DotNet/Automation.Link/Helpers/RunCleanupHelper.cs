@@ -132,7 +132,10 @@ public static class RunCleanupHelper
                     var scheduleResult = await reportClient.SoftDeleteScheduleAsync(reportId, cancellationToken);
                     EnsureApiSuccess(scheduleResult, $"report schedule soft-delete for '{reportId}'", 404);
                 }
-                var reportsResult = await reportClient.SetReportsDeletedStatusForFacilityAsync(facilityId, deleted: true, cancellationToken);
+                // The pipeline was stopped above, so reports still in progress are deleted as well. Without
+                // allowInProgress the Report service refuses the delete while one is in progress.
+                var reportsResult = await reportClient.SetReportsDeletedStatusForFacilityAsync(
+                    facilityId, deleted: true, cancellationToken, allowInProgress: true);
                 EnsureApiSuccess(reportsResult, $"report schedule deactivate for '{facilityId}'", 404);
                 output.WriteLine($"Deactivated report schedules for '{facilityId}'.");
             }
