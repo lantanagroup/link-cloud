@@ -16,7 +16,7 @@ export function EncounterTargetCell({label, value, display, error, onSelect, onC
   const api = useApiClient();
   const [text, setText] = useState('');
   const typed = useDebounced(text.trim(), CODE_SEARCH.DEBOUNCE_MS);
-  const search = typed.length >= CODE_SEARCH.MIN_LENGTH ? typed : undefined;
+  const search = Math.min(text.trim().length, typed.length) >= CODE_SEARCH.MIN_LENGTH ? typed : undefined;
 
   const {items, isError, isLoading, isFetchingNextPage, loadMore} = useLazySearchPages(
     [QUERY_KEYS.ENCOUNTER_CODES_PAGE],
