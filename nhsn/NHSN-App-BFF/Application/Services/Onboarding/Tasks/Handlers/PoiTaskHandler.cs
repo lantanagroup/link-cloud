@@ -8,13 +8,6 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
 
-// Configure Patient of Interest List, in the facility's census method. Epic: six FHIR List ids (Data
-// Acquisition) and the acquisition frequency (Census). Cerner: the SFTP location of the census
-// extract files (Data Acquisition) and the frequency. Which one applies is the facility's vendor,
-// which OnboardingTaskService puts into Vendor on every evaluation; a facility with no vendor yet is
-// treated as Epic. Epic completion also needs a census pull and a reviewer's "results are valid",
-// which OnboardingTaskEvidence checks. SFTP credentials are not part of these values: they are
-// write-only and never stored here.
 public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
 {
 
@@ -140,8 +133,6 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
 
     // In slot order, so the same ids in the same slots always hash the same. The frequency compares
     // as minutes, so PT1H0M and PT0H60M are the same value.
-    // For Cerner the host compares ignoring case, and a blank directory or an unset remove-files
-    // choice counts as its default, so the same configuration always hashes the same.
     protected override object Canonicalize(PoiTaskValues values)
     {
         var frequencyMinutes = Trimmed(values.AcquisitionFrequency) is { } frequency
@@ -206,9 +197,6 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
         _censusSnapshots.Evict(facilityId);
     }
 
-    // Saves the Cerner SFTP location, and the credentials when there are any, replacing a leftover FHIR
-    // list configuration. The credentials go last because Data Acquisition refuses them until the
-    // configuration exists, and they are passed straight through: never stored, logged or returned.
     public async Task SaveSftpLocationAsync(
         string facilityId,
         PoiTaskValues values,

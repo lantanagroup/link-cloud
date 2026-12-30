@@ -7,20 +7,14 @@ using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
 
-// The values a task shares with the facility itself: the EHR vendor and the facility name belong to
-// the facility, not to the client, so whatever the client sent for them is replaced before a handler
-// evaluates the values. Patients of Interest also has a different shape for each vendor.
 public static class OnboardingTaskFacilityFields
 {
-    // The values with the facility's vendor and stored name in place of whatever was sent.
     public static JsonElement WithFacilityFields(JsonElement values, NhsnFacility facility) =>
         Replace(WithVendor(values, facility.Vendor), NhsnAppConstants.Facility.FacilityName, facility.FacilityName);
 
     public static JsonElement WithVendor(JsonElement values, EhrVendor? vendor) =>
         Replace(values, NhsnAppConstants.Facility.Vendor, vendor?.ToString());
 
-    // A stored draft re-evaluated with the current vendor, which can have changed since the draft was
-    // saved. Other tasks have no vendor-dependent shape and evaluate the draft as it is.
     public static TaskEvaluation EvaluateDraft(IOnboardingTaskHandler handler, string draftJson, EhrVendor? vendor)
     {
         if (handler.Key != OnboardingTaskKey.Poi)
@@ -39,8 +33,6 @@ public static class OnboardingTaskFacilityFields
         }
     }
 
-    // The property (any casing) removed, then set to the value when there is one. Anything that is not
-    // an object is left for the handler to refuse.
     private static JsonElement Replace(JsonElement values, string property, string? value)
     {
         if (values.ValueKind != JsonValueKind.Object)

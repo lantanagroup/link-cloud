@@ -53,13 +53,9 @@ public static class FieldValidationRules
     public static bool IsValidSftpHost(string value) =>
         value.Trim().Length is > 0 and <= 253 && SftpHostPattern.IsMatch(value.Trim());
 
-    // A username or password: present, not only whitespace, and short enough to bound what is forwarded.
-    // Neither is trimmed or otherwise changed, since a password may legitimately start or end with a space.
     public static bool IsValidSftpCredential(string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= MaxSftpCredentialLength;
 
-    // The folder on the SFTP server holding the extract files: absolute, so it never depends on
-    // where the login lands.
     public static bool IsValidSftpRemoteDirectory(string value) => value.StartsWith('/');
 
     // Both are assumed already individually valid "HH:mm" (24-hour, zero-padded) by the time this
