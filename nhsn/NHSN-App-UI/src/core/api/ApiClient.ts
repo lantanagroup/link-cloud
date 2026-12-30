@@ -6,6 +6,7 @@ import type {
   AvailableMeasure,
   CensusPullResponse,
   CensusReviewAnswer,
+  CernerCensusResponse,
   ConnectionTestResponse,
   EhrVendor,
   OnboardingTaskDetail,
@@ -84,7 +85,8 @@ export interface ApiClient {
   /** Pulls the census for the saved list ids. A list that can't be read resolves with `allListsFound` false. */
   pullCensus(rowVersion: string | null): Promise<CensusPullResponse>;
   /** The census accuracy sign-off, kept on the Poi task. A vendor change clears it (VENDOR_CHANGE_QUERY_KEYS). */
-  reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null): Promise<TaskSaved>;
+  validateCernerCensus(credentials: SftpCredentials, rowVersion: string | null): Promise<CernerCensusResponse>;
+  reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null, usernameHash?: string): Promise<TaskSaved>;
   /** Test FHIR Reports after Generate Report succeeds; FHIR Report Status on Next. */
   completeOnboardingTask(task: ActionCompletedTaskKey): Promise<TaskSaved>;
   /**
@@ -124,6 +126,8 @@ export interface ApiClient {
   exportPatientList(key: CensusListKey, language: string): Promise<Blob>;
   /** All six lists as one zip of CSV files, header rows as above. */
   exportAllPatientLists(language: string): Promise<Blob>;
+  exportSftpFile(fileName: string, language: string): Promise<Blob>;
+  exportAllSftpFiles(language: string): Promise<Blob>;
   listSftpFiles(): Promise<SftpFile[]>;
   testSftpConnection(config: SftpConfig): Promise<ConnectionResult>;
   /** Write-only: forwarded to Data Acquisition, never persisted here, never read back. */

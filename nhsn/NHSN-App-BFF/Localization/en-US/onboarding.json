@@ -1714,6 +1714,54 @@
       "instructionsAction": "Download PDF instructions",
       "instructionsFailed": "NHSNLink couldn't download the instructions. Try again."
     },
+    "cerner": {
+      "title": "Validate the census files",
+      "intro": "Enter the SFTP username and password NHSNLink should use. NHSNLink saves them for the census reads and never shows them again.",
+      "username": "SFTP username",
+      "password": "SFTP password",
+      "action": "Validate Census Files",
+      "again": "Validate again",
+      "running": "Reading the census files. This can take a minute.",
+      "doneToast": "Census files validated.",
+      "hintCredentials": "Enter the SFTP username and password to validate the files.",
+      "readTitle": "Census files read at {{time}}",
+      "readBody": "{{files}} files read, {{patients}} patients found.",
+      "earlierTitle": "Validated earlier",
+      "earlierBody": "Enter the username and password and validate again to preview the files or change your answer.",
+      "unreadableTitle": "Some files couldn't be read",
+      "unreadableBody": "NHSNLink found no patients in these files. Check that each one is a census extract.",
+      "connectionFailedTitle": "NHSNLink couldn't connect to the SFTP server",
+      "connectionFailedBody": "Check the host, port, username and password, then validate again.",
+      "noFilesTitle": "No census files found",
+      "noFilesBody": "NHSNLink connected but found no files in the directory. Add a census extract, then validate again.",
+      "acknowledgeNeedsValidation": "Validate the files again in this session to confirm them.",
+      "staleBody": "Validate again to read your census files with the latest details and frequency.",
+      "files": {
+        "name": "File",
+        "patients": "Patients",
+        "status": "Status",
+        "previewColumn": "Preview",
+        "preview": "Preview",
+        "read": "Read",
+        "unreadable": "Couldn't read",
+        "downloadList": "Download this file",
+        "downloadAll": "Download all files"
+      },
+      "preview": {
+        "title": "{{file}}",
+        "close": "Close",
+        "pagesLabel": "Patient pages",
+        "empty": "No patients in this file.",
+        "queriedAt": "Queried at {{time}}",
+        "patientCount": "Patient count: {{total}}",
+        "columns": {
+          "id": "FHIR Patient Id",
+          "lastName": "Last Name",
+          "firstName": "First Name",
+          "admitDate": "Admit Date"
+        }
+      }
+    },
     "frequency": {
       "title": "Census Acquisition Frequency",
       "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
@@ -1733,6 +1781,7 @@
     "footer": {
       "validate": "Validate the census",
       "review": "Say whether the results are valid",
+      "acknowledge": "Acknowledge the census results",
       "complete": "Complete"
     },
     "edit": {

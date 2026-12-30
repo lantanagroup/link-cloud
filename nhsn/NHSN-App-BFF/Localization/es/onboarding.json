@@ -1120,6 +1120,54 @@
       "instructionsAction": "Descargar instrucciones en PDF",
       "instructionsFailed": "NHSNLink no pudo descargar las instrucciones. Inténtelo de nuevo."
     },
+    "cerner": {
+      "title": "Validar los archivos del censo",
+      "intro": "Introduzca el usuario y la contraseña SFTP que NHSNLink debe usar. NHSNLink los guarda para leer el censo y no los vuelve a mostrar.",
+      "username": "Usuario SFTP",
+      "password": "Contraseña SFTP",
+      "action": "Validar archivos del censo",
+      "again": "Validar de nuevo",
+      "running": "Leyendo los archivos del censo. Puede tardar un minuto.",
+      "doneToast": "Archivos del censo validados.",
+      "hintCredentials": "Introduzca el usuario y la contraseña SFTP para validar los archivos.",
+      "readTitle": "Archivos del censo leídos el {{time}}",
+      "readBody": "{{files}} archivos leídos, {{patients}} pacientes encontrados.",
+      "earlierTitle": "Validado antes",
+      "earlierBody": "Introduzca el usuario y la contraseña y valide de nuevo para ver los archivos o cambiar su respuesta.",
+      "unreadableTitle": "No se pudieron leer algunos archivos",
+      "unreadableBody": "NHSNLink no encontró pacientes en estos archivos. Compruebe que cada uno sea una extracción del censo.",
+      "connectionFailedTitle": "NHSNLink no pudo conectarse al servidor SFTP",
+      "connectionFailedBody": "Revise el host, el puerto, el usuario y la contraseña, y valide de nuevo.",
+      "noFilesTitle": "No se encontraron archivos del censo",
+      "noFilesBody": "NHSNLink se conectó pero no encontró archivos en el directorio. Agregue una extracción del censo y valide de nuevo.",
+      "acknowledgeNeedsValidation": "Valide los archivos de nuevo en esta sesión para confirmarlos.",
+      "staleBody": "Valide de nuevo para leer sus archivos del censo con los datos y la frecuencia más recientes.",
+      "files": {
+        "name": "Archivo",
+        "patients": "Pacientes",
+        "status": "Estado",
+        "previewColumn": "Vista previa",
+        "preview": "Vista previa",
+        "read": "Leído",
+        "unreadable": "No se pudo leer",
+        "downloadList": "Descargar este archivo",
+        "downloadAll": "Descargar todos los archivos"
+      },
+      "preview": {
+        "title": "{{file}}",
+        "close": "Cerrar",
+        "pagesLabel": "Páginas de pacientes",
+        "empty": "No hay pacientes en este archivo.",
+        "queriedAt": "Consultado el {{time}}",
+        "patientCount": "Número de pacientes: {{total}}",
+        "columns": {
+          "id": "ID de paciente FHIR",
+          "lastName": "Apellido",
+          "firstName": "Nombre",
+          "admitDate": "Fecha de ingreso"
+        }
+      }
+    },
     "frequency": {
       "title": "Frecuencia de adquisición del censo",
       "hint": "Con qué frecuencia NHSNLink lee sus listas. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
@@ -1139,6 +1187,7 @@
     "footer": {
       "validate": "Validar el censo",
       "review": "Indique si los resultados son válidos",
+      "acknowledge": "Reconozca los resultados del censo",
       "complete": "Completo"
     },
     "edit": {

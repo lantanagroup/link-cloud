@@ -12,6 +12,7 @@ import type {
   CensusPatient,
   CensusPullResponse,
   CensusReviewAnswer,
+  CernerCensusResponse,
   CommitResult,
   ConnectionResult,
   ConnectionTestResponse,
@@ -151,8 +152,16 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null): Promise<TaskSaved> {
-    const {data} = await this.http.post<TaskSaved>('/onboarding/tasks/poi/census-review', {answer}, {
+  async validateCernerCensus(credentials: SftpCredentials, rowVersion: string | null): Promise<CernerCensusResponse> {
+    const {data} = await this.http.post<CernerCensusResponse>('/onboarding/tasks/poi/sftp-validation', credentials, {
+      headers: ifMatch(rowVersion),
+      timeoutMs: CENSUS_PULL_TIMEOUT_MS
+    });
+    return data;
+  }
+
+  async reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null, usernameHash?: string): Promise<TaskSaved> {
+    const {data} = await this.http.post<TaskSaved>('/onboarding/tasks/poi/census-review', {answer, usernameHash}, {
       headers: ifMatch(rowVersion)
     });
     return data;
@@ -310,6 +319,19 @@ export class BffApiClient implements ApiClient {
 
   async exportAllPatientLists(language: string): Promise<Blob> {
     const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
+    return data;
+  }
+
+  async exportSftpFile(fileName: string, language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/sftp-files/${encodeURIComponent(fileName)}/export?locale=${encodeURIComponent(language)}`,
+      BLOB_OPTIONS
+    );
+    return data;
+  }
+
+  async exportAllSftpFiles(language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/sftp-files/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
     return data;
   }
 

@@ -2,12 +2,13 @@ import {useQueryClient} from '@tanstack/react-query';
 import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
-import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState} from '../../../api/contracts';
+import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState, SftpCredentials} from '../../../api/contracts';
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useNotifications} from '../../../notifications/NotificationProvider';
+import {sha256Hex} from '../../../shared/sha256Hex';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
@@ -35,10 +36,11 @@ import {poiErrorKey} from './errorMessage';
 import {CensusResults} from './CensusResults';
 import {CensusAcknowledgement} from './CensusAcknowledgement';
 import {CensusSection} from './CensusSection';
+import {CernerCensusSection} from './CernerCensusSection';
 import {FrequencyFields} from './FrequencyFields';
 import {SftpLocationFields} from './SftpLocationFields';
 import {changeSftpPort, sftpScreenErrors, type PortDraft} from './sftpPort';
-import {initialPullOutcome, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
+import {initialPullOutcome, outcomeFromCernerResponse, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
 import {initialReviewOutcome, type ReviewAnswer, type ReviewOutcome} from './reviewOutcome';
 import {frequencyScreenErrors, type FrequencyDraft} from './frequency';
 import '../../tasks/TaskScreen.css';
@@ -66,9 +68,10 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const [lastPull, setLastPull] = useState<PullOutcome | null>(() => initialPullOutcome(task));
   const [pulling, setPulling] = useState(false);
   const [lastReview, setLastReview] = useState<ReviewOutcome | null>(() => initialReviewOutcome(task));
-  const unsentReview = useRef<ReviewOutcome | null>(null);
+  const unsentReview = useRef<(ReviewOutcome & {usernameHash?: string}) | null>(null);
   const [reviewUnsent, setReviewUnsent] = useState(false);
   const [reviewFailed, setReviewFailed] = useState(false);
+  const [credentials, setCredentials] = useState<SftpCredentials>({username: '', password: ''});
   const [completedValues, setCompletedValues] = useState(() => (task.status === TASK_COMPLETE ? task.values : null));
 
   const form = useTaskForm({
@@ -108,6 +111,12 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   });
 
   const frequency = form.field(POI_FIELD.FREQUENCY);
+  const credentialsGiven = credentials.username.trim() !== '' && credentials.password.trim() !== '';
+  const cernerBlockedReason = isCheckComplete(form.check)
+    ? credentialsGiven
+      ? undefined
+      : t('poi.cerner.hintCredentials')
+    : t('poi.census.hintMissing', {count: issues});
   const cerner = form.values.vendor === CERNER_VENDOR;
 
   const changePort = (text: string) => {
@@ -145,8 +154,41 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     }
   };
 
+  const runCernerValidation = async () => {
+    setPulling(true);
+    try {
+      const usernameHash = await sha256Hex(credentials.username);
+      const response = await form.autosave.runEvidenceAction(rowVersion => client.validateCernerCensus(credentials, rowVersion));
+      if (response) {
+        setLastPull(outcomeFromCernerResponse(response, valuesKey, new Date().toISOString(), usernameHash));
+        setLastReview(null);
+        unsentReview.current = null;
+        setReviewUnsent(false);
+        setReviewFailed(false);
+        if (response.allFilesRead) {
+          notifySuccess(t('poi.cerner.doneToast'));
+        }
+      }
+    } catch {
+      setLastPull({valuesKey, pulledOn: new Date().toISOString(), allListsFound: false, requestFailed: true});
+    } finally {
+      setPulling(false);
+    }
+  };
+
+  const changeCredentials = (next: SftpCredentials) => {
+    setCredentials(next);
+    setLastPull(null);
+    setLastReview(null);
+    if (unsentReview.current) {
+      unsentReview.current = null;
+      setReviewUnsent(false);
+      void queryClient.invalidateQueries({queryKey: ONBOARDING_TASKS_QUERY_KEY});
+    }
+  };
+
   const answerReview = (answer: ReviewAnswer) => {
-    unsentReview.current = {valuesKey, answer};
+    unsentReview.current = {valuesKey, answer, usernameHash: pull?.usernameHash};
     setLastReview(unsentReview.current);
     setReviewUnsent(true);
     setReviewFailed(false);
@@ -168,7 +210,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     }
     unsentReview.current = null;
     try {
-      if (await form.autosave.runEvidenceAction(rowVersion => client.reviewCensus(unsent.answer, rowVersion))) {
+      if (await form.autosave.runEvidenceAction(rowVersion => client.reviewCensus(unsent.answer, rowVersion, unsent.usernameHash))) {
         setReviewUnsent(false);
         return true;
       }
@@ -215,7 +257,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
       nextLabel: t('tasks.page.backToHome'),
       nextDisabled: false,
       remaining: issues,
-      pendingLabel: pullFound ? (review ? null : t('poi.footer.review')) : t('poi.footer.validate'),
+      pendingLabel: pullFound ? (review ? null : t(cerner ? 'poi.footer.acknowledge' : 'poi.footer.review')) : t('poi.footer.validate'),
       edited,
       doneLabel: ready ? t('poi.footer.complete') : null
     },
@@ -320,6 +362,22 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
             error={frequency.error}
             partErrors={{hours: form.error(frequencyPartPath('hours')), minutes: form.error(frequencyPartPath('minutes'))}}
           />
+
+          {cerner && (
+            <CernerCensusSection
+              outcome={lastPull}
+              current={pull !== null}
+              running={pulling}
+              canRun={isCheckComplete(form.check) && settled && credentialsGiven}
+              blockedReason={cernerBlockedReason}
+              credentials={credentials}
+              onCredentialsChange={changeCredentials}
+              onRun={() => void runCernerValidation()}
+              acknowledged={review?.answer === CENSUS_ANSWER.VALID}
+              acknowledgeFailed={reviewFailed}
+              onAcknowledge={checked => answerReview(checked ? CENSUS_ANSWER.VALID : CENSUS_ANSWER.DOES_NOT_MATCH)}
+            />
+          )}
 
           {!cerner && (
             <CensusSection

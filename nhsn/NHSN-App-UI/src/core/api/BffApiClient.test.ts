@@ -85,6 +85,16 @@ describe('BffApiClient onboarding tasks', () => {
     await client.reviewCensus('Valid', 'AAAC');
     expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/tasks/poi/census-review`, method: 'POST'});
     expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid'});
+
+    respond(SAVED);
+    await client.reviewCensus('Valid', 'AAAC', 'ABC123');
+    expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid', usernameHash: 'ABC123'});
+
+    respond({...SAVED, result: {success: true}, allFilesRead: true, files: []});
+    await client.validateCernerCensus({username: 'svc', password: 'pw'}, 'AAAD');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/tasks/poi/sftp-validation`, method: 'POST'});
+    expect(lastRequest().headers['If-Match']).toBe('"AAAD"');
+    expect(JSON.parse(lastRequest().body as string)).toEqual({username: 'svc', password: 'pw'});
   });
 
   it('waits for a census pull that takes longer than the default timeout', async () => {
