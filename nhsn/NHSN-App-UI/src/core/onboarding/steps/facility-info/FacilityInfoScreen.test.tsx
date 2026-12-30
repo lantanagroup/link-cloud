@@ -4,7 +4,7 @@ import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {ReportingPlan, UserInfoResponse} from '../../../api/contracts';
+import type {OnboardingTaskKey, ReportingPlan, UserInfoResponse} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {HelpProvider} from '../../../help';
@@ -49,10 +49,12 @@ async function changeTimeZone(name: RegExp) {
   await userEvent.click(await screen.findByRole('option', {name}));
 }
 
-function renderScreen(plan: ReportingPlan, completed = false) {
+function renderScreen(plan: ReportingPlan, completed = false, otherCompleted: OnboardingTaskKey[] = []) {
+  const history = createMemoryHistory('/onboarding/facility');
+  const others = otherCompleted.map(key => ({key, status: 'Complete' as const}));
   const client = new MockApiClient();
   vi.spyOn(client, 'getReportingPlan').mockResolvedValue(plan);
-  vi.spyOn(client, 'getOnboardingTasks').mockResolvedValue([{key: 'Facility', status: completed ? 'Complete' : 'Ready'}]);
+  vi.spyOn(client, 'getOnboardingTasks').mockResolvedValue([{key: 'Facility', status: completed ? 'Complete' : 'Ready'}, ...others]);
   if (completed) {
     vi.spyOn(client, 'getOnboardingTask').mockResolvedValue({
       key: 'Facility',
@@ -68,7 +70,7 @@ function renderScreen(plan: ReportingPlan, completed = false) {
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
-          <RouterProvider baseUrl={ROOT_BASE_URL} history={createMemoryHistory('/onboarding/facility')} user={USER}>
+          <RouterProvider baseUrl={ROOT_BASE_URL} history={history} user={USER}>
             <HelpProvider>
               <TaskFooterProvider>
                 <FacilityInfoScreen user={USER} />
@@ -80,6 +82,7 @@ function renderScreen(plan: ReportingPlan, completed = false) {
       </ApiClientProvider>
     </QueryClientProvider>
   );
+  return history;
 }
 
 describe('FacilityInfoScreen', () => {
@@ -158,6 +161,14 @@ describe('FacilityInfoScreen', () => {
     renderScreen(PLAN);
     const next = await screen.findByRole('button', {name: /Next: Set Up Server Connection/});
     expect((next as HTMLButtonElement).disabled || next.getAttribute('aria-disabled') === 'true').toBe(true);
+  });
+
+  it('skips completed tasks and opens the next unfinished one', async () => {
+    const history = renderScreen(PLAN, true, ['Server', 'Hsloc']);
+
+    await userEvent.click(await screen.findByRole('button', {name: 'Next: Map Encounter Codes'}));
+
+    await waitFor(() => expect(history.pathname()).toBe('/onboarding/encounter'));
   });
 
   it('shows no edit alert while a completed task is untouched', async () => {

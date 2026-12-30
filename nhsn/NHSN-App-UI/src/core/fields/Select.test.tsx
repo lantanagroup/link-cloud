@@ -10,6 +10,15 @@ const ZONES = [
 ];
 
 describe('Select', () => {
+  it.each([false, true])('marks its box invalid only while it has an error (searchable: %s)', searchable => {
+    const select = (error?: string) => <Select label="Location code" options={ZONES} value="" searchable={searchable} error={error} onChange={vi.fn()} />;
+    const {rerender} = render(select('Choose a code.'));
+    const box = screen.getByRole('combobox');
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    rerender(select());
+    expect(box.hasAttribute('aria-invalid')).toBe(false);
+  });
+
   it('is named by its label and shows the chosen option', () => {
     render(<Select label="Facility time zone" options={ZONES} value="America/Chicago" onChange={vi.fn()} />);
     const select = screen.getByRole('combobox', {name: 'Facility time zone'});

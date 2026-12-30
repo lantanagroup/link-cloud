@@ -13,7 +13,8 @@ const ROW_ERROR_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>>
     [REQUIRED_CODE]: 'mapLocationCodes.errors.systemRequired'
   },
   [HSLOC_ROW_FIELD.VALUE]: {
-    [REQUIRED_CODE]: 'mapLocationCodes.errors.valueRequired'
+    [REQUIRED_CODE]: 'mapLocationCodes.errors.valueRequired',
+    [TASK_ERROR.duplicateRow]: 'mapLocationCodes.errors.identifierDuplicate'
   },
   [HSLOC_ROW_FIELD.HSLOC]: {
     [REQUIRED_CODE]: 'mapLocationCodes.errors.hslocRequired',

@@ -8,6 +8,7 @@ import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ALERT_TONE, CHIP_TONE, HSLOC_TASK, ICON_NAME, LINK_VARIANT, TASK_COMPLETE, TASK_KEY, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
+import {useNextTask} from '../../useNextTask';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
@@ -98,10 +99,12 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUp
     form.showIssues();
   };
 
+  const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.HSLOC);
+
   const goNext = () => {
     const issueRow = firstIssueRow(HSLOC_MAPPINGS, check);
     if (issueRow === undefined) {
-      void goTo(ROUTE_ID.ENCOUNTER);
+      void goTo(nextRoute);
       return;
     }
     showIssues();
@@ -113,7 +116,7 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUp
   useTaskFooter(
     {
       previousLabel: t('mapLocationCodes.previous'),
-      nextLabel: t('mapLocationCodes.next'),
+      ...nextLabels,
       nextDisabled: false,
       remaining: issues,
       pendingLabel: null,

@@ -56,6 +56,7 @@ describe('TypeAhead', () => {
 
   it('shows its error', () => {
     renderTypeAhead({error: 'Missing CPT or SNOMED code.'});
+    expect(screen.getByRole('combobox').getAttribute('aria-invalid')).toBe('true');
 
     expect(screen.getByText('Missing CPT or SNOMED code.')).toBeTruthy();
   });
