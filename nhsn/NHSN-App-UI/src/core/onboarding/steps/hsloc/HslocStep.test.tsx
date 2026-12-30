@@ -248,6 +248,21 @@ describe('HslocStep', () => {
     expect(screen.queryByText('Enter the identifier system.')).toBeNull();
   });
 
+  it('flags a duplicate identifier value while it is typed, before the field is left', async () => {
+    const user = userEvent.setup();
+    renderStep([mapping(1), {...mapping(2), identifierSystem: mapping(1).identifierSystem, identifierValue: ''}]);
+    const value = screen.getByRole('textbox', {name: 'Location.identifier value, mapping 2'});
+
+    await user.type(value, 'LOC-1');
+
+    expect(document.activeElement).toBe(value);
+    expect(screen.getByText('This identifier system and value are already mapped.')).toBeTruthy();
+    expect(value.getAttribute('aria-invalid')).toBe('true');
+
+    await user.type(value, '0');
+    expect(screen.queryByText('This identifier system and value are already mapped.')).toBeNull();
+  });
+
   it('accepts only a web address as the identifier system, once the field is left', async () => {
     const user = userEvent.setup();
     renderStep([{sourceCode: 'W1'}]);

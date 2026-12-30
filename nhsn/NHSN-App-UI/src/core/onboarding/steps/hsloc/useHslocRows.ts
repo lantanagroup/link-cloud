@@ -2,8 +2,9 @@ import {useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {HslocTaskRow} from '../../../api/contracts';
 import {useNotifications} from '../../../notifications/NotificationProvider';
-import {rowField} from '../../tasks/taskCheck';
+import {rowField, TASK_ERROR} from '../../tasks/taskCheck';
 import {HSLOC_CELL_KEY_SEPARATOR, HSLOC_MAPPINGS, HSLOC_ROW_FIELD, HSLOC_ROW_ID_PREFIX} from './constants';
+import {hslocErrorKey} from './errorMessage';
 import {isBlankRow} from './mappings';
 import type {HslocForm, HslocRowField, HslocRows} from './types';
 
@@ -53,8 +54,13 @@ export function useHslocRows(form: HslocForm, onRowAdded: (index: number) => voi
     rowKey,
     rowError: (index, field) => {
       const key = cellKey(index, field);
+      const path = rowField(HSLOC_MAPPINGS, index, field);
+      // A duplicate needs filled values, so it shows while typing rather than waiting for the field to be left.
+      if (form.check.errors[path] === TASK_ERROR.duplicateRow) {
+        return t(hslocErrorKey(path, TASK_ERROR.duplicateRow) ?? '');
+      }
       const shown = revealed.has(key) || (visited.has(key) && !isBlankRow(mappings[index]));
-      return shown ? form.error(rowField(HSLOC_MAPPINGS, index, field)) : undefined;
+      return shown ? form.error(path) : undefined;
     },
     leaveCell: (index, field) => {
       const key = cellKey(index, field);
