@@ -3,16 +3,11 @@ package com.lantanagroup.link.validation.models;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.validation.entities.Rubric;
-import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.entities.RubricVersion;
-import com.lantanagroup.link.validation.enums.CheckType;
-import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
-import com.lantanagroup.link.validation.enums.Severity;
 import org.junit.jupiter.api.Test;
 
 import java.time.OffsetDateTime;
-import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,7 +28,7 @@ class RubricVersionDetailDtoTest {
 
     @Test
     void fromCopiesVersionScalarFieldsAndParsesTheDefinitionJson() {
-        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version(), null, List.of(), objectMapper);
+        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version(), null, objectMapper);
 
         assertThat(dto.getRubricVersionId()).isEqualTo(1L);
         assertThat(dto.getRubricId()).isEqualTo("piqi.core");
@@ -41,42 +36,6 @@ class RubricVersionDetailDtoTest {
         assertThat(dto.getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
         assertThat(dto.getChecksum()).isEqualTo("abc123");
         assertThat(dto.getDefinition().path("id").asText()).isEqualTo("piqi.core");
-    }
-
-    @Test
-    void fromMapsEachCheckIncludingItsParsedParameters() {
-        RubricCheck check = RubricCheck.builder()
-                .checkLocalId("c1")
-                .type(CheckType.FHIRPATH)
-                .dimension(PiqiDimension.CONFORMANCE)
-                .parametersJson("{\"expression\":\"Patient.name.exists()\"}")
-                .severityOverride(Severity.ERROR)
-                .ordinal(0)
-                .enabled(true)
-                .build();
-
-        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version(), null, List.of(check), objectMapper);
-
-        assertThat(dto.getChecks()).hasSize(1);
-        CheckDto checkDto = dto.getChecks().get(0);
-        assertThat(checkDto.getId()).isEqualTo("c1");
-        assertThat(checkDto.getType()).isEqualTo(CheckType.FHIRPATH);
-        assertThat(checkDto.getDimension()).isEqualTo(PiqiDimension.CONFORMANCE);
-        assertThat(checkDto.getParameters().path("expression").asText()).isEqualTo("Patient.name.exists()");
-        assertThat(checkDto.getSeverityOverride()).isEqualTo(Severity.ERROR);
-        assertThat(checkDto.getOrdinal()).isEqualTo(0);
-        assertThat(checkDto.isEnabled()).isTrue();
-    }
-
-    @Test
-    void fromToleratesACheckWithNoParametersJson() {
-        RubricCheck check = RubricCheck.builder()
-                .checkLocalId("c1").type(CheckType.CUSTOM).dimension(PiqiDimension.CONFORMANCE)
-                .enabled(true).build();
-
-        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version(), null, List.of(check), objectMapper);
-
-        assertThat(dto.getChecks().get(0).getParameters()).isNull();
     }
 
     @Test
@@ -92,7 +51,7 @@ class RubricVersionDetailDtoTest {
         version.setUpdatedBy("editor");
         Rubric rubric = Rubric.builder().rubricId("piqi.core").title("Core").owner("Team B").build();
 
-        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, rubric, List.of(), objectMapper);
+        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, rubric, objectMapper);
 
         assertThat(dto.getRubricTitle()).isEqualTo("Core");
         assertThat(dto.getRubricOwner()).isEqualTo("Team B");
@@ -112,11 +71,11 @@ class RubricVersionDetailDtoTest {
         RubricVersion wasDraft = version();
         wasDraft.setStatus(RubricVersionStatus.RETIRED);
 
-        assertThat(RubricVersionDetailDto.from(wasPublished, null, List.of(), objectMapper).getRetiredFrom())
+        assertThat(RubricVersionDetailDto.from(wasPublished, null, objectMapper).getRetiredFrom())
                 .isEqualTo(RubricVersionStatus.PUBLISHED);
-        assertThat(RubricVersionDetailDto.from(wasDraft, null, List.of(), objectMapper).getRetiredFrom())
+        assertThat(RubricVersionDetailDto.from(wasDraft, null, objectMapper).getRetiredFrom())
                 .isEqualTo(RubricVersionStatus.DRAFT);
-        assertThat(RubricVersionDetailDto.from(version(), null, List.of(), objectMapper).getRetiredFrom()).isNull();
+        assertThat(RubricVersionDetailDto.from(version(), null, objectMapper).getRetiredFrom()).isNull();
     }
 
     @Test
@@ -124,7 +83,7 @@ class RubricVersionDetailDtoTest {
         RubricVersion version = version();
         version.setDefinitionJson(null);
 
-        JsonNode json = objectMapper.valueToTree(RubricVersionDetailDto.from(version, null, List.of(), objectMapper));
+        JsonNode json = objectMapper.valueToTree(RubricVersionDetailDto.from(version, null, objectMapper));
 
         assertThat(json.has("rubricId")).isTrue();
         assertThat(json.has("definition")).isFalse();
