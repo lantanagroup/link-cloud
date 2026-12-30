@@ -1,4 +1,4 @@
-import {render, screen, within} from '@testing-library/react';
+import {fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 import {Select} from './Select';
@@ -51,5 +51,70 @@ describe('Select', () => {
     const listbox = await screen.findByRole('listbox');
     expect(container.querySelector('.nhsn-link')?.contains(listbox)).toBe(true);
     expect(container.querySelector('.nhsn-link__ds-table-scroll')?.contains(listbox)).toBe(false);
+  });
+
+  describe('keyboard', () => {
+    const KEY_CODES = {ArrowUp: 38, ArrowDown: 40, ArrowLeft: 37, ArrowRight: 39, Home: 36, End: 35, Enter: 13, Escape: 27};
+
+    function renderZones() {
+      const onChange = vi.fn();
+      render(<Select label="Facility time zone" options={ZONES} value="America/Chicago" onChange={onChange} />);
+      const box = screen.getByRole('combobox', {name: 'Facility time zone'});
+      box.focus();
+      const press = (key: keyof typeof KEY_CODES) => fireEvent.keyDown(box, {key, code: key, keyCode: KEY_CODES[key]});
+      return {box, onChange, press};
+    }
+
+    it.each(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'] as const)('only opens a closed list on %s', async key => {
+      const {box, onChange, press} = renderZones();
+
+      press(key);
+
+      expect(await screen.findByRole('listbox')).toBeTruthy();
+      expect(box.textContent).toContain('America/Chicago');
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('moves the highlight in an open list and chooses it on Enter', async () => {
+      const {onChange, press} = renderZones();
+      press('ArrowDown');
+      await screen.findByRole('listbox');
+
+      press('ArrowDown');
+      expect(onChange).not.toHaveBeenCalled();
+      press('Enter');
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith('America/Denver');
+    });
+
+    it('chooses the highlighted option when it is clicked', async () => {
+      const user = userEvent.setup();
+      const {onChange, press} = renderZones();
+      press('ArrowDown');
+      const listbox = await screen.findByRole('listbox');
+      press('ArrowDown');
+
+      await user.click(within(listbox).getByText('America/Denver'));
+
+      expect(onChange).toHaveBeenCalledWith('America/Denver');
+    });
+
+    it.each(['Escape', 'Tab'])('keeps the value when the list is left with %s', async key => {
+      const user = userEvent.setup();
+      const {box, onChange, press} = renderZones();
+      press('ArrowDown');
+      await screen.findByRole('listbox');
+      press('ArrowDown');
+
+      if (key === 'Tab') {
+        await user.tab();
+      } else {
+        press('Escape');
+      }
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(box.textContent).toContain('America/Chicago');
+    });
   });
 });

@@ -604,6 +604,7 @@ export const SELECT_POPUP_CLASS = 'nhsn-link__ds-select-popup';
 export const SELECT_POPUP_ROOT_SELECTOR = '.nhsn-link';
 export const COMBOBOX_CLEAR_SELECTOR = '.k-clear-value';
 export const COMBOBOX_OPEN_KEYS: ReadonlyArray<string> = ['ArrowUp', 'ArrowDown'];
+export const DROPDOWN_OPEN_KEYS: ReadonlyArray<string> = [...COMBOBOX_OPEN_KEYS, 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
 
 export const TABLE_ROW_SELECTOR = 'tbody tr';
 export const TEXT_INPUT_SELECTOR = 'input, textarea';

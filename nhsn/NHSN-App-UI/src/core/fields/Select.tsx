@@ -3,7 +3,17 @@ import type {ReactNode} from 'react';
 import {DropDownList} from '@progress/kendo-react-dropdowns';
 import {FieldFrame, fieldDescribedBy} from './layout';
 import type {FieldNote, Option} from '../shared/appConstants';
-import {FIELD_ID_SUFFIX, OPTION_KEY, OPTION_TEXT, SELECT_POPUP_CLASS, SELECT_POPUP_ROOT_SELECTOR} from '../shared/appConstants';
+import {
+  DROPDOWN_OPEN_KEYS,
+  FIELD_ID_SUFFIX,
+  OPTION_KEY,
+  OPTION_TEXT,
+  SELECT_POPUP_CLASS,
+  SELECT_POPUP_MARKER_PREFIX,
+  SELECT_POPUP_MARKER_STRIP,
+  SELECT_POPUP_ROOT_SELECTOR
+} from '../shared/appConstants';
+import {useHighlightedChoice} from './useHighlightedChoice';
 
 /** One choice in a `Select`; `T` narrows the value, for example to a union of modes. */
 export type SelectOption<T extends string = string> = Option<T>;
@@ -53,7 +63,24 @@ export function Select<T extends string = string>({
   const id = idProp ?? generatedId;
   const [field, setField] = useState<HTMLDivElement | null>(null);
   const popupContainer = useMemo(() => field?.closest<HTMLElement>(SELECT_POPUP_ROOT_SELECTOR) ?? field, [field]);
+  const popupMarker = `${SELECT_POPUP_MARKER_PREFIX}${generatedId.replace(SELECT_POPUP_MARKER_STRIP, '')}`;
+  const [open, setOpen] = useState(false);
   const selected = options.find(option => option.value === value) ?? null;
+  const {highlighted, setHighlighted, choose} = useHighlightedChoice({
+    container: popupContainer,
+    marker: popupMarker,
+    items: options,
+    onChoose: option => {
+      if (option && option.value !== '' && option.value !== value) {
+        onChange(option.value as T);
+      }
+    }
+  });
+  const close = () => {
+    setOpen(false);
+    setHighlighted(null);
+  };
+
   useEffect(() => {
     const control = field?.querySelector('[role="combobox"]');
     if (error) {
@@ -63,35 +90,58 @@ export function Select<T extends string = string>({
     }
   }, [field, error]);
 
-  function choose(option: SelectOption<T> | null) {
-    if (option && option.value !== '') {
-      onChange(option.value);
-    }
-  }
-
   const shared = {
     id,
     className: 'nhsn-link__ds-select',
     textField: OPTION_TEXT,
     dataItemKey: OPTION_KEY,
-    value: selected,
+    value: highlighted ?? selected,
     required,
     disabled,
     valid: !error,
     ariaLabelledBy: `${id}${FIELD_ID_SUFFIX.LABEL}`,
     ariaDescribedBy: fieldDescribedBy(id, {hint, error, note}),
-    popupSettings: popupContainer ? {appendTo: popupContainer, popupClass: SELECT_POPUP_CLASS} : undefined,
-    onBlur: () => onBlur?.()
+    popupSettings: popupContainer ? {appendTo: popupContainer, popupClass: `${SELECT_POPUP_CLASS} ${popupMarker}`} : undefined,
+    onBlur: () => {
+      close();
+      onBlur?.();
+    }
   };
 
   return (
-    <div ref={setField} className="nhsn-link__ds-select-field">
+    <div
+      ref={setField}
+      className="nhsn-link__ds-select-field"
+      onKeyDownCapture={event => {
+        if (!open && !disabled && !event.altKey && DROPDOWN_OPEN_KEYS.includes(event.key)) {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen(true);
+        } else if (event.key === 'Enter' && highlighted) {
+          event.preventDefault();
+          event.stopPropagation();
+          choose(highlighted);
+          close();
+        }
+      }}
+    >
       <FieldFrame id={id} label={label} required={required} hideLabel={hideLabel} info={info} hint={hint} error={error} note={note}>
         <DropDownList
           {...shared}
           data={options}
           defaultItem={placeholder ? {[OPTION_KEY]: '', [OPTION_TEXT]: placeholder} : undefined}
-          onChange={event => choose(event.value as SelectOption<T> | null)}
+          opened={open}
+          onOpen={() => setOpen(true)}
+          onClose={close}
+          onChange={event => {
+            const option = event.value as Option | null;
+            const source = event.syntheticEvent as unknown as KeyboardEvent | undefined;
+            if (source?.type === 'keydown' && source.key !== 'Enter') {
+              setHighlighted(option);
+              return;
+            }
+            choose(option);
+          }}
         />
       </FieldFrame>
     </div>
