@@ -115,7 +115,7 @@ export function creditOf(status: RubricResultStatus, warningCredit?: number | nu
 
 /** The service's own numbers for a row win over the ones worked out here, which only explain them. */
 const withService = (row: ScoreRow, entry?: IRubricScoreBreakdown): ScoreRow => !entry ? row : {
-  ...row, status: entry.status, counted: entry.earned != null, earned: entry.earned ?? 0, weight: entry.weight ?? row.weight
+  ...row, status: entry.status, counted: entry.earnedWeight != null, earned: entry.earnedWeight ?? 0, weight: entry.weight ?? row.weight
 };
 
 /** The rows of the score: a dimension or a check each, with its status and, for numeric scoring, its points. */
@@ -237,7 +237,12 @@ export class RubricDryRunV2Component {
   protected readonly rollupInfo = computed(() => this.text.rollupInfo(this.passFail() ? 'pass-fail' : this.policy()?.rollup, this.byDimension()));
   protected readonly totals = computed(() => {
     const counted = this.scoreRows().filter(row => row.counted);
-    return { earned: round(counted.reduce((s, r) => s + r.earned, 0)), weight: counted.reduce((s, r) => s + r.weight, 0) };
+    // the service's own totals win; the rows' sums only stand in for them
+    const score = this.result()?.score;
+    return {
+      earned: score?.totalEarnedWeight ?? round(counted.reduce((s, r) => s + r.earned, 0)),
+      weight: score?.totalWeight ?? counted.reduce((s, r) => s + r.weight, 0)
+    };
   });
   protected readonly gauge = computed(() => {
     const thresholds = this.policy()?.thresholds;
@@ -249,7 +254,7 @@ export class RubricDryRunV2Component {
       const angle = percent / 100 * 2 * Math.PI - Math.PI / 2;
       return { x1: 80 + 51 * Math.cos(angle), y1: 80 + 51 * Math.sin(angle), x2: 80 + 73 * Math.cos(angle), y2: 80 + 73 * Math.sin(angle) };
     };
-    const value = this.result()?.score?.value;
+    const value = this.result()?.score?.valueInPercentage;
     return {
       value,
       dash: `${(2 * Math.PI * 62 * (value ?? 0) / 100).toFixed(2)} ${(2 * Math.PI * 62).toFixed(2)}`,

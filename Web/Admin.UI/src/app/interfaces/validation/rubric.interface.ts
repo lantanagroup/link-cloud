@@ -403,13 +403,13 @@ export interface IRubricFinding {
   overriddenSeverity?: RubricSeverity;
 }
 
-/** A row of a numeric score: `earned` is absent for an inconclusive row, which is not counted. */
+/** A row of a numeric score: `earnedWeight` is absent for an inconclusive row, which is not counted. */
 export interface IRubricScoreBreakdown {
   checkId?: string;
   dimension?: RubricDimension;
   weight?: number;
   status: RubricResultStatus;
-  earned?: number;
+  earnedWeight?: number;
 }
 
 /** What running a version against a sample found. A dry run saves none of it but the outcome. */
@@ -423,8 +423,12 @@ export interface IRubricRunResult {
     byDimension?: Partial<Record<RubricDimension, RubricResultStatus>>;
     /** The outcome of each check, under the check scorecard. */
     byCheck?: Record<string, RubricResultStatus>;
-    /** Numeric scoring only: the 0-100 score, absent when nothing could be scored. */
-    value?: number;
+    /** Numeric scoring only: the weight of the checks that counted, absent when nothing could be scored. */
+    totalWeight?: number;
+    /** Numeric scoring only: the points those checks earned, absent when nothing could be scored. */
+    totalEarnedWeight?: number;
+    /** Numeric scoring only: totalEarnedWeight ÷ totalWeight × 100, absent when nothing could be scored. */
+    valueInPercentage?: number;
     /** Numeric scoring only: one row per check or per dimension, the biggest loss first. */
     breakdown?: IRubricScoreBreakdown[];
   };

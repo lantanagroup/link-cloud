@@ -67,6 +67,13 @@ describe('dry run v2 scoring', () => {
     expect(dims.find(d => d.dimension === 'CURRENCY')).toEqual(jasmine.objectContaining({ checks: 0, percent: undefined }));
   });
 
+  it('takes a row\'s points from the service\'s breakdown when it gives them', () => {
+    const def = definition('piqi-dimension-score', { warningCredit: 0.5 });
+    const scored = { ...result, score: { breakdown: [{ dimension: 'COMPLETENESS' as const, weight: 5, status: 'UNACCEPTABLE' as const, earnedWeight: 2 }] } };
+    const rows = scoreRows(scored, def, checkRows(scored, def));
+    expect(rows.find(row => row.label === 'COMPLETENESS')).toEqual(jasmine.objectContaining({ earned: 2, weight: 5, counted: true }));
+  });
+
   it('groups each check by how it came out', () => {
     expect(checkRows(result, definition('piqi-dimension-status')).map(checkOutcome)).toEqual(['success', 'warning', 'error', 'skipped']);
   });
@@ -87,7 +94,7 @@ describe('RubricDryRunV2Component', () => {
   beforeEach(() => {
     rubrics.getSettings.and.returnValue(of(NUMERIC_SETTINGS));
     rubrics.getVersion.and.returnValue(of(version));
-    rubrics.dryRun.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', value: 65 } }));
+    rubrics.dryRun.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', totalWeight: 20, totalEarnedWeight: 13, valueInPercentage: 65 } }));
     TestBed.configureTestingModule({
       imports: [RubricDryRunV2Component],
       providers: [provideRouter([]), { provide: RubricService, useValue: rubrics },
@@ -103,6 +110,7 @@ describe('RubricDryRunV2Component', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(rubrics.dryRun).toHaveBeenCalledWith('r', '1.0.0', jasmine.objectContaining({ resourceType: 'Bundle' }));
     expect(el.querySelector('.g-val')?.textContent).toContain('65.00');
+    expect(el.querySelector('.formula')?.textContent).withContext('the service\'s totals').toContain('13 ÷ 20 × 100 = 65.00');
     expect(el.querySelector('#rdr-findings .count')?.textContent).toContain('2');
     expect(el.querySelector('.tabs .on')?.textContent).toContain('Errors (1)');
     expect(el.textContent).toContain('All (4)');
@@ -140,7 +148,7 @@ describe('RubricDryRunV2Component testing checks of the editor', () => {
   it('tests only the checks it was given, with the draft policy, and closes', () => {
     const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun', 'testChecks', 'getSettings']);
     rubrics.getSettings.and.returnValue(of(NUMERIC_SETTINGS));
-    rubrics.testChecks.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', value: 0 } }));
+    rubrics.testChecks.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', valueInPercentage: 0 } }));
     const draft = definition('piqi-check-score');
     const close = jasmine.createSpy('close');
     TestBed.configureTestingModule({
