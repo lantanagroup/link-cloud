@@ -17,7 +17,7 @@ export interface PullOutcome {
   usernameHash?: string;
 }
 
-/** The pull depends on the six ids in slot order and the frequency in minutes, or for Cerner the SFTP location and the frequency, as in the BFF. */
+/** The pull depends on the six ids in slot order and the frequency in minutes, as in the BFF. */
 export function pullKey(values: PoiTaskValues): string {
   if (values.vendor === CERNER_VENDOR) {
     return JSON.stringify([

@@ -126,9 +126,7 @@ export interface ApiClient {
   exportPatientList(key: CensusListKey, language: string): Promise<Blob>;
   /** All six lists as one zip of CSV files, header rows as above. */
   exportAllPatientLists(language: string): Promise<Blob>;
-  /** One Cerner census file from the last validation as a CSV; 404 once the validation has expired. */
   exportSftpFile(fileName: string, language: string): Promise<Blob>;
-  /** Every Cerner census file from the last validation as a zip of CSV files. */
   exportAllSftpFiles(language: string): Promise<Blob>;
   listSftpFiles(): Promise<SftpFile[]>;
   testSftpConnection(config: SftpConfig): Promise<ConnectionResult>;

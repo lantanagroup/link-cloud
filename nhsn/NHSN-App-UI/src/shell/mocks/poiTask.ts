@@ -14,7 +14,6 @@ export const MOCK_MISSING_LIST_ID = 'MISSING';
 /** A list id the mock finds with no patients on it. */
 export const MOCK_EMPTY_LIST_ID = 'EMPTY';
 
-/** A username the mock cannot connect with, so a validation reports a failed connection. */
 export const MOCK_BAD_USERNAME = 'bad';
 
 export const MOCK_CERNER_FILES: C.CernerCensusFile[] = [

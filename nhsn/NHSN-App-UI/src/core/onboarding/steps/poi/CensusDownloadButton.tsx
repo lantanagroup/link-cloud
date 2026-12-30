@@ -12,7 +12,6 @@ export interface CensusDownloadButtonProps {
   /** One list as a CSV; leave out for all six lists as a zip. */
   listKey?: CensusListKey;
   size?: ButtonSize;
-  /** Cerner: the files of the last validation instead of the six lists. One file as a CSV when `fileName` is given, otherwise all as a zip. */
   cerner?: boolean;
   fileName?: string;
 }
