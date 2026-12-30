@@ -1,4 +1,3 @@
-import {useQueryClient} from '@tanstack/react-query';
 import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
@@ -6,7 +5,7 @@ import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS, TASK_KEY, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
+import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, TASK_COMPLETE, TASK_IN_PROGRESS, TASK_KEY, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {sha256Hex} from '../../../shared/sha256Hex';
 import {useTaskFooter} from '../../TaskFooterHost';
@@ -64,13 +63,12 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const [frequencyDraft, setFrequencyDraft] = useState<FrequencyDraft>({});
   const [portDraft, setPortDraft] = useState<PortDraft>(undefined);
   const client = useApiClient();
-  const queryClient = useQueryClient();
   const {notifySuccess} = useNotifications();
   const [lastPull, setLastPull] = useState<PullOutcome | null>(() => initialPullOutcome(task));
   const [pulling, setPulling] = useState(false);
   const [lastReview, setLastReview] = useState<ReviewOutcome | null>(() => initialReviewOutcome(task));
-  const unsentReview = useRef<(ReviewOutcome & {usernameHash?: string}) | null>(null);
-  const [reviewUnsent, setReviewUnsent] = useState(false);
+  const reviewRound = useRef<{saved: ReviewOutcome | null; sending: Promise<boolean> | null}>({saved: lastReview, sending: null});
+  const [reviewSaving, setReviewSaving] = useState(false);
   const [reviewFailed, setReviewFailed] = useState(false);
   const [credentials, setCredentials] = useState<SftpCredentials>({username: '', password: ''});
   const [completedValues, setCompletedValues] = useState(() => (task.status === TASK_COMPLETE ? task.values : null));
@@ -105,7 +103,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const ready = isCheckComplete(form.check) && pullFound && review?.answer === CENSUS_ANSWER.VALID;
   const edited = completedValues !== null && pullKey(completedValues) !== valuesKey;
   const {labelKey: statusLabelKey, ...statusChip} = headerStatus({
-    taskStatus: reviewUnsent ? (ready ? TASK_COMPLETE : TASK_IN_PROGRESS) : taskStatus,
+    taskStatus: reviewSaving ? (ready ? TASK_COMPLETE : TASK_IN_PROGRESS) : taskStatus,
     edited,
     ready,
     errorCount: Object.keys(form.check.errors).length
@@ -140,10 +138,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
       const response = await form.autosave.runEvidenceAction(rowVersion => client.pullCensus(rowVersion));
       if (response) {
         setLastPull(outcomeFromResponse(response, valuesKey, new Date().toISOString()));
-        setLastReview(null);
-        unsentReview.current = null;
-        setReviewUnsent(false);
-        setReviewFailed(false);
+        resetReview();
         if (response.allListsFound) {
           notifySuccess(t('poi.census.doneToast'));
         }
@@ -162,10 +157,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
       const response = await form.autosave.runEvidenceAction(rowVersion => client.validateCernerCensus(credentials, rowVersion));
       if (response) {
         setLastPull(outcomeFromCernerResponse(response, valuesKey, new Date().toISOString(), usernameHash));
-        setLastReview(null);
-        unsentReview.current = null;
-        setReviewUnsent(false);
-        setReviewFailed(false);
+        resetReview();
         if (response.allFilesRead) {
           notifySuccess(t('poi.cerner.doneToast'));
         }
@@ -180,59 +172,54 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const changeCredentials = (next: SftpCredentials) => {
     setCredentials(next);
     setLastPull(null);
+    resetReview();
+  };
+
+  const resetReview = () => {
+    reviewRound.current = {saved: null, sending: null};
     setLastReview(null);
-    if (unsentReview.current) {
-      unsentReview.current = null;
-      setReviewUnsent(false);
-      void queryClient.invalidateQueries({queryKey: ONBOARDING_TASKS_QUERY_KEY});
-    }
+    setReviewSaving(false);
+    setReviewFailed(false);
   };
 
   const answerReview = (answer: ReviewAnswer) => {
-    unsentReview.current = {valuesKey, answer, usernameHash: pull?.usernameHash};
-    setLastReview(unsentReview.current);
-    setReviewUnsent(true);
+    const round = reviewRound.current;
+    const sent = {valuesKey, answer};
+    const values = form.values;
+    setLastReview(sent);
+    setReviewSaving(true);
     setReviewFailed(false);
-    queryClient.setQueryData<OnboardingTaskState[]>(ONBOARDING_TASKS_QUERY_KEY, tasks =>
-      tasks?.map(state => (state.key === POI_TASK ? {...state, status: answer === CENSUS_ANSWER.VALID ? TASK_COMPLETE : TASK_IN_PROGRESS} : state))
-    );
-    if (answer === CENSUS_ANSWER.VALID) {
-      setCompletedValues(form.values);
-      notifySuccess(t('poi.review.doneToast'));
-    }
-  };
-
-  /** False means stay: the answer is still held here, and leaving again retries it. */
-  const sendReview = async (): Promise<boolean> => {
-    const unsent = unsentReview.current;
-    const stopped = status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked;
-    if (!unsent || unsent.valuesKey !== valuesKey || stopped) {
-      return true;
-    }
-    unsentReview.current = null;
-    try {
-      if (await form.autosave.runEvidenceAction(rowVersion => client.reviewCensus(unsent.answer, rowVersion, unsent.usernameHash))) {
-        setReviewUnsent(false);
-        return true;
-      }
-    } catch {
-      setReviewFailed(true);
-    }
-    unsentReview.current = unsent;
-    return false;
+    const sending: Promise<boolean> = form.autosave
+      .runEvidenceAction(rowVersion => client.reviewCensus(answer, rowVersion, pull?.usernameHash))
+      .then(response => response !== null, () => false)
+      .then(saved => {
+        if (saved) {
+          round.saved = sent;
+        }
+        if (reviewRound.current === round && round.sending === sending) {
+          round.sending = null;
+          setReviewSaving(false);
+          if (!saved) {
+            setLastReview(round.saved);
+            setReviewFailed(true);
+          } else if (answer === CENSUS_ANSWER.VALID) {
+            setCompletedValues(values);
+            notifySuccess(t('poi.review.doneToast'));
+          }
+        }
+        return saved;
+      });
+    round.sending = sending;
   };
 
   /** A bad value never holds the user here: it isn't saved, and the autosave backup brings the edits back. */
   const leave = async () => {
     if (form.hasBlockingErrors) {
-      if (reviewUnsent) {
-        void queryClient.invalidateQueries({queryKey: ONBOARDING_TASKS_QUERY_KEY});
-      }
       return true;
     }
-    return (await form.leave()) && (await sendReview());
+    return (await reviewRound.current.sending) !== false && (await form.leave());
   };
-  useLeaveGuard(leave, isUnsaved(status) || reviewUnsent);
+  useLeaveGuard(leave, isUnsaved(status) || reviewSaving);
 
   const focusAfterUndo = useFocusAfterUndo(form.rootRef);
 
