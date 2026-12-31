@@ -42,6 +42,10 @@ function Probe({leave, dirty = false}: {leave?: () => Promise<boolean>; dirty?: 
       <p>route:{router.route.id}</p>
       <RouteLink to={{id: ROUTE_ID.FACILITY}}>Facility link</RouteLink>
       {leave && <Guard leave={leave} dirty={dirty} />}
+      <div data-testid="page-box" />
+      <div className="nhsn-link__task-layout-rail">
+        <div data-testid="rail-box" />
+      </div>
     </>
   );
 }
@@ -69,6 +73,7 @@ function renderRouter(history: HistoryAdapter, baseUrl: string, options: SetupOp
   const onDirtyChange = vi.fn();
   const handle = createRef<RouterHandle>();
   render(
+    <div className="nhsn-link">
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
@@ -84,6 +89,7 @@ function renderRouter(history: HistoryAdapter, baseUrl: string, options: SetupOp
         </NotificationProvider>
       </ApiClientProvider>
     </QueryClientProvider>
+    </div>
   );
   return {queryClient, onRouteChange, onDirtyChange, handle};
 }
@@ -230,5 +236,65 @@ describe('RouterProvider in hash routing (the embed default)', () => {
 
     await showsRoute(ROUTE_ID.DASHBOARD);
     expect(screen.getByRole('link', {name: 'Facility link'}).getAttribute('href')).toBe('#/onboarding/facility');
+  });
+});
+
+describe('RouterProvider scroll position', () => {
+  const scrolledDown = async (options: SetupOptions = {}) => {
+    const rendered = setup(`${BASE}/onboarding`, options);
+    await showsRoute(ROUTE_ID.DASHBOARD);
+    const page = screen.getByTestId('page-box');
+    const rail = screen.getByTestId('rail-box');
+    page.scrollTop = 400;
+    rail.scrollTop = 80;
+    return {...rendered, page, rail};
+  };
+
+  it('opens the next screen at the top, leaving the task list where it was', async () => {
+    const {page, rail} = await scrolledDown();
+
+    await act(async () => void (await router.navigate({to: {id: ROUTE_ID.FACILITY}})));
+
+    expect(page.scrollTop).toBe(0);
+    expect(rail.scrollTop).toBe(80);
+  });
+
+  it('opens at the top after Back', async () => {
+    const {history, page} = await scrolledDown();
+    await act(async () => void (await router.navigate({to: {id: ROUTE_ID.FACILITY}})));
+    page.scrollTop = 400;
+
+    act(() => history.go(-1));
+
+    await showsRoute(ROUTE_ID.DASHBOARD);
+    expect(page.scrollTop).toBe(0);
+  });
+
+  it('stays where it is when the screen does not change', async () => {
+    const {page} = await scrolledDown();
+
+    await act(async () => void (await router.navigate({to: {id: ROUTE_ID.DASHBOARD}})));
+
+    expect(page.scrollTop).toBe(400);
+  });
+
+  it('stays where it is when the move is blocked', async () => {
+    const {page} = await scrolledDown({leave: () => Promise.resolve(false)});
+
+    await act(async () => void (await router.navigate({to: {id: ROUTE_ID.FACILITY}})));
+
+    expect(page.scrollTop).toBe(400);
+  });
+
+  it('brings the app back into view when the page around it has scrolled past its top', async () => {
+    const scrollIntoView = vi.fn();
+    const {page} = await scrolledDown();
+    const root = page.closest('.nhsn-link') as HTMLElement;
+    root.scrollIntoView = scrollIntoView;
+    vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({top: -200} as DOMRect);
+
+    await act(async () => void (await router.navigate({to: {id: ROUTE_ID.FACILITY}})));
+
+    expect(scrollIntoView).toHaveBeenCalled();
   });
 });
