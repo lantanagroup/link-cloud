@@ -19,6 +19,7 @@ export function ConnectionTestSection({
   tested,
   testing,
   cancelled,
+  cancelledTooLate,
   canTest,
   blockedReason,
   onTest,
@@ -41,6 +42,9 @@ export function ConnectionTestSection({
       title={t('server.test.title')}
       description={t('server.test.body')}
       info={<Tooltip label={t('server.moreAbout', {field: t('server.test.title')})} text={t('server.test.info')} />}>
+      {showResult && cancelledTooLate && outcome && (
+        <Alert tone={ALERT_TONE.INFO} title={t('server.test.tooLate')} body={t('server.test.tooLateBody')} />
+      )}
       {passed && (
         <Alert
           tone={ALERT_TONE.SUCCESS}

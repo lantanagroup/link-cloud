@@ -2,6 +2,8 @@ using System.Text.Json;
 using FluentAssertions;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Entities;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
@@ -26,6 +28,8 @@ public class OnboardingTaskServiceDetailsTests
         .Options;
 
     private readonly Mock<INhsnUserContext> _userContext = new();
+    private readonly Mock<IFacilityWriteLock> _writeLock = new();
+    private readonly Mock<IFacilityAdministrationService> _administration = new();
     private readonly Mock<IOnboardingTaskHandler> _facility = Handler(OnboardingTaskKey.Facility);
     private readonly Mock<IOnboardingTaskHandler> _server = Handler(OnboardingTaskKey.Server);
     private readonly Mock<IOnboardingTaskHandler> _hsloc = Handler(OnboardingTaskKey.Hsloc);
@@ -93,6 +97,29 @@ public class OnboardingTaskServiceDetailsTests
         await act.Should().ThrowAsync<LinkServiceException>();
     }
 
+    [Fact]
+    public async Task TestServerConnection_RecordsTheTest_AndKeepsTheDataHash()
+    {
+        var row = TaskRows.InProgress(OnboardingTaskKey.Server, dataHash: "H-saved", draftJson: DraftJson);
+        row.RowVersion = [1, 2, 3];
+        await SeedAsync(TaskRows.Complete(OnboardingTaskKey.Facility), row);
+        _userContext.Setup(u => u.IsFacilityAdmin).Returns(true);
+        _server.Setup(h => h.EvaluateDraft(DraftJson)).Returns(Evaluation(DraftJson, new ServerTaskValues { FhirServerBaseUrl = "https://draft" }));
+        _writeLock.Setup(l => l.AcquireAsync(TaskRows.FacilityId, It.IsAny<CancellationToken>())).ReturnsAsync(Mock.Of<IFacilityWriteLockHandle>());
+        _administration.Setup(a => a.TestFhirConnectionAsync("https://draft", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ConnectionResult { Success = true, MessageKey = "ok" });
+
+        var before = await CreateService().GetTaskAsync(OnboardingTaskKey.Server);
+        var tested = await CreateService().TestServerConnectionAsync([1, 2, 3]);
+        var after = await CreateService().GetTaskAsync(OnboardingTaskKey.Server);
+
+        before.DataHash.Should().Be("H-saved");
+        before.Evidence.ConnectionTest.Should().BeNull();
+        tested.DataHash.Should().Be("H-saved");
+        after.DataHash.Should().Be("H-saved");
+        after.Evidence.ConnectionTest!.Success.Should().BeTrue();
+    }
+
     private static Mock<IOnboardingTaskHandler> Handler(OnboardingTaskKey key)
     {
         var handler = new Mock<IOnboardingTaskHandler>();
@@ -100,9 +127,9 @@ public class OnboardingTaskServiceDetailsTests
         return handler;
     }
 
-    private static TaskEvaluation Evaluation(string json) => new()
+    private static TaskEvaluation Evaluation(string json, object? values = null) => new()
     {
-        Values = new object(),
+        Values = values ?? new object(),
         ValuesJson = JsonDocument.Parse(json).RootElement.Clone(),
         Errors = new Dictionary<string, string[]>(),
         IsMissingRequired = false,
@@ -124,9 +151,9 @@ public class OnboardingTaskServiceDetailsTests
             store,
             new OnboardingResetEffects(store, Mock.Of<IReportGateway>(), Mock.Of<IOnboardingCompletionService>(), Mock.Of<IMrnIntakeService>()),
             _userContext.Object,
-            Mock.Of<IFacilityWriteLock>(),
+            _writeLock.Object,
             [_facility.Object, _server.Object, _hsloc.Object],
-            Mock.Of<IFacilityAdministrationService>(),
+            _administration.Object,
             Mock.Of<IPatientListGateway>(),
             Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),

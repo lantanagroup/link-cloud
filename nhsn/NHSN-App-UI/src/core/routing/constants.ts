@@ -98,3 +98,5 @@ export const HOST_ATTRIBUTE = {
 export const DEFAULT_EMBED_BASE_URL = '/nhsnlink';
 export const DEFAULT_API_BASE_URL = '/api';
 export const ROOT_BASE_URL = '/';
+export const APP_ROOT_SELECTOR = '.nhsn-link';
+export const KEEPS_SCROLL_SELECTOR = '.nhsn-link__task-layout-rail';

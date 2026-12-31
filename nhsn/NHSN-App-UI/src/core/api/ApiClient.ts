@@ -80,7 +80,7 @@ export interface ApiClient {
     rowVersion: string | null,
     options?: {keepalive?: boolean}
   ): Promise<TaskSaved>;
-  /** A failed test resolves with `result.success` false; an aborted one is not recorded by the BFF. */
+  /** A failed test resolves with `result.success` false; an aborted one may already have been recorded by the BFF, which moves the RowVersion. */
   testServerConnection(rowVersion: string | null, signal?: AbortSignal): Promise<ConnectionTestResponse>;
   /** Pulls the census for the saved list ids. A list that can't be read resolves with `allListsFound` false. */
   pullCensus(rowVersion: string | null): Promise<CensusPullResponse>;

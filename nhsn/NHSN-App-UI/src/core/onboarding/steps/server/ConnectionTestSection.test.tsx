@@ -32,6 +32,7 @@ function renderSection(outcome: ConnectionOutcome) {
       tested
       testing={false}
       cancelled={false}
+      cancelledTooLate={false}
       canTest
       onTest={vi.fn()}
       onCancel={vi.fn()}

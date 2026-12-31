@@ -3,7 +3,7 @@ import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import {afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi} from 'vitest';
-import {MockApiClient} from '../../../../shell/mocks/MockApiClient';
+import {mockDataHash, MockApiClient} from '../../../../shell/mocks/MockApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID} from '../../../routing/constants';
@@ -41,7 +41,7 @@ function task(
   evidence: Evidence = {},
   status: TaskDisplayStatus = 'InProgress'
 ): ServerStepProps['task'] {
-  return {key: SERVER_TASK, status, rowVersion, values, evidence};
+  return {key: SERVER_TASK, status, rowVersion, dataHash: mockDataHash(values), values, evidence};
 }
 
 function renderStep(
@@ -548,7 +548,7 @@ describe('ServerStep', () => {
     await user.click(cancel);
 
     expect(await screen.findByText('Test cancelled')).toBeTruthy();
-    expect(screen.getByText('Test cancelled. Nothing was changed.')).toBeTruthy();
+    expect(await screen.findByText('Test cancelled. Nothing was changed.', undefined, {timeout: 3000})).toBeTruthy();
     expect(screen.queryByText('Testing the connection…')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Test Connection again'}));
     expect((await client.getOnboardingTask(SERVER_TASK)).evidence.connectionTest).toBeFalsy();
@@ -556,6 +556,208 @@ describe('ServerStep', () => {
     await user.click(screen.getByRole('button', {name: 'Test Connection again'}));
     expect(await screen.findByText('Connection Successful')).toBeTruthy();
     expect(screen.queryByText('Test cancelled')).toBeNull();
+  });
+
+  it('shows the recorded result when the test had finished before the cancel arrived', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const {rowVersion} = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const recordTest = client.testServerConnection.bind(client);
+    holdNextTest(client);
+    const {onSaved} = renderStep(READY, rowVersion, client);
+
+    await user.click(screen.getByRole('button', {name: 'Test Connection'}));
+    await recordTest(rowVersion);
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+
+    expect(await screen.findByText('Connection Successful')).toBeTruthy();
+    expect(screen.getByText('Too late to cancel')).toBeTruthy();
+    expect(screen.getByText('Too late to cancel. The test had already finished.')).toBeTruthy();
+    await waitFor(() =>
+      expect(onSaved).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({key: SERVER_TASK, status: 'Complete'})]))
+    );
+    expect((await client.getOnboardingTask(SERVER_TASK)).status).toBe('Complete');
+    expect(screen.queryByText('Test cancelled')).toBeNull();
+    expect(screen.queryByText('Test cancelled. Nothing was changed.')).toBeNull();
+  });
+
+  it('notices a test recorded just after the cancel, without waiting for an edit', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const {rowVersion} = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const recordTest = client.testServerConnection.bind(client);
+    const readTask = client.getOnboardingTask.bind(client);
+    holdNextTest(client);
+    renderStep(READY, rowVersion, client);
+    await user.click(screen.getByRole('button', {name: 'Test Connection'}));
+    const read = vi.spyOn(client, 'getOnboardingTask').mockImplementationOnce(async key => {
+      const before = await readTask(key);
+      await recordTest(rowVersion);
+      return before;
+    });
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+
+    expect(await screen.findByText('Too late to cancel', undefined, {timeout: 3000})).toBeTruthy();
+    expect(screen.queryByText('Test cancelled. Nothing was changed.')).toBeNull();
+    read.mockRestore();
+    await waitFor(async () => expect((await client.getOnboardingTask(SERVER_TASK)).status).toBe('Complete'));
+  });
+
+  it('does not take an earlier failed test for the cancelled one when the checks after the cancel fail', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const {rowVersion} = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const recordTest = client.testServerConnection.bind(client);
+    const readTask = client.getOnboardingTask.bind(client);
+    vi.spyOn(client, 'testServerConnection').mockImplementationOnce(async version => {
+      const passed = await recordTest(version);
+      return {...passed, result: {success: false, messageKey: 'fhirServerInfo.messages.testFailure'}};
+    });
+    renderStep(READY, rowVersion, client);
+    await user.click(screen.getByRole('button', {name: 'Test Connection'}));
+    expect(await screen.findByText('Connection Unsuccessful')).toBeTruthy();
+
+    holdNextTest(client);
+    const read = vi
+      .spyOn(client, 'getOnboardingTask')
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockImplementation(async key => {
+        const saved = await readTask(key);
+        return {...saved, evidence: {connectionTest: {success: false, testedOn: '2026-12-18T09:00:00Z', isCurrent: true}}};
+      });
+    await user.click(await screen.findByRole('button', {name: 'Test Connection again'}));
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+    await screen.findByText('Test cancelled. Nothing was changed.', undefined, {timeout: 3000});
+    expect(read).toHaveBeenCalledTimes(2);
+
+    await user.click(screen.getByRole('button', {name: 'Increase Max Concurrent Requests'}));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3), {timeout: 4000});
+
+    expect(screen.getByText('Test cancelled')).toBeTruthy();
+    expect(screen.queryByText('Too late to cancel')).toBeNull();
+  });
+
+  it('completes a task whose passed test was recorded without the save that follows it, on Next', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const draft = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const {rowVersion} = await client.testServerConnection(draft.rowVersion);
+    const save = vi.spyOn(client, 'saveOnboardingTask');
+    renderStep(READY, rowVersion, client, PASSED(true), 'InProgress');
+
+    await user.click(screen.getByRole('button', {name: /^Next/}));
+
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalled());
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('saves the next edit after a cancel that came too late, and shows the test that completed the task', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const {rowVersion} = await client.saveOnboardingTask(SERVER_TASK, {...READY, maxRetries: 9}, null);
+    const recordTest = client.testServerConnection.bind(client);
+    holdNextTest(client);
+    const {onSaved} = renderStep({...READY, maxRetries: 9}, rowVersion, client);
+
+    await user.click(screen.getByRole('button', {name: 'Test Connection'}));
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+    await screen.findByText('Test cancelled. Nothing was changed.', undefined, {timeout: 3000});
+    await recordTest(rowVersion);
+
+    const retries = screen.getByRole('spinbutton', {name: /Max Retries/});
+    await user.clear(retries);
+    await user.type(retries, '8');
+    await user.tab();
+
+    expect(await screen.findByText('Connection Successful', undefined, {timeout: 4000})).toBeTruthy();
+    expect(screen.getByText('Too late to cancel')).toBeTruthy();
+    expect(screen.queryByText('Test cancelled')).toBeNull();
+    expect(screen.queryByText('Run the connection test')).toBeNull();
+    expect(screen.queryByText('This task was changed in another tab or by another person.')).toBeNull();
+    expect(onSaved).toHaveBeenLastCalledWith(expect.arrayContaining([expect.objectContaining({key: SERVER_TASK, status: 'Complete'})]));
+    expect((await client.getOnboardingTask(SERVER_TASK)).values?.maxRetries).toBe(8);
+  });
+
+  it('sends no test when a changed URL is cancelled at once, and asks for one again on return', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const draft = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const {rowVersion} = await client.testServerConnection(draft.rowVersion);
+    const test = vi.spyOn(client, 'testServerConnection');
+    const {unmount} = renderStep(READY, rowVersion, client, PASSED(true), 'Complete');
+
+    const url = screen.getByRole('textbox', {name: /FHIR Server Base URL/});
+    await user.clear(url);
+    await user.paste('https://changed.example.org/R4');
+    const save = client.saveOnboardingTask.bind(client);
+    let release: () => void = () => undefined;
+    const released = new Promise<void>(resolve => (release = resolve));
+    vi.spyOn(client, 'saveOnboardingTask').mockImplementationOnce(async (...args) => {
+      await released;
+      return save(...args);
+    });
+    await user.click(screen.getByRole('button', {name: 'Test Connection again'}));
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+    release();
+
+    expect(await screen.findByText('Test cancelled')).toBeTruthy();
+    expect(screen.queryByText('Connection Successful')).toBeNull();
+    expect(test).not.toHaveBeenCalled();
+    unmount();
+
+    const saved = await client.getOnboardingTask(SERVER_TASK);
+    expect(saved.values?.fhirServerBaseUrl).toBe('https://changed.example.org/R4');
+    expect(saved.status).not.toBe('Complete');
+    renderStep(saved.values ?? undefined, saved.rowVersion, client, saved.evidence, saved.status);
+
+    expect(screen.getByText(/^Re-check: /)).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Test Connection again'})).toBeTruthy();
+    expect(screen.queryByText('Connection Successful')).toBeNull();
+  });
+
+  it('says it was too late when a re-test had already passed again, until the next test', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const draft = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const {rowVersion} = await client.testServerConnection(draft.rowVersion);
+    const recordTest = client.testServerConnection.bind(client);
+    holdNextTest(client);
+    renderStep(READY, rowVersion, client, PASSED(true), 'Complete');
+
+    await user.click(screen.getByRole('button', {name: 'Test Connection again'}));
+    await recordTest(rowVersion);
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+
+    expect(await screen.findByText('Too late to cancel')).toBeTruthy();
+    expect(screen.getByText('Connection Successful')).toBeTruthy();
+    expect(screen.queryByText('Re-test cancelled. Your earlier passed test still stands.')).toBeNull();
+
+    await user.click(screen.getByRole('button', {name: 'Test Connection again'}));
+    expect(await screen.findByText('Connection test passed.')).toBeTruthy();
+    expect(screen.queryByText('Too late to cancel')).toBeNull();
+  });
+
+  it('says it was too late when the result had arrived and was being saved', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const {rowVersion} = await client.saveOnboardingTask(SERVER_TASK, READY, null);
+    const save = client.saveOnboardingTask.bind(client);
+    let release: () => void = () => undefined;
+    const released = new Promise<void>(resolve => (release = resolve));
+    const saving = vi.spyOn(client, 'saveOnboardingTask').mockImplementationOnce(async (...args) => {
+      await released;
+      return save(...args);
+    });
+    renderStep(READY, rowVersion, client);
+
+    await user.click(screen.getByRole('button', {name: 'Test Connection'}));
+    await waitFor(() => expect(saving).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', {name: 'Cancel test'}));
+    release();
+
+    expect(await screen.findByText('Too late to cancel')).toBeTruthy();
+    expect(screen.getByText('Connection Successful')).toBeTruthy();
   });
 
   it('keeps an earlier passed test when a re-test is cancelled', async () => {
@@ -570,7 +772,7 @@ describe('ServerStep', () => {
     expect(screen.queryByText('Connection Successful')).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Cancel test'}));
 
-    expect(await screen.findByText('Re-test cancelled. Your earlier passed test still stands.')).toBeTruthy();
+    expect(await screen.findByText('Re-test cancelled. Your earlier passed test still stands.', undefined, {timeout: 3000})).toBeTruthy();
     expect(screen.getByText('Connection Successful')).toBeTruthy();
     expect(screen.queryByText('Test cancelled')).toBeNull();
   });

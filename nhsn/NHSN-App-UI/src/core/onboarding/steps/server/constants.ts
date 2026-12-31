@@ -98,3 +98,6 @@ const SERVER_ERROR_MESSAGES: Record<string, Partial<Record<string, ErrorMessageK
 export function serverErrorMessage(path: string, code: string): ErrorMessageKey | undefined {
   return SERVER_ERROR_MESSAGES[path]?.[code];
 }
+
+/** Long enough for the BFF to finish recording a test it was already saving when the cancel arrived. */
+export const CANCEL_RECHECK_MS = 500;
