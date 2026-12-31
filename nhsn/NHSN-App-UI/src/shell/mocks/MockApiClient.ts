@@ -137,7 +137,7 @@ export class MockApiClient implements ApiClient {
   private writeTaskRow(task: C.OnboardingTaskKey, row: MockTaskRow): C.TaskSaved {
     const rows = {...this.readTaskRows(), [task]: row};
     window.localStorage.setItem(this.tasksKey, JSON.stringify(rows));
-    return {rowVersion: mockRowVersion(row.version), tasks: mockTaskStates(rows)};
+    return {rowVersion: mockRowVersion(row.version), dataHash: mockDataHash(row.values), tasks: mockTaskStates(rows)};
   }
 
   // Mirrors the BFF: a version for a missing row, or a missing version for an existing row, is a 412.
@@ -181,6 +181,7 @@ export class MockApiClient implements ApiClient {
       key: task,
       status: state?.status ?? 'Ready',
       rowVersion: row ? mockRowVersion(row.version) : null,
+      dataHash: row ? mockDataHash(row.values) : null,
       values: (task === 'Poi'
         ? {...(row?.values as object), vendor: this.storedVendor()}
         : (row?.values ?? (task === 'Test' || task === 'Status' ? null : {}))) as C.OnboardingTaskDetail<K>['values'],
@@ -226,7 +227,7 @@ export class MockApiClient implements ApiClient {
       : {success: false, messageKey: 'fhirServerInfo.messages.invalidBaseUrl', simulated: true};
     const values = (row?.values ?? {}) as C.ServerTaskValues;
     const connectionTest: MockConnectionTest = {success: result.success, testedOn: new Date().toISOString(), valuesKey: connectionKey(values)};
-    const saved = this.writeTaskRow(SERVER_TASK, {...bumped(row), connectionTest, status: mockServerStatus(values, connectionTest)});
+    const saved = this.writeTaskRow(SERVER_TASK, {...bumped(row), connectionTest});
     return {...saved, result};
   }
 
@@ -914,6 +915,10 @@ function patients(count: number): C.CensusPatient[] {
 function bumped(row: MockTaskRow | undefined): MockTaskRow {
   const current: MockTaskRow = row ?? {version: 0, status: TASK_IN_PROGRESS};
   return {...current, version: current.version + 1};
+}
+
+export function mockDataHash(values: unknown): string | null {
+  return values === undefined ? null : JSON.stringify(values);
 }
 
 function mockRowVersion(version: number): string {

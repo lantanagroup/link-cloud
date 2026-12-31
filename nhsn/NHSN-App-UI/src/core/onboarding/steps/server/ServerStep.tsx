@@ -1,6 +1,5 @@
 import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {useApiClient} from '../../../api/ApiClientContext';
 import type {OnboardingTaskState, ServerTaskValues} from '../../../api/contracts';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
@@ -39,15 +38,15 @@ import {
 import {headerStatus} from '../../tasks/headerStatus';
 import {ConnectionTestSection} from './ConnectionTestSection';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
-import {changedFields, connectionKey, initialOutcome, recheckReason} from './connection';
+import {changedFields, recheckReason} from './connection';
 import {lagScreenErrors} from './lag';
-import type {ConnectionOutcome, LagDraft, ServerStepProps} from './types';
+import type {LagDraft, ServerStepProps} from './types';
+import {useConnectionTest} from './useConnectionTest';
 import './ServerStep.css';
 
 export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onUploadWorksheet}: ServerStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
-  const client = useApiClient();
   const {notifySuccess, notifyError, notifyInfo, dismissActions} = useNotifications();
   const revertTask = useRevertTask(SERVER_TASK);
   const [expertsOpen, setExpertsOpen] = useState(false);
@@ -63,6 +62,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
       }
     }
     onSaved(tasks);
+    void connection.checkAfterSave();
   };
 
   const [lagDraft, setLagDraft] = useSessionState<LagDraft>(`${LAG_DRAFT_KEY_PREFIX}${facilityId}`, {});
@@ -76,19 +76,16 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
     task: SERVER_TASK,
     initialValues: task.values,
     rowVersion: task.rowVersion,
+    dataHash: task.dataHash,
     onSaved: handleSaved,
     screenErrors: lagScreenErrors(lagDraft),
     errorMessage
   });
-  const [testing, setTesting] = useState(false);
-  const [cancelled, setCancelled] = useState(false);
-  const testRun = useRef<AbortController | null>(null);
-  const [lastTest, setLastTest] = useState<ConnectionOutcome | null>(() => initialOutcome(task));
+  const connection = useConnectionTest(task, form);
+  const {key, lastTest, outcome, testPassed, testing, cancelled, cancelledTooLate} = connection;
 
   const {values, check} = form;
   useLeaveGuard(form.leave, isUnsaved(form.autosave.status.kind));
-  const key = connectionKey(values);
-  const outcome = lastTest?.valuesKey === key ? lastTest : null;
   const recheck = recheckReason(lastTest, key, values.fhirServerBaseUrl);
   const complete = isCheckComplete(check);
   const issues = new Set([...Object.keys(check.errors), ...check.missing]).size;
@@ -98,7 +95,6 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
   const changed = completedValues ? changedFields(values, completedValues) : [];
   const edited = changed.length > 0 || (completedValues !== null && Object.keys(lagDraft).length > 0);
   const errorCount = Object.keys(check.errors).length;
-  const testPassed = outcome?.success === true;
   const ready = complete && testPassed;
   const {labelKey, ...chip} = headerStatus({taskStatus, edited, ready, errorCount});
 
@@ -157,38 +153,6 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
     lag.onCommit(duration);
   };
 
-  const runTest = async () => {
-    const run = new AbortController();
-    testRun.current = run;
-    setTesting(true);
-    setCancelled(false);
-    const tested = () => ({valuesKey: key, url: values.fhirServerBaseUrl, testedOn: new Date().toISOString()});
-    try {
-      const response = await form.autosave.runEvidenceAction(rowVersion => {
-        run.signal.throwIfAborted();
-        return client.testServerConnection(rowVersion, run.signal);
-      });
-      if (response) {
-        setLastTest({...tested(), success: response.result.success, messageKey: response.result.messageKey, detail: response.result.detail});
-        if (response.result.success) {
-          notifySuccess(t('server.test.passedToast'));
-        } else {
-          notifyInfo(t('server.test.failedToast'));
-        }
-      }
-    } catch {
-      if (run.signal.aborted) {
-        setCancelled(!testPassed);
-        notifySuccess(t(testPassed ? 'server.test.retestCancelledToast' : 'server.test.cancelledToast'));
-      } else {
-        setLastTest({...tested(), success: false, requestFailed: true});
-        notifyInfo(t('server.test.failedToast'));
-      }
-    } finally {
-      setTesting(false);
-    }
-  };
-
   const goTo = async (id: RouteId) => {
     if (await form.leave()) {
       void navigate({to: {id}});
@@ -198,6 +162,13 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
   // Breaking a completed task locks Step 2 again.
   const backToHome = !ready && (completedValues !== null || lastTest?.success === true);
   const {nextRoute, ...nextLabels} = useNextTask(TASK_KEY.SERVER, !backToHome);
+
+  const completeAndGoNext = async () => {
+    if (taskStatus !== TASK_COMPLETE) {
+      await form.autosave.saveNow({force: true});
+    }
+    await goTo(nextRoute);
+  };
 
   const goNext = () => {
     if (issues > 0) {
@@ -210,7 +181,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
         notifyInfo(t('server.footer.runTestToast'));
       }
     } else {
-      void goTo(nextRoute);
+      void completeAndGoNext();
     }
   };
 
@@ -319,10 +290,11 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
             tested={lastTest !== null}
             testing={testing}
             cancelled={cancelled}
+            cancelledTooLate={cancelledTooLate}
             canTest={complete && settled}
             blockedReason={blockedReason}
-            onTest={() => void runTest()}
-            onCancel={() => testRun.current?.abort()}
+            onTest={() => void connection.runTest()}
+            onCancel={connection.cancelTest}
           />
         </main>
       </div>

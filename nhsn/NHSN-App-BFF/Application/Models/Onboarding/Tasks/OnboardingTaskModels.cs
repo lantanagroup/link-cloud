@@ -20,6 +20,7 @@ public sealed record OnboardingTasksResponse
 public sealed record TaskSaved
 {
     public required string RowVersion { get; init; }
+    public string? DataHash { get; init; }
     public required IReadOnlyList<OnboardingTaskState> Tasks { get; init; }
 }
 
@@ -30,6 +31,7 @@ public sealed record OnboardingTaskDetail
     public OnboardingTaskKey? RecheckReason { get; init; }
 
     public string? RowVersion { get; init; }
+    public string? DataHash { get; init; }
     public JsonElement? Values { get; init; }
 
     public required TaskEvidence Evidence { get; init; }
@@ -75,6 +77,7 @@ public sealed record CensusReviewSummary
 public sealed record ConnectionTestResponse
 {
     public required string RowVersion { get; init; }
+    public string? DataHash { get; init; }
     public required IReadOnlyList<OnboardingTaskState> Tasks { get; init; }
     public required ConnectionResult Result { get; init; }
 }
@@ -82,6 +85,7 @@ public sealed record ConnectionTestResponse
 public sealed record CensusPullResponse
 {
     public required string RowVersion { get; init; }
+    public string? DataHash { get; init; }
     public required IReadOnlyList<OnboardingTaskState> Tasks { get; init; }
     public required bool AllListsFound { get; init; }
     public string? FailedListKey { get; init; }
@@ -108,6 +112,7 @@ public sealed record CernerCensusOutcome
 public sealed record CernerCensusResponse
 {
     public required string RowVersion { get; init; }
+    public string? DataHash { get; init; }
     public required IReadOnlyList<OnboardingTaskState> Tasks { get; init; }
     public required ConnectionResult Result { get; init; }
     public required bool AllFilesRead { get; init; }

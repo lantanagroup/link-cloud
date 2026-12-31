@@ -2,6 +2,7 @@ const express = require('express');
 const fs = require('fs');
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const path = require('path');
+const { cancelUpstream } = require('./cancel-upstream');
 const { loadRuntimeConfiguration } = require('./configuration/runtime-configuration');
 
 function escapeForScript(value) {
@@ -27,7 +28,8 @@ function createApp(runtimeConfiguration, { root = path.resolve(__dirname, '..', 
   app.use('/api', createProxyMiddleware({
     target: apiTarget,
     changeOrigin: true,
-    xfwd: true
+    xfwd: true,
+    on: { proxyReq: cancelUpstream }
   }));
 
   app.use(express.static(root));

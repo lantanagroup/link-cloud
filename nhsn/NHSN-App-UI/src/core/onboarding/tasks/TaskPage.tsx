@@ -80,6 +80,12 @@ export function useFacilityTimeZone(): string | undefined {
   return facility.data?.values.timeZone;
 }
 
+/** For evidence the BFF may have recorded without the screen hearing back; the form keeps its own values. */
+export function useReadTaskEvidence<K extends AutoSavedTaskKey>(task: K) {
+  const api = useApiClient();
+  return useStableCallback((): Promise<OnboardingTaskDetail<K>> => api.getOnboardingTask(task));
+}
+
 /** For Undo after the screen has closed; reads first to get the current RowVersion. */
 export function useRevertTask<K extends AutoSavedTaskKey>(task: K) {
   const api = useApiClient();

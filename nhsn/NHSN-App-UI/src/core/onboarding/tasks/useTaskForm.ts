@@ -26,6 +26,7 @@ export interface TaskFormOptions<K extends AutoSavedTaskKey> {
   /** The values from the task's GET. */
   initialValues: TaskValuesByKey[K];
   rowVersion: string | null;
+  dataHash?: string | null;
   onSaved: (tasks: OnboardingTaskState[]) => void;
   /**
    * Bad values only the screen can see, because the task's values can't hold them (a lag typed as
@@ -91,6 +92,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
   task,
   initialValues,
   rowVersion,
+  dataHash,
   onSaved,
   screenErrors,
   errorMessage
@@ -124,6 +126,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     task,
     values,
     rowVersion,
+    dataHash,
     onSaved: tasks => {
       // The BFF accepted values that included every field it refused before.
       setServerErrors(previous => (Object.keys(previous).length === 0 ? previous : {}));

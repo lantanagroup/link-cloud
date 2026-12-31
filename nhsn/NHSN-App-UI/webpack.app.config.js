@@ -1,6 +1,7 @@
 const path = require('path');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const common = require('./webpack.common');
+const { cancelUpstream } = require('./server/cancel-upstream');
 
 module.exports = {
   ...common,
@@ -22,7 +23,8 @@ module.exports = {
       {
         context: ['/api'],
         target: 'http://localhost:8079',
-        changeOrigin: true
+        changeOrigin: true,
+        onProxyReq: cancelUpstream
       }
     ]
   },

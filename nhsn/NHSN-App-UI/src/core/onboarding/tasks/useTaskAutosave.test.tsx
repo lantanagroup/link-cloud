@@ -19,6 +19,7 @@ const BACKUP_KEY = `${AUTOSAVE_BACKUP_KEY_PREFIX}${FACILITY_ID}:Server`;
 const URL_A: ServerTaskValues = {fhirServerBaseUrl: 'https://a.example.org'};
 const URL_B: ServerTaskValues = {fhirServerBaseUrl: 'https://b.example.org'};
 const URL_C: ServerTaskValues = {fhirServerBaseUrl: 'https://c.example.org'};
+const HASH_A = 'hash-a';
 const NO_KEEPALIVE = {keepalive: false};
 
 function saved(rowVersion: string): TaskSaved {
@@ -36,10 +37,10 @@ function setup(initial: ServerTaskValues = {}, rowVersion: string | null = 'v1')
   const wrapper = ({children}: {children: ReactNode}) => <ApiClientProvider client={client}>{children}</ApiClientProvider>;
   const hook = renderHook(
     ({values}: {values: ServerTaskValues}) =>
-      useTaskAutosave({facilityId: FACILITY_ID, task: 'Server', values, rowVersion, onSaved}),
+      useTaskAutosave({facilityId: FACILITY_ID, task: 'Server', values, rowVersion, dataHash: HASH_A, onSaved}),
     {wrapper, initialProps: {values: initial}}
   );
-  return {save, onSaved, hook};
+  return {client, save, onSaved, hook};
 }
 
 async function advance(ms: number) {
@@ -258,6 +259,128 @@ describe('useTaskAutosave', () => {
 
     expect(action).not.toHaveBeenCalled();
     expect(result).toBeNull();
+  });
+
+  describe('after an evidence action whose outcome never arrived', () => {
+    async function cancelledAction() {
+      const context = setup(URL_A);
+      const read = vi.spyOn(context.client, 'getOnboardingTask');
+      await act(async () => {
+        await expect(
+          context.hook.result.current.runEvidenceAction(() => Promise.reject(new DOMException('cancelled', 'AbortError')))
+        ).rejects.toThrow('cancelled');
+      });
+      return {...context, read};
+    }
+
+    const serverTask = (values: ServerTaskValues, dataHash: string | null) =>
+      ({key: 'Server', status: 'InProgress', rowVersion: 'v2', dataHash, values, evidence: {}}) as const;
+
+    it('adopts the RowVersion the action wrote and saves the next edit', async () => {
+      const {save, hook, read} = await cancelledAction();
+      read.mockResolvedValue(serverTask(URL_A, HASH_A));
+      save.mockRejectedValueOnce(problem(HTTP_STATUS.preconditionFailed)).mockResolvedValueOnce(saved('v3'));
+
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+
+      expect(save).toHaveBeenNthCalledWith(1, 'Server', URL_B, 'v1', NO_KEEPALIVE);
+      expect(save).toHaveBeenNthCalledWith(2, 'Server', URL_B, 'v2', NO_KEEPALIVE);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.saved);
+    });
+
+    it('adopts it for the next action too', async () => {
+      const {save, hook, read} = await cancelledAction();
+      read.mockResolvedValue(serverTask(URL_A, HASH_A));
+      save.mockResolvedValue(saved('v4'));
+      const action = vi.fn().mockRejectedValueOnce(problem(HTTP_STATUS.preconditionFailed)).mockResolvedValueOnce(saved('v3'));
+
+      await act(async () => {
+        await hook.result.current.runEvidenceAction(action);
+      });
+
+      expect(action.mock.calls).toEqual([['v1'], ['v2']]);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.saved);
+    });
+
+    it('still reports a conflict when someone else changed the values', async () => {
+      const {save, hook, read} = await cancelledAction();
+      read.mockResolvedValue(serverTask(URL_C, 'hash-c'));
+      save.mockRejectedValue(problem(HTTP_STATUS.preconditionFailed));
+
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.conflict);
+    });
+
+    it('is not misled by values Link returns spelled differently', async () => {
+      const {save, hook, read} = await cancelledAction();
+      read.mockResolvedValue(serverTask({...URL_A, maxRetries: 0, lagDuration: 'PT0S'}, HASH_A));
+      save.mockRejectedValueOnce(problem(HTTP_STATUS.preconditionFailed)).mockResolvedValueOnce(saved('v3'));
+
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+
+      expect(save).toHaveBeenNthCalledWith(2, 'Server', URL_B, 'v2', NO_KEEPALIVE);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.saved);
+    });
+
+    it('compares with the hash of the last save, not the one the page opened with', async () => {
+      const {save, hook, read} = await cancelledAction();
+      save.mockResolvedValueOnce({...saved('v1b'), dataHash: 'hash-b'});
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      await act(async () => {
+        await expect(hook.result.current.runEvidenceAction(() => Promise.reject(new TypeError('offline')))).rejects.toThrow();
+      });
+      read.mockResolvedValue(serverTask(URL_B, 'hash-b'));
+      save.mockRejectedValueOnce(problem(HTTP_STATUS.preconditionFailed)).mockResolvedValueOnce(saved('v3'));
+
+      hook.rerender({values: URL_C});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+
+      expect(save).toHaveBeenLastCalledWith('Server', URL_C, 'v2', NO_KEEPALIVE);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.saved);
+    });
+
+    it('reports a conflict when the BFF has no hash to compare', async () => {
+      const {save, hook, read} = await cancelledAction();
+      read.mockResolvedValue(serverTask(URL_A, null));
+      save.mockRejectedValue(problem(HTTP_STATUS.preconditionFailed));
+
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.conflict);
+    });
+
+    it('treats a later 412 as a conflict once a save has gone through', async () => {
+      const {save, hook, read} = await cancelledAction();
+      save.mockResolvedValueOnce(saved('v2')).mockRejectedValueOnce(problem(HTTP_STATUS.preconditionFailed));
+
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      hook.rerender({values: URL_C});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+
+      expect(read).not.toHaveBeenCalled();
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.conflict);
+    });
+
+    it('retries while the action still holds the write lock', async () => {
+      const {save, hook} = await cancelledAction();
+      save.mockRejectedValueOnce(problem(HTTP_STATUS.conflict)).mockResolvedValueOnce(saved('v2'));
+
+      hook.rerender({values: URL_B});
+      await advance(AUTOSAVE_DEBOUNCE_MS);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.retrying);
+      await advance(AUTOSAVE_RETRY_DELAYS_MS[0]);
+
+      expect(save).toHaveBeenCalledTimes(2);
+      expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.saved);
+    });
   });
 
   it('sends pending edits with keepalive when the page is hidden', async () => {
