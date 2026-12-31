@@ -3,6 +3,7 @@ package com.lantanagroup.link.measureeval.services;
 import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.measureeval.models.DebugSections;
 import com.lantanagroup.link.measureeval.models.MeasureEvaluationResult;
+import com.sun.management.ThreadMXBean;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.Enumeration;
@@ -21,16 +22,20 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Evaluates the NHSN Acute Care Hospital Daily measure bundle from {@code DotNet/Automation/measures}
@@ -240,5 +245,40 @@ class MeasureEvaluatorNhsnBundleTests {
 
         assertEquals(List.of(), issues(report));
         assertEquals(1, initialPopulation(report));
+    }
+
+    /**
+     * {@link EvaluationMeasurement} reads the memory of the evaluating thread, so it is complete only if the engine
+     * uses no other.
+     */
+    @Test
+    void evaluation_allocatesOnTheCallingThreadOnly() {
+        MeasureEvaluator evaluator = MeasureEvaluator.compile(fhirContext, dailyBundle, false);
+        Bundle data = patientData(REPEAT_WITH_LISTS);
+        ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long self = Thread.currentThread().getId();
+        Map<Long, Long> before = allocatedByThread(threads);
+        long startedBefore = threads.getTotalStartedThreadCount();
+
+        evaluator.evaluate(new DateTimeType(PERIOD_START), new DateTimeType(PERIOD_END), new StringType(SUBJECT), data);
+
+        assertEquals(startedBefore, threads.getTotalStartedThreadCount(), "threads started");
+        Map<Long, Long> after = allocatedByThread(threads);
+        long byThisThread = after.remove(self) - before.get(self);
+        long byOthers = after.entrySet().stream()
+                .mapToLong(thread -> thread.getValue() - before.getOrDefault(thread.getKey(), 0L))
+                .sum();
+        assertTrue(byThisThread > 1_000_000, "allocated by this thread: " + byThisThread);
+        assertTrue(byOthers < byThisThread / 50, "allocated by other threads: " + byOthers);
+    }
+
+    private static Map<Long, Long> allocatedByThread(ThreadMXBean threads) {
+        long[] ids = threads.getAllThreadIds();
+        long[] bytes = threads.getThreadAllocatedBytes(ids);
+        Map<Long, Long> allocated = new HashMap<>();
+        for (int i = 0; i < ids.length; i++) {
+            allocated.put(ids[i], bytes[i]);
+        }
+        return allocated;
     }
 }

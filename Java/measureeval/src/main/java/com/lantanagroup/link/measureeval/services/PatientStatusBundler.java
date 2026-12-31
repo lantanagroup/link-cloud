@@ -17,6 +17,8 @@ public class PatientStatusBundler {
 
     private static final Logger logger = LoggerFactory.getLogger(PatientStatusBundler.class);
 
+    private static final String PARSE_NANOS = PatientStatusBundler.class.getName() + ".parseNanos";
+
     private final ResourceRepository resourceRepository;
     private final IParser fhirJsonParser;
 
@@ -40,14 +42,23 @@ public class PatientStatusBundler {
         return buildBundle(resources);
     }
 
+    /**
+     * What parsing the resources of a bundle from this class took, or 0 for any other bundle.
+     */
+    static long getParseNanos(Bundle bundle) {
+        return bundle.getUserData(PARSE_NANOS) instanceof Long nanos ? nanos : 0;
+    }
+
     private Bundle buildBundle(List<Resource> resources) {
         Bundle bundle = new Bundle();
         bundle.setType(Bundle.BundleType.COLLECTION);
+        long started = System.nanoTime();
         for (Resource r : resources) {
             org.hl7.fhir.r4.model.Resource parsed =
                     (org.hl7.fhir.r4.model.Resource) fhirJsonParser.parseResource(r.getResource());
             bundle.addEntry().setResource(parsed);
         }
+        bundle.setUserData(PARSE_NANOS, System.nanoTime() - started);
         bundle.setTotal(bundle.getEntry().size());
         return bundle;
     }

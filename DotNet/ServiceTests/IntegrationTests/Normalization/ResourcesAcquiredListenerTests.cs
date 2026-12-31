@@ -87,7 +87,7 @@ namespace IntegrationTests.Normalization
             _fixture.ResourcesNormalizedProducerMock.Verify(
                 p => p.ProduceAsync(
                     It.IsAny<string>(),
-                    It.Is<Message<ResourceKey, ResourcesNormalizedValue>>(m => m.Key.PatientId == patientId),
+                    It.Is<Message<string, ResourcesNormalizedValue>>(m => m.Key == facilityId && m.Value.PatientId == patientId),
                     It.IsAny<CancellationToken>()),
                 Times.Once);
         }
@@ -144,7 +144,7 @@ namespace IntegrationTests.Normalization
             _fixture.ResourcesNormalizedProducerMock.Verify(
                 p => p.ProduceAsync(
                     It.IsAny<string>(),
-                    It.Is<Message<ResourceKey, ResourcesNormalizedValue>>(m => m.Key.PatientId == patientId),
+                    It.Is<Message<string, ResourcesNormalizedValue>>(m => m.Key == facilityId && m.Value.PatientId == patientId),
                     It.IsAny<CancellationToken>()),
                 Times.Once);
         }
@@ -207,7 +207,7 @@ namespace IntegrationTests.Normalization
             _fixture.ResourcesNormalizedProducerMock.Verify(
                 p => p.ProduceAsync(
                     It.IsAny<string>(),
-                    It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                    It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                     It.IsAny<CancellationToken>()),
                 Times.Never);
         }

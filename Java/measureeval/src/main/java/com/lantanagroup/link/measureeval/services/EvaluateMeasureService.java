@@ -21,10 +21,13 @@ public class EvaluateMeasureService {
     private static final Logger logger = LoggerFactory.getLogger(EvaluateMeasureService.class);
     private final MeasureEvaluatorCache measureEvaluatorCache;
     private final MeasureEvalMetrics measureEvalMetrics;
+    private final EvaluationMeasurement evaluationMeasurement;
 
-    public EvaluateMeasureService(MeasureEvaluatorCache measureEvaluatorCache, MeasureEvalMetrics measureEvalMetrics) {
+    public EvaluateMeasureService(MeasureEvaluatorCache measureEvaluatorCache, MeasureEvalMetrics measureEvalMetrics,
+                                  EvaluationMeasurement evaluationMeasurement) {
         this.measureEvaluatorCache = measureEvaluatorCache;
         this.measureEvalMetrics = measureEvalMetrics;
+        this.evaluationMeasurement = evaluationMeasurement;
     }
 
     // Overload without queryType just calls the unified one
@@ -45,7 +48,7 @@ public class EvaluateMeasureService {
         long start = System.currentTimeMillis();
 
         try {
-            MeasureReport measureReport = doReportGeneration(patientStatus, report, bundle);
+            MeasureReport measureReport = doReportGeneration(queryType, patientStatus, report, bundle);
 
             logPopulationCounts(measureReport);
 
@@ -74,7 +77,8 @@ public class EvaluateMeasureService {
         }
     }
 
-    private MeasureReport doReportGeneration(PatientReportingEvaluationStatus patientStatus,
+    private MeasureReport doReportGeneration(String queryType,
+                                             PatientReportingEvaluationStatus patientStatus,
                                              PatientReportingEvaluationStatus.Report report,
                                              Bundle bundle) {
         String measureId = report.getReportType();
@@ -85,10 +89,15 @@ public class EvaluateMeasureService {
         if (measureEvaluator == null) {
             throw new IllegalStateException(String.format("Unknown measure: %s", measureId));
         }
-        return measureEvaluator.evaluate(
-                report.getStartDate(),
-                report.getEndDate(),
-                patientStatus.getPatientId(),
+        return evaluationMeasurement.run(
+                () -> measureEvaluator.evaluate(
+                        report.getStartDate(),
+                        report.getEndDate(),
+                        patientStatus.getPatientId(),
+                        bundle),
+                queryType,
+                patientStatus,
+                measureId,
                 bundle);
     }
 

@@ -9,8 +9,9 @@ namespace LantanaGroup.Link.Automation.Link.Helpers;
 /// Canonical Kafka dead-letter / retry header and payload shapes used by Link services.
 /// .NET listeners write <see cref="KafkaConstants.HeaderConstants"/> via
 /// DeadLetterExceptionHandler / TransientExceptionHandler. Java Spring Kafka DLT recoverers
-/// write the kafka_dlt-* / kafka_exception-* headers. ResourceNormalized (and ReadyForValidation)
-/// keys are JSON objects, not the raw facility id string used on most other topics.
+/// write the kafka_dlt-* / kafka_exception-* headers. ReadyForValidation keys are JSON objects, not
+/// the raw facility id string used on most other topics; ResourcesNormalized keys were JSON objects too
+/// before the patient id moved into the value, so both forms are read.
 /// </summary>
 public static class KafkaDeadLetterContract
 {
@@ -189,7 +190,11 @@ public static class KafkaDeadLetterContract
         string? facilityId = null;
         string? patientId = null;
 
-        if (!string.IsNullOrWhiteSpace(key) && key.TrimStart().StartsWith('{'))
+        if (!string.IsNullOrWhiteSpace(key) && !key.TrimStart().StartsWith('{'))
+        {
+            facilityId = TryParseFacilityIdFromKey(key);
+        }
+        else if (!string.IsNullOrWhiteSpace(key))
         {
             try
             {

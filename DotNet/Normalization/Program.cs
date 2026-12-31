@@ -90,7 +90,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, string>, KafkaProducerFactory<ResourceKey, string>>();
     builder.Services.AddTransient<IKafkaProducerFactory<string, AuditEventMessage>, KafkaProducerFactory<string, AuditEventMessage>>();
     builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, ResourcesAcquiredValue>, KafkaProducerFactory<ResourceKey, ResourcesAcquiredValue>>();
-    builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, ResourcesNormalizedValue>, KafkaProducerFactory<ResourceKey, ResourcesNormalizedValue>>();
+    builder.Services.AddTransient<IKafkaProducerFactory<string, ResourcesNormalizedValue>, KafkaProducerFactory<string, ResourcesNormalizedValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, MappingOutcomeEvaluatedValue>, KafkaProducerFactory<ResourceKey, MappingOutcomeEvaluatedValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>, KafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
 
@@ -99,9 +99,10 @@ static void RegisterServices(WebApplicationBuilder builder)
         NormalizationStatusPublisher.CreateConfig());
     builder.Services.AddSingleton<INormalizationStatusPublisher, NormalizationStatusPublisher>();
 
-    builder.Services.RegisterKafkaProducer<ResourceKey, ResourcesNormalizedValue>(
+    builder.Services.RegisterKafkaProducer<string, ResourcesNormalizedValue>(
         builder.Configuration.GetSection(KafkaConstants.SectionName).Get<KafkaConnection>(),
-        new ProducerConfig() { CompressionType = CompressionType.Zstd });
+        // Murmur2Random is the Java client's partitioning, so both runtimes agree on which partition a facility is on.
+        new ProducerConfig() { CompressionType = CompressionType.Zstd, Partitioner = Partitioner.Murmur2Random });
     builder.Services.RegisterKafkaProducer<ResourceKey, MappingOutcomeEvaluatedValue>(
         builder.Configuration.GetSection(KafkaConstants.SectionName).Get<KafkaConnection>(),
         new ProducerConfig() { CompressionType = CompressionType.Zstd });

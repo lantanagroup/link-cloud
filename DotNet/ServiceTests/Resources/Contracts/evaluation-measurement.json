@@ -1,0 +1,16 @@
+{
+  "runId": "run-1",
+  "service": "MeasureEval",
+  "facilityId": "facility-1",
+  "patientId": "patient-1",
+  "phase": "Initial",
+  "reportType": "measure-1",
+  "sequence": 2,
+  "warmup": false,
+  "durationMicros": 1500,
+  "allocatedBytes": 4096,
+  "parseMicros": 700,
+  "inputResources": 3,
+  "outputResources": 1,
+  "initialPopulationCount": 1
+}

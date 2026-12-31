@@ -137,7 +137,7 @@ public class ResourcesAcquiredListenerMappingOutcomeTests
     public async Task ProcessMessageAsync_ProducesResourcesNormalizedAsWell()
     {
         var outcomeProducer = new Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>();
-        var normalizedProducer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var normalizedProducer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(
             LocationWithTypeCodes("ICU"),
             CodeMapSequence(("ICU", "1027-4")),
@@ -152,7 +152,7 @@ public class ResourcesAcquiredListenerMappingOutcomeTests
         normalizedProducer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
         outcomeProducer.Verify(
@@ -238,16 +238,16 @@ public class ResourcesAcquiredListenerMappingOutcomeTests
     public async Task ProcessMessageAsync_ProducesTheOutcomeAfterResourcesNormalized()
     {
         var outcomeProducer = new Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>();
-        var normalizedProducer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var normalizedProducer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var order = new List<string>();
 
         normalizedProducer
             .Setup(item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("normalized"))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
 
         var listener = BuildListener(
             LocationWithTypeCodes("ICU"),
@@ -292,7 +292,7 @@ public class ResourcesAcquiredListenerMappingOutcomeTests
     public async Task ProcessMessageAsync_CodeMapOperationFails_ReportsTheFailureWithoutStoppingNormalization()
     {
         var outcomeProducer = new Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>();
-        var normalizedProducer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var normalizedProducer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var resourceCache = new Mock<IResourceCache>();
         var listener = BuildListener(
             LocationWithTypeCodes("ICU", "PHARMACY"),
@@ -321,7 +321,7 @@ public class ResourcesAcquiredListenerMappingOutcomeTests
         normalizedProducer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
         resourceCache.Verify(
@@ -424,10 +424,10 @@ public class ResourcesAcquiredListenerMappingOutcomeTests
         List<DomainResource> resources,
         List<OperationSequenceModel> sequences,
         Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>> mappingOutcomeProducer,
-        Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>? normalizedProducer = null,
+        Mock<IProducer<string, ResourcesNormalizedValue>>? normalizedProducer = null,
         Mock<IResourceCache>? resourceCache = null)
     {
-        normalizedProducer ??= new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        normalizedProducer ??= new Mock<IProducer<string, ResourcesNormalizedValue>>();
         resourceCache ??= new Mock<IResourceCache>();
 
         resourceCache

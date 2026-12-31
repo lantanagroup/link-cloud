@@ -38,7 +38,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 {
     private readonly ILogger<ResourcesAcquiredListener> _logger;
     private readonly IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue> _consumerFactory;
-    private readonly IProducer<ResourceKey, ResourcesNormalizedValue> _producer;
+    private readonly IProducer<string, ResourcesNormalizedValue> _producer;
     private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string> _consumeExceptionHandler;
     private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> _deadLetterExceptionHandler;
     private readonly ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> _transientExceptionHandler;
@@ -68,7 +68,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> deadLetterExceptionHandler,
         ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> transientExceptionHandler,
         INormalizationServiceMetrics metrics,
-        IProducer<ResourceKey, ResourcesNormalizedValue> producer,
+        IProducer<string, ResourcesNormalizedValue> producer,
         CopyPropertyOperationService copyPropertyOperationService,
         CodeMapOperationService codeMapOperationService,
         HSLOCMapOperationService hslocMapOperationService,
@@ -844,6 +844,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 
         var resourceNormalizedMessage = new ResourcesNormalizedValue
         {
+            PatientId = message.Message.Key.PatientId,
             QueryType = message.Message.Value.QueryType,
             ScheduledReports = message.Message.Value.ScheduledReports,
             ReportableEvent = message.Message.Value.ReportableEvent,
@@ -852,9 +853,9 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             // removes it from the contract in both runtimes.
             CacheKey = correlationId
         };
-        Message<ResourceKey, ResourcesNormalizedValue> produceMessage = new Message<ResourceKey, ResourcesNormalizedValue>
+        Message<string, ResourcesNormalizedValue> produceMessage = new Message<string, ResourcesNormalizedValue>
         {
-            Key = message.Message.Key,
+            Key = facilityId,
             Headers = headers,
             Value = resourceNormalizedMessage
         };
@@ -863,7 +864,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         {
             await _producer.ProduceAsync(KafkaTopic.ResourcesNormalized.ToString(), produceMessage, cancellationToken);
         }
-        catch (ProduceException<ResourceKey, ResourcesNormalizedValue> ex)
+        catch (ProduceException<string, ResourcesNormalizedValue> ex)
         {
             _logger.LogError(ex, "Failed to produce ResourceNormalized message. FacilityId: {FacilityId}, CorrelationId: {CorrelationId}, ResourceAcquired Partition: {Partition}, ResourceAcquired Offset: {Offset}", facilityId.SanitizeForLog(), correlationId.SanitizeForLog(), message.Partition.Value, message.Offset.Value);
             throw new TransientException($"Failed to produce ResourcesNormalized message: {ex.Message}", ex);

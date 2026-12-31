@@ -19,7 +19,7 @@ internal static class ReplicaExtensions
     public const string SectionName = "Replicas";
 
     /// <summary>
-    /// Every topic in <c>topics.txt</c> has this many partitions. A consumer group uses at most one copy per
+    /// Topics in <c>topics.txt</c> have this many partitions, except <c>ResourcesNormalized</c>, which has two. A consumer group uses at most one copy per
     /// partition, so copies beyond it sit idle.
     /// </summary>
     private const int TopicPartitions = 3;

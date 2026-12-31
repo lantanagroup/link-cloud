@@ -96,7 +96,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
             Mock.Of<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>(),
             Mock.Of<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>(),
             Mock.Of<INormalizationServiceMetrics>(),
-            Mock.Of<IProducer<ResourceKey, ResourcesNormalizedValue>>(),
+            Mock.Of<IProducer<string, ResourcesNormalizedValue>>(),
             new CopyPropertyOperationService(Mock.Of<ILogger<CopyPropertyOperationService>>()),
             codeMaps,
             new HSLOCMapOperationService(Mock.Of<ILogger<HSLOCMapOperationService>>(), codeMaps),

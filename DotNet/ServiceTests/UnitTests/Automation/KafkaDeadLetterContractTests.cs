@@ -68,7 +68,7 @@ public class KafkaDeadLetterContractTests
     }
 
     [Fact]
-    public void TrySummarizeResourcesNormalized_reads_current_payload_and_key()
+    public void TrySummarizeResourcesNormalized_reads_payload_with_json_key()
     {
         var key = "{\"facilityId\":\"fac-1\",\"patientId\":\"pat-9\"}";
         var value = """
@@ -88,6 +88,15 @@ public class KafkaDeadLetterContractTests
         summary.Should().Contain("cacheKey=corr-1");
         summary.Should().Contain("scheduledReports=2");
         summary.Should().Contain("resourceType=(null)");
+    }
+
+    [Fact]
+    public void TrySummarizeResourcesNormalized_reads_plain_facility_key_and_patient_from_value()
+    {
+        KafkaDeadLetterContract.TrySummarizeResourcesNormalized("fac-1", """{ "PatientId": "pat-9", "QueryType": "Initial" }""")
+            .Should().Contain("facilityId=fac-1").And.Contain("patientId=pat-9");
+        KafkaDeadLetterContract.TrySummarizeResourcesNormalized("fac-1", null)
+            .Should().Be("facilityId=fac-1, patientId=(null)");
     }
 
     [Fact]

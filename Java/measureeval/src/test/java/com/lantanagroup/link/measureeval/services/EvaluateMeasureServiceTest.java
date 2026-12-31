@@ -1,5 +1,6 @@
 package com.lantanagroup.link.measureeval.services;
 
+import com.lantanagroup.link.measureeval.configs.EvaluationMeasurementSettings;
 import com.lantanagroup.link.measureeval.entities.PatientReportingEvaluationStatus;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.shared.utils.DiagnosticNames;
@@ -43,7 +44,8 @@ class EvaluateMeasureServiceTest {
         MockitoAnnotations.openMocks(this);
         measureEvaluatorCache = mock(MeasureEvaluatorCache.class);
         measureEvalMetrics = mock(MeasureEvalMetrics.class);
-        evaluateMeasureService = new EvaluateMeasureService(measureEvaluatorCache, measureEvalMetrics);
+        evaluateMeasureService = new EvaluateMeasureService(measureEvaluatorCache, measureEvalMetrics,
+                new EvaluationMeasurement(new EvaluationMeasurementSettings(false, "", 0)));
         measureEvaluator = mock(MeasureEvaluator.class);
     }
 

@@ -58,7 +58,7 @@ namespace IntegrationTests.Normalization
         public Mock<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>> ResourcesAcquiredTransientHandlerMock { get; } = new();
         public Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>> ResourcesAcquiredDeadLetterHandlerMock { get; } = new();
         public Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string>> ConsumeExceptionHandlerMock { get; } = new();
-        public Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> ResourcesNormalizedProducerMock { get; } = new();
+        public Mock<IProducer<string, ResourcesNormalizedValue>> ResourcesNormalizedProducerMock { get; } = new();
         public Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>> MappingOutcomeProducerMock { get; } = new();
         public Mock<IProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>> StatusProducerMock { get; } = new();
         public Mock<IVendorVersionResolver> VendorVersionResolverMock { get; } = new();

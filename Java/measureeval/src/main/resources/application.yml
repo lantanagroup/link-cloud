@@ -150,6 +150,18 @@ link:
   reportability-predicate: com.lantanagroup.link.measureeval.reportability.IsInInitialPopulation
   cql-debug: false
 
+  # The one ResourcesNormalized partition to read; empty reads them all. Set it only where another measure
+  # evaluation service reads the other partition, or the facilities on that one are never evaluated.
+  resources-normalized:
+    partition:
+
+  # Logs the time and memory of each evaluation, for comparing with MeasureEvalFirely. The records contain patient
+  # IDs: for test data only. See dev-docs/measureeval-side-by-side.md.
+  evaluation-measurement:
+    enabled: false
+    run-id: ""
+    warmup-evaluations: 0
+
   # How data retention paces its deletes on Cosmos DB; see dev-docs/retention-measureeval.md.
   retention:
     delete-batch-size: 500

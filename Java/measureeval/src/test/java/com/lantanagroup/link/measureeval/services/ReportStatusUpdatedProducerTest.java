@@ -9,7 +9,6 @@ import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluation
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.Topics;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
 import com.lantanagroup.link.shared.kafka.records.reportstatus.*;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -213,7 +212,7 @@ class ReportStatusUpdatedProducerTest {
     void malformedRecordCannotPublishPatientStatus() {
         producer.publishFinalFailure(new ConsumerRecord<>("topic", 0, 0, null, new byte[0]), new RuntimeException());
         var record = resourceRecord(QueryType.INITIAL);
-        record.key().setPatientId(null);
+        record.value().setPatientId(null);
         producer.publishFinalFailure(record, new RuntimeException());
         verifyNoInteractions(template);
     }
@@ -261,14 +260,15 @@ class ReportStatusUpdatedProducerTest {
         return report;
     }
 
-    private static ConsumerRecord<ResourceKey, ResourcesNormalized> resourceRecord(QueryType phase) {
+    private static ConsumerRecord<String, ResourcesNormalized> resourceRecord(QueryType phase) {
         var value = new ResourcesNormalized();
+        value.setPatientId("patient-1");
         value.setQueryType(phase);
         value.setCacheKey("correlation-1");
         var scheduled = new AbstractResourceRecord.ScheduledReport();
         scheduled.setReportTrackingId("report-1");
         value.setScheduledReports(List.of(scheduled, scheduled));
         return new ConsumerRecord<>(Topics.RESOURCES_NORMALIZED, 0, 0,
-                ResourceKey.builder().facilityId("facility").patientId("patient-1").build(), value);
+                "facility", value);
     }
 }

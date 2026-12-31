@@ -1,4 +1,5 @@
 {
+  "PatientId": "patient-001",
   "QueryType": "Supplemental",
   "ScheduledReports": [
     {

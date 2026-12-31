@@ -66,6 +66,7 @@ serviceMeta:
   DataAcquisition:       { label: "DataAcquisition",       runtime: "dotnet" }
   DataAcquisitionWorker: { label: "DataAcquisitionWorker", runtime: "dotnet" }
   MeasureEval:           { label: "MeasureEval",           runtime: "java" }
+  MeasureEvalFirely:     { label: "MeasureEvalFirely",     runtime: "dotnet" }
   MockDmrpApi:           { label: "MockDmrpApi",           runtime: "dotnet" }
   NHSNAppBFF:            { label: "NHSNAppBFF",            runtime: "dotnet" }
   NHSNAppUIHarness:      { label: "NHSNAppUIHarness",      runtime: "node" }
@@ -1058,6 +1059,20 @@ services:
       description: "Boolean flag to enable CQL debugging."
       required: false
       defaultValue: "false"
+    - key: "link.resources-normalized.partition"
+      description: "The one ResourcesNormalized partition MeasureEval reads, from 0. Empty, the default, reads every partition. Set it only where another measure evaluation service reads the other partition: facilities on a partition nobody reads are never evaluated. The -Retry topic is not affected."
+      required: false
+    - key: "link.evaluation-measurement.enabled"
+      description: "Logs the time and memory of each measure evaluation, to compare MeasureEval with MeasureEvalFirely. The log entries contain patient IDs, so switch it on for test data only."
+      required: false
+      defaultValue: "false"
+    - key: "link.evaluation-measurement.run-id"
+      description: "A name written to every evaluation measurement, to tell runs apart. Empty by default."
+      required: false
+    - key: "link.evaluation-measurement.warmup-evaluations"
+      description: "How many evaluations after the start the measurement marks as warm-up."
+      required: false
+      defaultValue: "0"
     - key: "link.retention.delete-batch-size"
       description: "How many stored resources data retention deletes in one database call. A whole number from 1 to 5000. Lower it if a cleanup takes too much of the collection's Cosmos DB throughput at once. Read at startup; an invalid value stops MeasureEval from starting."
       required: false
@@ -1103,6 +1118,32 @@ services:
     - key: "telemetry.deploymentEnvironment"
       description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. Must match the .NET services' Telemetry:DeploymentEnvironment in the same environment, or dashboards filter MeasureEval out. Empty leaves the attribute off."
       required: false
+  # A benchmark service that runs only in the local compose stack, so no environment needs these or its connection
+  # settings. See dev-docs/measureeval-side-by-side.md.
+  MeasureEvalFirely:
+    - key: "MeasureEvalFirely:Partition"
+      description: "The one ResourcesNormalized partition this service reads, from 0. MeasureEval must be set to read the other: see link.resources-normalized.partition."
+      required: false
+      defaultValue: "1"
+    - key: "MeasureEvalFirely:MaxAttempts"
+      description: "How many times a message is tried, the first included, before it goes to ResourcesNormalized-Error."
+      required: false
+      defaultValue: "3"
+    - key: "MeasureEvalFirely:RetryDelay"
+      description: "The wait between two tries, as hh:mm:ss. The partition is not read further meanwhile."
+      required: false
+      defaultValue: "00:00:05"
+    - key: "MeasureEvalFirely:Measurement:Enabled"
+      description: "Logs the time and memory of each measure evaluation, to compare with MeasureEval. The log entries contain patient IDs, so switch it on for test data only."
+      required: false
+      defaultValue: "false"
+    - key: "MeasureEvalFirely:Measurement:RunId"
+      description: "A name written to every evaluation measurement, to tell runs apart. Empty by default."
+      required: false
+    - key: "MeasureEvalFirely:Measurement:WarmupEvaluations"
+      description: "How many evaluations after the start the measurement marks as warm-up."
+      required: false
+      defaultValue: "0"
   NHSNAppUIHarness:
     - key: "/nhsn_app_ui/bff/base_url"
       description: "Internal BFF proxy target used by the standalone NHSN-App-UI test harness server. BFF_BASE_URL overrides this value; when neither is supplied the server uses http://nhsn-app-bff:8079/api."

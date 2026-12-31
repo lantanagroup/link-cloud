@@ -78,7 +78,7 @@ class RetryTopicAsyncAckTest {
         @Bean
         ConcurrentKafkaListenerContainerFactory<String, Object> manualAckListenerContainerFactory(
                 ConsumerFactory<String, Object> consumerFactory) {
-            return production.manualAckListenerContainerFactory(consumerFactory, new DefaultErrorHandler());
+            return production.manualAckListenerContainerFactory(consumerFactory, new DefaultErrorHandler(), null);
         }
 
         @Bean

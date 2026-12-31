@@ -64,6 +64,17 @@ public class KafkaListenerServiceTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_FixedPartition_AssignsItAndDoesNotSubscribe()
+    {
+        var listener = new TestKafkaListener(_logger, _consumer.Object) { FixedPartition = 1 };
+
+        await RunAsync(listener);
+
+        _consumer.Verify(consumer => consumer.Assign(new TopicPartition(TestKafkaListener.Topic, 1)), Times.Once);
+        _consumer.Verify(consumer => consumer.Subscribe(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_FatalKafkaError_LogsCriticalAndFaults()
     {
         var fatal = new KafkaException(new Error(ErrorCode.Local_Fatal, "fatal", true));

@@ -58,7 +58,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
 
         var ex = await Assert.ThrowsAsync<DeadLetterException>(() =>
@@ -79,7 +79,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -109,7 +109,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
 
         var purger = new Mock<IResourceCachePurger>();
         var status = new Mock<INormalizationStatusPublisher>();
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object, statusPublisher: status.Object);
 
         await listener.ProcessMessageAsync(BuildConsumeResult([PatientCacheKey]), CancellationToken.None);
@@ -124,7 +124,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -160,7 +160,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
 
         var purger = new Mock<IResourceCachePurger>();
         var status = new Mock<INormalizationStatusPublisher>();
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object, statusPublisher: status.Object);
         var message = BuildConsumeResult([PatientCacheKey]);
         message.Message.Value.QueryType = "Supplemental";
@@ -183,7 +183,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -210,13 +210,13 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Setup(item => item.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         producer
             .Setup(item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
 
         var listener = BuildListener(resourceCache, producer);
 
@@ -237,7 +237,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 KafkaTopic.ResourcesNormalized.ToString(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -263,7 +263,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
 
         var ex = await Assert.ThrowsAsync<DeadLetterException>(() =>
@@ -278,7 +278,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -291,13 +291,13 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Setup(item => item.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         producer
             .Setup(item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
 
         var listener = BuildListener(resourceCache, producer);
 
@@ -309,7 +309,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 KafkaTopic.ResourcesNormalized.ToString(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -321,7 +321,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         await abort.AbortAsync(FacilityId, reportId: null, TimeSpan.FromDays(14));
 
         var purger = new Mock<IResourceCachePurger>();
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var resourceCache = new Mock<IResourceCache>();
         var listener = BuildListener(resourceCache, producer, abort, purger.Object);
 
@@ -333,7 +333,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
         resourceCache.Verify(
@@ -360,7 +360,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Returns(Task.CompletedTask);
         var purger = new Mock<IResourceCachePurger>();
         var status = new Mock<INormalizationStatusPublisher>();
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object, statusPublisher: status.Object);
 
         await listener.ProcessMessageAsync(BuildConsumeResult([]), CancellationToken.None);
@@ -379,7 +379,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -401,13 +401,13 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Callback(() => abortedReports.Add("tracking-1"))
             .Returns(Task.CompletedTask);
         var purger = new Mock<IResourceCachePurger>();
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         producer
             .Setup(item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
         var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object);
         var message = BuildConsumeResult([]);
         message.Message.Value.ScheduledReports.Add(new ScheduledReport { ReportTrackingId = "tracking-2" });
@@ -420,7 +420,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         producer.Verify(
             item => item.ProduceAsync(
                 KafkaTopic.ResourcesNormalized.ToString(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -434,11 +434,11 @@ public class ResourcesAcquiredListenerEmptyCacheTests
                 It.IsAny<Headers>(), true, It.IsAny<long?>(), null, It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("status"))
             .Returns(Task.CompletedTask);
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
-        producer.Setup(p => p.ProduceAsync(It.IsAny<string>(), It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
+        producer.Setup(p => p.ProduceAsync(It.IsAny<string>(), It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("downstream"))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
         var cache = new Mock<IResourceCache>();
         cache.Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("delete"))
@@ -462,7 +462,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         cache.Setup(c => c.GetResourceTypeByCacheKey(PatientCacheKey)).Returns(FhirResourceType.Patient);
         cache.Setup(c => c.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync([new Patient { Id = PatientId }]);
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             BuildListener(cache, producer, statusPublisher: status.Object)
                 .ProcessMessageAsync(BuildConsumeResult([PatientCacheKey]), CancellationToken.None));
@@ -484,7 +484,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             cache.Setup(c => c.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new TransientException("cache unavailable"));
         var result = BuildConsumeResult([PatientCacheKey]);
-        await BuildListener(cache, new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>(), statusPublisher: status.Object)
+        await BuildListener(cache, new Mock<IProducer<string, ResourcesNormalizedValue>>(), statusPublisher: status.Object)
             .ConsumeMessageAsync(result, CancellationToken.None);
         status.Verify(p => p.PublishAsync(result.Message.Key, result.Message.Value, result.Message.Headers,
             false, It.Is<long?>(ms => ms >= 0), It.Is<string>(s => s.Contains("contained no resources")),
@@ -499,7 +499,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         var status = new Mock<INormalizationStatusPublisher>();
         var abort = new InMemoryPipelineAbortRegistry();
         await abort.AbortAsync(FacilityId, reportId: null, TimeSpan.FromDays(1));
-        await BuildListener(new Mock<IResourceCache>(), new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>(),
+        await BuildListener(new Mock<IResourceCache>(), new Mock<IProducer<string, ResourcesNormalizedValue>>(),
                 abort, statusPublisher: status.Object)
             .ConsumeMessageAsync(BuildConsumeResult([]), CancellationToken.None);
 
@@ -508,7 +508,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         var cache = new Mock<IResourceCache>();
         cache.Setup(c => c.GetResourceTypeByCacheKey(PatientCacheKey)).Returns(FhirResourceType.Patient);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            BuildListener(cache, new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>(), statusPublisher: status.Object)
+            BuildListener(cache, new Mock<IProducer<string, ResourcesNormalizedValue>>(), statusPublisher: status.Object)
                 .ConsumeMessageAsync(BuildConsumeResult([PatientCacheKey]), cts.Token));
         status.VerifyNoOtherCalls();
     }
@@ -520,7 +520,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         var cache = new Mock<IResourceCache>();
         cache.Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("cache unavailable"));
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var result = BuildConsumeResult([]);
         await BuildListener(cache, producer, statusPublisher: status.Object).ConsumeMessageAsync(result, CancellationToken.None);
         status.Verify(p => p.PublishAsync(result.Message.Key, result.Message.Value, result.Message.Headers,
@@ -541,7 +541,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         result.Message.Headers.Add(NormalizationConstants.HeaderNames.CorrelationId, null);
         using var cts = new CancellationTokenSource();
 
-        await BuildListener(new Mock<IResourceCache>(), new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>(),
+        await BuildListener(new Mock<IResourceCache>(), new Mock<IProducer<string, ResourcesNormalizedValue>>(),
                 purger: purger.Object, statusPublisher: statusPublisher, deadLetterHandler: deadLetterHandler)
             .ConsumeMessageAsync(result, cts.Token);
 
@@ -553,7 +553,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
 
     private static ResourcesAcquiredListener BuildListener(
         Mock<IResourceCache> resourceCache,
-        Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> producer,
+        Mock<IProducer<string, ResourcesNormalizedValue>> producer,
         IPipelineAbortRegistry? abortRegistry = null,
         IResourceCachePurger? purger = null,
         Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>? mappingOutcomeProducer = null,

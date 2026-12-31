@@ -48,10 +48,18 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService, IK
     private string ListenerName => GetType().Name;
 
     /// <summary>
-    /// Creates a new consumer for the loop. The base class subscribes it to <see cref="TopicName"/>, and closes
-    /// and disposes it when the loop ends.
+    /// Creates a new consumer for the loop. The base class passes it to <see cref="StartConsuming"/>, and
+    /// closes and disposes it when the loop ends.
     /// </summary>
     protected abstract IConsumer<TKey, TValue> CreateConsumer();
+
+    /// <summary>
+    /// Subscribes the new consumer to <see cref="TopicName"/>. Override it to assign a fixed partition instead.
+    /// </summary>
+    protected virtual void StartConsuming(IConsumer<TKey, TValue> consumer)
+    {
+        consumer.Subscribe(TopicName);
+    }
 
     /// <summary>
     /// Consumes and handles one message, including its commit and its routing to the retry or error topic.
@@ -159,7 +167,7 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService, IK
 
         try
         {
-            consumer.Subscribe(TopicName);
+            StartConsuming(consumer);
             _logger.LogInformation("Kafka listener {Listener} started consuming topic {Topic}.",
                                    ListenerName,
                                    TopicName);

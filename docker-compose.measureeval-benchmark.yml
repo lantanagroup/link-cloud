@@ -1,0 +1,23 @@
+# Equal conditions for comparing MeasureEval with MeasureEvalFirely: the same number of cores, memory and heap limit,
+# no debug logging, and the measurement switched on. Used by Scripts/docker-compose.measureeval-benchmark.py, on top of
+# docker-compose.measureeval-side-by-side.yml. See dev-docs/measureeval-side-by-side.md.
+services:
+  measureeval:
+    cpuset: ${BENCHMARK_JAVA_CPUS:-12-15}
+    mem_limit: 4g
+    memswap_limit: 4g
+    environment:
+      # .NET's default share of the container's memory. Java's would be 25%.
+      JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
+      logging.level.com.lantanagroup.link: INFO
+    volumes:
+      # Shared with the container that asks the JVM for its heap use.
+      - measureeval-benchmark-tmp:/tmp
+
+  measureeval-firely:
+    cpuset: ${BENCHMARK_FIRELY_CPUS:-16-19}
+    mem_limit: 4g
+    memswap_limit: 4g
+
+volumes:
+  measureeval-benchmark-tmp:

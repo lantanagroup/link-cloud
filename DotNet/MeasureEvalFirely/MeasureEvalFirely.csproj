@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<RootNamespace>LantanaGroup.Link.MeasureEvalFirely</RootNamespace>
+		<Version>0.1.0</Version>
+		<!-- The patched Firely packages come from FirelySdk/packages. See FirelySdk/README.md. -->
+		<RestoreConfigFile>$(MSBuildThisFileDirectory)FirelySdk\nuget.config</RestoreConfigFile>
+		<FirelyCqlVersion>2.20.1-link.2</FirelyCqlVersion>
+		<!-- One patient is evaluated at a time, so a heap per core would only use more memory. -->
+		<ServerGarbageCollection>false</ServerGarbageCollection>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="AspNetCore.HealthChecks.UI.Client" />
+		<PackageReference Include="Azure.Storage.Blobs" />
+		<PackageReference Include="Confluent.Kafka" />
+		<PackageReference Include="Serilog.AspNetCore" />
+		<PackageReference Include="Serilog.Enrichers.Environment" />
+		<PackageReference Include="Serilog.Enrichers.Span" />
+		<PackageReference Include="Serilog.Exceptions" />
+		<PackageReference Include="Serilog.Expressions" />
+		<PackageReference Include="Serilog.Sinks.Grafana.Loki" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- The Firely CQL SDK needs a newer FHIR SDK than the rest of the repository uses. -->
+		<PackageReference Include="Hl7.Cql" VersionOverride="$(FirelyCqlVersion)" />
+		<PackageReference Include="Hl7.Cql.CodeGeneration.NET" VersionOverride="$(FirelyCqlVersion)" />
+		<PackageReference Include="Hl7.Cql.Fhir" VersionOverride="$(FirelyCqlVersion)" />
+		<PackageReference Include="Hl7.Cql.Invocation" VersionOverride="$(FirelyCqlVersion)" />
+		<PackageReference Include="Hl7.Fhir.R4" VersionOverride="6.10.0" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\LinkSdk\LinkSdk.csproj" />
+		<ProjectReference Include="..\MeasureEvalFirely.Data\MeasureEvalFirely.Data.csproj" />
+		<ProjectReference Include="..\Shared\Shared.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="MeasureEvalFirely.Tests" />
+	</ItemGroup>
+
+</Project>

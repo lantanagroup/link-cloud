@@ -1,0 +1,9 @@
+<!-- Not in link-cloud.sln: restoring these projects needs the patched Firely packages, which are built locally. -->
+<Solution>
+  <Project Path="../LinkSdk/LinkSdk.csproj" />
+  <Project Path="../MeasureEvalFirely.Data/MeasureEvalFirely.Data.csproj" />
+  <Project Path="../MeasureEvalFirely.MeasureImport/MeasureEvalFirely.MeasureImport.csproj" />
+  <Project Path="../MeasureEvalFirely.Tests/MeasureEvalFirely.Tests.csproj" />
+  <Project Path="../Shared/Shared.csproj" />
+  <Project Path="MeasureEvalFirely.csproj" />
+</Solution>

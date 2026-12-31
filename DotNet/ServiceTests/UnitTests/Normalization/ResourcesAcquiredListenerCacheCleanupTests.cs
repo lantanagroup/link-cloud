@@ -152,7 +152,7 @@ public class ResourcesAcquiredListenerCacheCleanupTests
             deadLetterHandler.Object,
             transientHandler.Object,
             metrics.Object,
-            Mock.Of<IProducer<ResourceKey, ResourcesNormalizedValue>>(),
+            Mock.Of<IProducer<string, ResourcesNormalizedValue>>(),
             new CopyPropertyOperationService(Mock.Of<ILogger<CopyPropertyOperationService>>()),
             new CodeMapOperationService(Mock.Of<ILogger<CodeMapOperationService>>()),
             new HSLOCMapOperationService(Mock.Of<ILogger<HSLOCMapOperationService>>(),

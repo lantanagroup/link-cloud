@@ -87,7 +87,10 @@ separate container-thread handler is required.
 
   manualAckListenerContainerFactory    (measureeval KafkaConfig)
       AckMode.MANUAL_IMMEDIATE + asyncAcks; wired to defaultErrorHandler.
-      Main topics only.
+      Main topics only. With link.resources-normalized.partition set, the
+      ResourcesNormalized container reads that one partition, in a consumer
+      group of its own (PinnedPartitionContainerFactory). Its -Retry listener
+      still reads every partition, in the service's group.
 
   retryListenerContainerFactory        (measureeval and validation KafkaConfig)
       The same, plus max.poll.records=1. Used by every -Retry listener, through

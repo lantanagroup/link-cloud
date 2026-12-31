@@ -4,10 +4,10 @@ import com.lantanagroup.link.measureeval.entities.PatientReportingEvaluationStat
 import com.lantanagroup.link.measureeval.entities.QueryType;
 import com.lantanagroup.link.measureeval.records.AbstractResourceRecord;
 import com.lantanagroup.link.measureeval.records.EvaluationRequested;
+import com.lantanagroup.link.measureeval.records.ResourcesNormalized;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.Topics;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
 import com.lantanagroup.link.shared.kafka.records.reportstatus.PatientReportingStatus;
 import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated;
 import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey;
@@ -90,10 +90,10 @@ public class ReportStatusUpdatedProducer {
         String correlationId;
         List<String> reportIds;
         PatientReportingStatus stage;
-        if (record.value() instanceof AbstractResourceRecord resource && record.key() instanceof ResourceKey key) {
+        if (record.value() instanceof ResourcesNormalized resource && record.key() instanceof String) {
             if (resource.getQueryType() == null) return;
             stage = stage(resource.getQueryType());
-            patientId = key.getPatientId();
+            patientId = resource.getPatientId();
             correlationId = resource.getCacheKey();
             reportIds = resource.getScheduledReports().stream().filter(Objects::nonNull)
                     .map(AbstractResourceRecord.ScheduledReport::getReportTrackingId).toList();
@@ -109,9 +109,9 @@ public class ReportStatusUpdatedProducer {
         }
         if (blank(patientId) || blank(correlationId)) return;
         if (record.value() instanceof AbstractResourceRecord resource
-                && resource.getQueryType() == QueryType.SUPPLEMENTAL && record.key() instanceof ResourceKey key) {
+                && resource.getQueryType() == QueryType.SUPPLEMENTAL && record.key() instanceof String facilityId) {
             // As in publishSuccess, a schedule is eligible if any of its measures was reportable.
-            reportIds = patientStatusRepository.findByFacilityIdAndCorrelationId(key.getFacilityId(), correlationId)
+            reportIds = patientStatusRepository.findByFacilityIdAndCorrelationId(facilityId, correlationId)
                     .map(patient -> patient.getReports().stream()
                             .filter(report -> Boolean.TRUE.equals(report.getReportable()))
                             .map(PatientReportingEvaluationStatus.Report::getReportTrackingId).toList())

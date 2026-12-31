@@ -1,0 +1,22 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+    <modelVersion>4.0.0</modelVersion>
+    <groupId>com.lantanagroup.link</groupId>
+    <artifactId>cql-translator</artifactId>
+    <version>1</version>
+    <properties>
+        <!-- The version MeasureEval uses, so that both services run ELM from the same translator. -->
+        <cql.version>5.8.0</cql.version>
+    </properties>
+    <dependencies>
+        <dependency>
+            <groupId>org.cqframework</groupId>
+            <artifactId>cql-to-elm-cli</artifactId>
+            <version>${cql.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.cqframework</groupId>
+            <artifactId>elm-fhir</artifactId>
+            <version>${cql.version}</version>
+        </dependency>
+    </dependencies>
+</project>

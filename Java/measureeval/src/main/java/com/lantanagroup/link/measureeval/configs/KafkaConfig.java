@@ -23,7 +23,6 @@ import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.ConsumerAckMetrics;
 import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.Topics;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -34,6 +33,7 @@ import org.apache.kafka.common.serialization.*;
 import org.opencds.cqf.cql.engine.exception.CqlException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
 import org.springframework.boot.ssl.SslBundles;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -85,9 +85,9 @@ public class KafkaConfig {
     @Bean
     public Deserializer<?> keyDeserializer(ObjectMapper objectMapper) {
         Map<String, Deserializer<?>> deserializers = Map.of(
-                Topics.RESOURCES_NORMALIZED, new JsonDeserializer<>(ResourceKey.class, objectMapper),
-                Topics.RESOURCES_NORMALIZED_ERROR, new JsonDeserializer<>(ResourceKey.class, objectMapper),
-                Topics.RESOURCES_NORMALIZED_RETRY, new JsonDeserializer<>(ResourceKey.class, objectMapper),
+                Topics.RESOURCES_NORMALIZED, new StringDeserializer(),
+                Topics.RESOURCES_NORMALIZED_ERROR, new StringDeserializer(),
+                Topics.RESOURCES_NORMALIZED_RETRY, new StringDeserializer(),
                 Topics.EVALUATION_REQUESTED, new StringDeserializer(),
                 Topics.EVALUATION_REQUESTED_ERROR, new StringDeserializer(),
                 Topics.EVALUATION_REQUESTED_RETRY, new StringDeserializer(),
@@ -177,7 +177,6 @@ public class KafkaConfig {
         Map<Class<?>, Serializer<?>> serializers = Map.of(
                 String.class, new StringSerializer(),
                 ReportStatusUpdatedKey.class, new JsonSerializer<>(objectMapper.constructType(ReportStatusUpdatedKey.class), objectMapper).noTypeInfo(),
-                ResourceKey.class, new JsonSerializer<>(objectMapper.constructType(ResourceKey.class), objectMapper).noTypeInfo(),
                 Object.class, new JsonSerializer<>(),
                 byte[].class, new ByteArraySerializer()
         );
@@ -427,11 +426,20 @@ public class KafkaConfig {
         return new ConsumerAckMetrics(openTelemetry);
     }
 
+    /**
+     * For the main topics. With {@code link.resources-normalized.partition} set, the ResourcesNormalized
+     * container reads that one partition only, so that another measure evaluation service can read the other;
+     * see {@link PinnedPartitionContainerFactory}.
+     */
     @Bean
     public ConcurrentKafkaListenerContainerFactory<String, Object> manualAckListenerContainerFactory(
             ConsumerFactory<String, Object> consumerFactory,
-            @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler) {
-        return createManualAckFactory(consumerFactory, errorHandler);
+            @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler,
+            @Value("${link.resources-normalized.partition:#{null}}") Integer resourcesNormalizedPartition) {
+        ConcurrentKafkaListenerContainerFactory<String, Object> factory = resourcesNormalizedPartition == null
+                ? new ConcurrentKafkaListenerContainerFactory<>()
+                : new PinnedPartitionContainerFactory(Topics.RESOURCES_NORMALIZED, resourcesNormalizedPartition);
+        return configureManualAck(factory, consumerFactory, errorHandler);
     }
 
     /**
@@ -446,7 +454,7 @@ public class KafkaConfig {
             ConsumerFactory<String, Object> consumerFactory,
             @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler) {
         ConcurrentKafkaListenerContainerFactory<String, Object> factory =
-                createManualAckFactory(consumerFactory, errorHandler);
+                configureManualAck(new ConcurrentKafkaListenerContainerFactory<>(), consumerFactory, errorHandler);
         // Must be set on each container: the factory does not copy its own kafkaConsumerProperties to them.
         factory.setContainerCustomizer(container -> container.getContainerProperties()
                 .getKafkaConsumerProperties()
@@ -454,11 +462,10 @@ public class KafkaConfig {
         return factory;
     }
 
-    private static ConcurrentKafkaListenerContainerFactory<String, Object> createManualAckFactory(
+    private static ConcurrentKafkaListenerContainerFactory<String, Object> configureManualAck(
+            ConcurrentKafkaListenerContainerFactory<String, Object> factory,
             ConsumerFactory<String, Object> consumerFactory,
             CommonErrorHandler errorHandler) {
-        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
-                new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
         factory.getContainerProperties().setAsyncAcks(true);

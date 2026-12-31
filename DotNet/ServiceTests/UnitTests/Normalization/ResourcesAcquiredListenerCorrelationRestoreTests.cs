@@ -80,7 +80,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             .Setup(item => item.GetAsync(CorrelationId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("cache down"));
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
 
         await listener.ProcessMessageAsync(BuildConsumeResult("Supplemental"), CancellationToken.None);
@@ -90,7 +90,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -171,7 +171,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             .Setup(item => item.WaitForDurableAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ResourceCacheDurabilityException("blob storage down"));
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
 
         // Unlike a failed restore, carrying on here would leave the durable copy without the initial pass.
@@ -180,7 +180,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -204,9 +204,9 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
 
     private static ResourcesAcquiredListener BuildListener(
         Mock<IResourceCache> resourceCache,
-        Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>? producer = null)
+        Mock<IProducer<string, ResourcesNormalizedValue>>? producer = null)
     {
-        producer ??= new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        producer ??= new Mock<IProducer<string, ResourcesNormalizedValue>>();
 
         var sequenceQueries = new Mock<IOperationSequenceQueries>();
         sequenceQueries

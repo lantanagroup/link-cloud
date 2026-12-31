@@ -4,13 +4,11 @@ using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
-using LantanaGroup.Link.Shared.Application.SerDes;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using StackExchange.Redis.Extensions.Core.Abstractions;
-using System.Text.Json;
 using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
@@ -84,7 +82,7 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
 
                 try
                 {
-                    DomainResource resource = JsonSerializer.Deserialize<DomainResource>((string?)entry.Value, LinkFhirSerializerOptions.ForFhirLenientSerialization);
+                    DomainResource resource = CachedResourceParser.Parse((string?)entry.Value);
                     resources.Add(resource);
                 }
                 catch (Exception ex) 

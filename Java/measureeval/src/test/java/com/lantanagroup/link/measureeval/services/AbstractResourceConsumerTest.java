@@ -5,7 +5,7 @@ import com.lantanagroup.link.measureeval.exceptions.ResourceCacheUnavailableExce
 import com.lantanagroup.link.measureeval.records.DataAcquisitionRequested;
 import com.lantanagroup.link.measureeval.records.ResourcesNormalized;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
+import com.lantanagroup.link.shared.exceptions.ValidationException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 
@@ -507,7 +507,15 @@ class AbstractResourceConsumerTest {
         verify(reportStatusUpdatedProducer).noteFailedAttempt(eq(record), anyLong());
     }
 
-    private ConsumerRecord<ResourceKey, ResourcesNormalized> prepareInitialRecord() {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    void process_withoutPatientId_isRejectedBeforeReadingTheCache(String patientId) {
+        var record = buildConsumerRecord("{\"facilityId\":\"facility-1\"}", patientId, buildValue("correlation-1"));
+        assertThrows(ValidationException.class, () -> consumer.process(record));
+        verifyNoInteractions(redisResourceService);
+    }
+
+    private ConsumerRecord<String, ResourcesNormalized> prepareInitialRecord() {
         var value = buildValue("correlation-1");
         var patient = new PatientReportingEvaluationStatus();
         patient.setFacilityId("facility-1");
@@ -603,10 +611,10 @@ class AbstractResourceConsumerTest {
         return value;
     }
 
-    private ConsumerRecord<ResourceKey, ResourcesNormalized> buildConsumerRecord(
+    private ConsumerRecord<String, ResourcesNormalized> buildConsumerRecord(
             String facilityId, String patientId, ResourcesNormalized value) {
-        ResourceKey key = ResourceKey.builder().facilityId(facilityId).patientId(patientId).build();
-        return new ConsumerRecord<>("ResourcesNormalized", 0, 0L, key, value);
+        value.setPatientId(patientId);
+        return new ConsumerRecord<>("ResourcesNormalized", 0, 0L, facilityId, value);
     }
 
     private static class TestScheduledReport {

@@ -24,7 +24,7 @@ import java.util.function.Predicate;
 @Setter
 @Configuration
 @ConfigurationProperties("link")
-@EnableConfigurationProperties(RetentionSettings.class)
+@EnableConfigurationProperties({RetentionSettings.class, EvaluationMeasurementSettings.class})
 public class LinkConfig {
     private String reportabilityPredicate;
     private boolean cqlDebug = false;

@@ -1,0 +1,57 @@
+# Runs MeasureEvalFirely next to MeasureEval. MeasureEval reads partition 0 of ResourcesNormalized only and
+# MeasureEvalFirely reads partition 1. Facilities on a partition nobody reads are never evaluated.
+# Before the first start, build the Firely packages and import the measure: see dev-docs/measureeval-side-by-side.md.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.measureeval-side-by-side.yml up -d
+services:
+  measureeval:
+    environment:
+      link.resources-normalized.partition: "0"
+      link.evaluation-measurement.enabled: ${EVALUATION_MEASUREMENT:-false}
+      link.evaluation-measurement.run-id: ${EVALUATION_MEASUREMENT_RUN:-}
+      link.evaluation-measurement.warmup-evaluations: ${EVALUATION_MEASUREMENT_WARMUP:-0}
+
+  measureeval-firely:
+    image: link-measureeval-firely
+    container_name: link-measureeval-firely
+    environment:
+      ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
+      KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
+      KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
+      ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-measureeval-firely;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
+      ResourceCache__Redis__ConnectionString: redis_cache:6379,abortConnect=false,resolveDns=true,allowAdmin=true
+      ResourceCache__Redis__Password: ${REDIS_PASS}
+      ResourceCache__BlobStorage__ConnectionString: ${AZURITE_CONNECTION_STRING}
+      ResourceCache__BlobStorage__BlobContainerName: ${INTERNAL_BLOB_CONTAINER_NAME}
+      ResourceCache__BlobStorage__BlobRoot: resource-cache
+      InternalBlobStorage__ConnectionString: ${AZURITE_CONNECTION_STRING}
+      InternalBlobStorage__BlobContainerName: ${INTERNAL_BLOB_CONTAINER_NAME}
+      MeasureEvalFirely__Partition: "1"
+      MeasureEvalFirely__Measurement__Enabled: ${EVALUATION_MEASUREMENT:-false}
+      MeasureEvalFirely__Measurement__RunId: ${EVALUATION_MEASUREMENT_RUN:-}
+      MeasureEvalFirely__Measurement__WarmupEvaluations: ${EVALUATION_MEASUREMENT_WARMUP:-0}
+    ports:
+      - "8077:8077"
+    build:
+      context: .
+      dockerfile: DotNet/MeasureEvalFirely/Dockerfile
+    networks:
+      - link-nw
+    depends_on:
+      kafka_init:
+        condition: service_completed_successfully
+      mssql_init:
+        condition: service_completed_successfully
+      azurite_init:
+        condition: service_completed_successfully
+      redis_cache:
+        condition: service_healthy
+      report:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8077/health"]
+      # The measure is compiled before the service starts to listen.
+      start_period: 90s
+      interval: 5s
+      retries: 10

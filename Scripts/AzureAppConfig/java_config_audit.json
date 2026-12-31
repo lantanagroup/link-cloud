@@ -134,6 +134,34 @@
       "evidence": [{"file": "Java/measureeval/src/main/java/com/lantanagroup/link/measureeval/configs/LinkConfig.java", "line": 24, "kind": "ConfigurationProperties", "type": "LinkConfig"}]
     },
     {
+      "key": "link.evaluation-measurement.enabled",
+      "runtime": "java",
+      "consumers": ["MeasureEval"],
+      "derived": true,
+      "evidence": [{"file": "Java/measureeval/src/main/java/com/lantanagroup/link/measureeval/configs/EvaluationMeasurementSettings.java", "line": 13, "kind": "ConfigurationProperties", "type": "EvaluationMeasurementSettings"}]
+    },
+    {
+      "key": "link.evaluation-measurement.run-id",
+      "runtime": "java",
+      "consumers": ["MeasureEval"],
+      "derived": true,
+      "evidence": [{"file": "Java/measureeval/src/main/java/com/lantanagroup/link/measureeval/configs/EvaluationMeasurementSettings.java", "line": 13, "kind": "ConfigurationProperties", "type": "EvaluationMeasurementSettings"}]
+    },
+    {
+      "key": "link.evaluation-measurement.warmup-evaluations",
+      "runtime": "java",
+      "consumers": ["MeasureEval"],
+      "derived": true,
+      "evidence": [{"file": "Java/measureeval/src/main/java/com/lantanagroup/link/measureeval/configs/EvaluationMeasurementSettings.java", "line": 13, "kind": "ConfigurationProperties", "type": "EvaluationMeasurementSettings"}]
+    },
+    {
+      "key": "link.resources-normalized.partition",
+      "runtime": "java",
+      "consumers": ["MeasureEval"],
+      "derived": true,
+      "evidence": [{"file": "Java/measureeval/src/main/java/com/lantanagroup/link/measureeval/configs/KafkaConfig.java", "line": 438, "kind": "Value", "type": "KafkaConfig"}]
+    },
+    {
       "key": "link.report.base-url",
       "runtime": "java",
       "consumers": ["MeasureEval", "Validation"],

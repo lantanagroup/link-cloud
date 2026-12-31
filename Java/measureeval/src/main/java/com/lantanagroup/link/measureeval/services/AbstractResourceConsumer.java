@@ -3,14 +3,13 @@ package com.lantanagroup.link.measureeval.services;
 import com.lantanagroup.link.measureeval.entities.PatientReportingEvaluationStatus;
 import com.lantanagroup.link.measureeval.entities.QueryType;
 import com.lantanagroup.link.measureeval.entities.Resource;
-import com.lantanagroup.link.measureeval.records.AbstractResourceRecord;
+import com.lantanagroup.link.measureeval.records.ResourcesNormalized;
 import com.lantanagroup.link.measureeval.records.DataAcquisitionRequested;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.AbstractAsyncConsumer;
 import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.Topics;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
 import com.lantanagroup.link.shared.utils.DiagnosticNames;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import io.opentelemetry.api.common.Attributes;
@@ -38,7 +37,7 @@ import java.util.stream.Collectors;
 
 import static io.opentelemetry.api.common.AttributeKey.stringKey;
 
-public abstract class AbstractResourceConsumer<T extends AbstractResourceRecord> extends AbstractAsyncConsumer<ResourceKey, T> {
+public abstract class AbstractResourceConsumer<T extends ResourcesNormalized> extends AbstractAsyncConsumer<String, T> {
     private static final Logger logger = LoggerFactory.getLogger(AbstractResourceConsumer.class);
     private static final Logger performanceLogger = LoggerFactory.getLogger("com.lantanagroup.link.performance." + AbstractResourceConsumer.class.getSimpleName());
 
@@ -85,7 +84,7 @@ public abstract class AbstractResourceConsumer<T extends AbstractResourceRecord>
     }
 
     @Override
-    protected void process(ConsumerRecord<ResourceKey, T> record) {
+    protected void process(ConsumerRecord<String, T> record) {
         long processingStarted = System.nanoTime();
         boolean perf = performanceLogger.isInfoEnabled();
         StopWatch totalStopWatch = perf ? new StopWatch() : null;
@@ -101,13 +100,17 @@ public abstract class AbstractResourceConsumer<T extends AbstractResourceRecord>
             MDC.put("spanId", currentSpan.getSpanContext().getSpanId());
 
             if (perf) taskStopWatch.start("validateRecord");
-            ResourceKey key = record.key();
-            if (key == null || key.getFacilityId() == null || key.getFacilityId().isEmpty()) {
+            String facilityId = record.key();
+            if (facilityId == null || facilityId.isEmpty()) {
                 throw new ValidationException("Facility ID is null or empty.");
             }
-            String facilityId = key.getFacilityId();
-            String patientId = key.getPatientId();
             T value = record.value();
+            String patientId = value.getPatientId();
+            // Also stops a message in the old schema, whose key held the patient id, from being evaluated
+            // under a facility id that is really a JSON key.
+            if (patientId == null || patientId.isEmpty()) {
+                throw new ValidationException("Patient ID is null or empty.");
+            }
             if (value.getQueryType() == null) {
                 throw new ValidationException("Query Type is null.");
             }

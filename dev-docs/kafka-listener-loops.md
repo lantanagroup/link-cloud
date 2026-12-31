@@ -50,12 +50,13 @@ consuming again, as `RetentionCheckRequestedListener` does, or let the exception
 
 ## Using the base class 
 
-The base class owns the loop. A listener supplies three things:
+The base class owns the loop. A listener supplies these:
 
 | Member | What the listener puts there |
 |--------|------------------------------|
 | `CreateConsumer()` | Build a new consumer (config, deserializers). The base class subscribes it to the topic and closes and disposes it when the loop ends. |
 | `ConsumeOnceAsync(consumer, token)` | One consume call and the handling of that message: its per-message catch blocks, its commit, and its routing to `-Retry` or `-Error`. |
+| `StartConsuming(consumer)` (optional) | How the consumer gets its partitions. The default subscribes to the topic. MeasureEvalFirely assigns one fixed partition; see [measureeval-side-by-side.md](measureeval-side-by-side.md). |
 | `HandleLoopErrorAsync(consumer, exception, token)` (optional) | What to do with an exception that escaped `ConsumeOnceAsync`, such as dead-lettering a record that couldn't be deserialized and committing past it. The default logs a Kafka client error at Error and consumes again, and stops the service on anything else. |
 
 ```csharp

@@ -49,7 +49,7 @@ ReportStatusUpdated-Retry:3:1
 ResourcesAcquired:3:1
 ResourcesAcquired-Error:3:1
 ResourcesAcquired-Retry:3:1
-ResourcesNormalized:3:1
+ResourcesNormalized:2:1
 ResourcesNormalized-Error:3:1
 ResourcesNormalized-Retry:3:1
 RetentionCheckComplete:3:1

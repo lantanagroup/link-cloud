@@ -58,7 +58,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         producer.Verify(
             item => item.ProduceAsync(
                 KafkaTopic.ResourcesNormalized.ToString(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -143,7 +143,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
 
@@ -236,7 +236,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
         resourceCache.Verify(
@@ -286,22 +286,22 @@ public class ResourcesAcquiredListenerRedeliveryTests
         return resourceCache;
     }
 
-    private static Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> ProducingProducer()
+    private static Mock<IProducer<string, ResourcesNormalizedValue>> ProducingProducer()
     {
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         producer
             .Setup(item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
 
         return producer;
     }
 
     private static ResourcesAcquiredListener BuildListener(
         Mock<IResourceCache> resourceCache,
-        Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> producer,
+        Mock<IProducer<string, ResourcesNormalizedValue>> producer,
         IResourceCachePurger? purger = null,
         Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>? deadLetterHandler = null)
     {

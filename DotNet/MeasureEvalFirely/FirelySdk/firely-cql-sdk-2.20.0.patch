@@ -1,0 +1,237 @@
+diff --git a/Cql/CoreTests/CqlOperatorsBinderTests.cs b/Cql/CoreTests/CqlOperatorsBinderTests.cs
+index 3819aab..11a330d 100644
+--- a/Cql/CoreTests/CqlOperatorsBinderTests.cs
++++ b/Cql/CoreTests/CqlOperatorsBinderTests.cs
+@@ -47,6 +47,15 @@ public class CqlOperatorsBinderTests
+         return invoke;
+     }
+ 
++    [TestMethod]
++    public void TimeFrom_DateTimeArgument_BindsTimeComponent()
++    {
++        var call = AssertOperatorsInvoke(CreateBinder().BindToMethod("TimeFrom", [new CodeConstant(null, typeof(CqlDateTime))], []));
++
++        Assert.AreEqual(nameof(ICqlOperators.TimeComponent), call.Method.Name);
++        Assert.AreEqual(typeof(CqlTime), call.Type);
++    }
++
+     [TestMethod]
+     public void Add_Int32Arguments_BindsExactOverloadWithoutConversions()
+     {
+diff --git a/Cql/CoreTests/Fhir/FhirCqlComparersTests.cs b/Cql/CoreTests/Fhir/FhirCqlComparersTests.cs
+index 1e5c021..b5e38d7 100644
+--- a/Cql/CoreTests/Fhir/FhirCqlComparersTests.cs
++++ b/Cql/CoreTests/Fhir/FhirCqlComparersTests.cs
+@@ -372,6 +372,47 @@ public class FhirCqlComparersTests
+ 
+     #endregion
+ 
++    #region CodeableConcept without exactly one coding
++
++    private static CodeableConcept TextOnly(string text) => new() { Text = text };
++
++    private static CodeableConcept TwoCodings(string second) => new() { Coding = [new Coding("s", "c"), new Coding("s", second)] };
++
++    private static ICqlComparer Comparers => FhirCqlComparers.GetShared(FhirCqlContextOptions.Default);
++
++    [TestMethod]
++    public void CodeableConcept_TextOnlyOrSeveralCodings_ComparesByElements()
++    {
++        Comparers.Equals(TextOnly("once daily"), TextOnly("once daily"), null).Should().BeTrue();
++        Comparers.Equals(TextOnly("once daily"), TextOnly("twice daily"), null).Should().BeFalse();
++        Comparers.Equals(TwoCodings("d"), TwoCodings("d"), null).Should().BeTrue();
++        Comparers.Equals(TwoCodings("d"), TwoCodings("e"), null).Should().BeFalse();
++        Comparers.Equivalent(TextOnly("once daily"), TextOnly("once daily"), null).Should().BeTrue();
++        Comparers.Equivalent(TextOnly("once daily"), new CodeableConcept("s", "c"), null).Should().BeFalse();
++        (Comparers.Equals(new CodeableConcept("s", "c"), TwoCodings("d"), null) ?? false).Should().BeFalse();
++    }
++
++    [TestMethod]
++    public void CodeableConcept_TextOnlyOrSeveralCodings_HashesEqualValuesAlike()
++    {
++        Comparers.GetHashCode(TextOnly("once daily")).Should().Be(Comparers.GetHashCode(TextOnly("once daily")));
++        Comparers.GetHashCode(TwoCodings("d")).Should().Be(Comparers.GetHashCode(TwoCodings("d")));
++        Comparers.GetHashCode(new CodeableConcept("s", "c", "one")).Should().Be(Comparers.GetHashCode(new CodeableConcept("s", "C", "one")));
++    }
++
++    [TestMethod]
++    public void SelectDistinct_DosageWhoseTimingHasOnlyText_RemovesDuplicates()
++    {
++        static Dosage Daily(string text) => new() { Timing = new Timing { Code = TextOnly(text) } };
++        var operators = OperatorsOf(FhirCqlContext.ForBundle(new Bundle()));
++
++        var result = operators.SelectDistinct<Dosage, Dosage>([Daily("once daily"), Daily("once daily"), Daily("twice daily")], d => d!);
++
++        result.Should().HaveCount(2);
++    }
++
++    #endregion
++
+     #region Lifetime
+ 
+     [TestMethod]
+diff --git a/Cql/CoreTests/InstanceSelectorNullListTests.cs b/Cql/CoreTests/InstanceSelectorNullListTests.cs
+new file mode 100644
+index 0000000..9c60a7a
+--- /dev/null
++++ b/Cql/CoreTests/InstanceSelectorNullListTests.cs
+@@ -0,0 +1,55 @@
++/*
++ * Copyright (c) 2026, Firely, NCQA and contributors
++ * See the file CONTRIBUTORS for details.
++ *
++ * This file is licensed under the BSD 3-Clause license
++ * available at https://raw.githubusercontent.com/FirelyTeam/firely-cql-sdk/main/LICENSE
++ */
++
++using Hl7.Cql.CodeGeneration.NET.Toolkit;
++using Hl7.Cql.CodeGeneration.NET.Toolkit.Extensions;
++using Hl7.Cql.CqlToElm;
++using Hl7.Cql.CqlToElm.Toolkit;
++using Hl7.Cql.CqlToElm.Toolkit.Extensions;
++using Hl7.Cql.Fhir;
++using Hl7.Cql.Invocation.Toolkit;
++using Hl7.Cql.Invocation.Toolkit.Extensions;
++using Hl7.Cql.Runtime;
++using Hl7.Fhir.Model;
++
++namespace CoreTests;
++
++/// <summary>
++/// An instance selector whose list element is read from an element that the resource does not have.
++/// </summary>
++[TestClass]
++public class InstanceSelectorNullListTests
++{
++    [TestMethod]
++    public void ListReadFromAMissingElement_GivesAnElementWithoutEntries()
++    {
++        Select(new Patient { Id = "p" }).Should().BeEmpty();
++        Select(new Patient { Id = "p", Meta = new Meta() }).Should().BeEmpty();
++        Select(new Patient { Id = "p", Meta = new Meta { Tag = [new Coding("s", "c")] } }).Should().ContainSingle();
++    }
++
++    private static List<Coding> Select(Patient patient)
++    {
++        const string cql = """
++            library NullList version '1.0.0'
++            using FHIR version '4.0.1'
++            context Patient
++            define "Copy": [Patient] p return FHIR.Meta { tag: p.meta.tag }
++            """;
++        var cqlToolkit = new CqlToolkit().AddCqlLibraries([CqlLibraryString.Parse(cql)]).TranslateToElm();
++        using var invoker = new ElmToolkit().AddElmFromCqlToolkit(cqlToolkit).CreateLibrarySetInvoker();
++        var bundle = new Bundle { Entry = [new Bundle.EntryComponent { Resource = patient }] };
++
++        var result = invoker.InvokeLibraryDefinition(
++            FhirCqlContext.ForBundle(bundle),
++            CqlVersionedLibraryIdentifier.ParseFromIdentifierAndVersion("NullList", "1.0.0"),
++            "Copy");
++
++        return ((IEnumerable<Meta?>)result!).Single()!.Tag;
++    }
++}
+diff --git a/Cql/Cql.Compiler/CodeBuilderContext.Query.cs b/Cql/Cql.Compiler/CodeBuilderContext.Query.cs
+index 3d64a4f..f63f80f 100644
+--- a/Cql/Cql.Compiler/CodeBuilderContext.Query.cs
++++ b/Cql/Cql.Compiler/CodeBuilderContext.Query.cs
+@@ -755,7 +755,14 @@ partial class CodeBuilderContext
+                 {
+                     var elementType = _typeResolver.GetListElementType(property.PropertyType)!;
+                     var ctor = ConstructorInfos.ListOf(elementType);
+-                    var newList = new CodeNew(ctor, value);
++                    // The list is null when it was read from an element that is itself null, such as X.meta.tag
++                    // without a meta. The element then gets no entries.
++                    var enumerableType = typeof(IEnumerable<>).MakeGenericType(elementType);
++                    var list = value.Type == enumerableType ? value : new CodeCast(value, enumerableType, CodeCastKind.Cast);
++                    var emptyMethod = ReflectionUtility
++                                      .GenericMethodDefinitionOf(() => Enumerable.Empty<object>())
++                                      .MakeGenericMethod(elementType);
++                    var newList = new CodeNew(ctor, new CodeBinary(CodeBinaryOp.Coalesce, list, new CodeInvoke(null, emptyMethod)));
+                     return (memberInfo, newList);
+                 }
+             }
+diff --git a/Cql/Cql.Compiler/CqlOperatorsBinder.cs b/Cql/Cql.Compiler/CqlOperatorsBinder.cs
+index ffdd9d7..19a622c 100644
+--- a/Cql/Cql.Compiler/CqlOperatorsBinder.cs
++++ b/Cql/Cql.Compiler/CqlOperatorsBinder.cs
+@@ -82,6 +82,8 @@ internal partial class CqlOperatorsBinder(
+             ("SelectManyResults",0 , >=3)  => SelectManyResults(source: args[0], collectionSelectorLambda: args[1], resultSelectorLambda: args[2]),
+             ("SortBy"           ,0 , >=3)  => SortBy(args[0], args[1], args[2]),
+             ("Where"            ,0 , >=2)  => Where(args[0], args[1]),
++            // The ELM node is named TimeFrom, the operator is named TimeComponent.
++            ("TimeFrom"         ,0 , 1)    => BindToBestMethodOverload(nameof(ICqlOperators.TimeComponent), args, typeArgs)!,
+             ("ToList"           ,_ , _)    => ToList(args) ?? BindToBestMethodOverload(methodName, args, typeArgs)!,
+             ("Size"             ,_ , _)    => NullForIntervalOfAny(args) ?? BindToBestMethodOverload(methodName, args, typeArgs)!,
+             ("Width"            ,_ , _)    => NullForIntervalOfAny(args) ?? BindToBestMethodOverload(methodName, args, typeArgs)!,
+diff --git a/Cql/Cql.Firely/Comparers/CodeableConceptVsCqlCodeComparer.cs b/Cql/Cql.Firely/Comparers/CodeableConceptVsCqlCodeComparer.cs
+index dedee6c..5d08dac 100644
+--- a/Cql/Cql.Firely/Comparers/CodeableConceptVsCqlCodeComparer.cs
++++ b/Cql/Cql.Firely/Comparers/CodeableConceptVsCqlCodeComparer.cs
+@@ -19,12 +19,47 @@ namespace Hl7.Cql.Fhir.Comparers;
+ /// </summary>
+ /// <remarks>
+ /// This comparer must be registered against <see cref="CodeableConcept"/>.
++/// A concept without exactly one coding (text only, or several codings) has no single code to stand for it, so two
++/// concepts are then compared element by element, and such a concept is hashed the same way. Comparing one to a
++/// <see cref="CqlCode"/> is still an error.
+ /// </remarks>
+-internal class CodeableConceptVsCqlCodeComparer() : CqlComparerWrapper<object /*CodeableConcept or CqlCode*/, CqlCode>(
+-    CqlCodeCqlComparer.OrdinalIgnoreCase,
+-    outer => outer switch
++internal class CodeableConceptVsCqlCodeComparer(ICqlComparer<Base> elementComparer) : CqlComparer<object /*CodeableConcept or CqlCode*/>
++{
++    private static readonly ICqlComparer<CqlCode> CodeComparer = CqlCodeCqlComparer.OrdinalIgnoreCase;
++
++    protected override bool? EqualsValues(object x, object y, string? precision) =>
++        UseElements(x, y, out var cx, out var cy)
++            ? elementComparer.Equals(cx, cy, precision)
++            : CodeComparer.Equals(ToCode(x), ToCode(y), precision);
++
++    protected override bool EquivalentValues(object x, object y, string? precision) =>
++        UseElements(x, y, out var cx, out var cy)
++            ? elementComparer.Equivalent(cx, cy, precision)
++            : CodeComparer.Equivalent(ToCode(x), ToCode(y), precision);
++
++    protected override int? CompareValues(object x, object y, string? precision) =>
++        UseElements(x, y, out var cx, out var cy)
++            ? elementComparer.Compare(cx, cy, precision)
++            : CodeComparer.Compare(ToCode(x), ToCode(y), precision);
++
++    // Concepts with one coding hash by that code, others by their elements. The two kinds are never equal to each other,
++    // because their numbers of codings differ, so equal values always share a hash code.
++    protected override int GetHashCodeValue(object value) =>
++        value is CodeableConcept { Coding: not [{ }] } concept
++            ? elementComparer.GetHashCode(concept)
++            : CodeComparer.GetHashCode(ToCode(value));
++
++    private static bool UseElements(object x, object y, out CodeableConcept? cx, out CodeableConcept? cy)
++    {
++        cx = x as CodeableConcept;
++        cy = y as CodeableConcept;
++        return cx is not null && cy is not null && (cx.Coding is not [{ }] || cy.Coding is not [{ }]);
++    }
++
++    private static CqlCode ToCode(object value) => value switch
+     {
+         CodeableConcept { Coding: [{ } coding] } => new CqlCode(coding.Code, coding.System, coding.Version, coding.Display),
+         CqlCode c                                => c,
+-        _                                        => throw new CouldNotConvertInstanceToTargetType(outer, typeof(CqlCode)).ToException(),
+-    });
+\ No newline at end of file
++        _                                        => throw new CouldNotConvertInstanceToTargetType(value, typeof(CqlCode)).ToException(),
++    };
++}
+diff --git a/Cql/Cql.Firely/Extensions/CqlComparersExtensions.cs b/Cql/Cql.Firely/Extensions/CqlComparersExtensions.cs
+index 91a15b6..6254fec 100644
+--- a/Cql/Cql.Firely/Extensions/CqlComparersExtensions.cs
++++ b/Cql/Cql.Firely/Extensions/CqlComparersExtensions.cs
+@@ -44,7 +44,7 @@ namespace Hl7.Cql.Fhir.Extensions
+             comparers.Register(typeof(UnsignedInt), new IValueComparer<int?>());
+             comparers.Register(typeof(Uuid), new IValueComparer<string?>());
+             comparers.Register(typeof(Identifier), new IdentifierComparer(comparers, comparers));
+-            comparers.Register(typeof(CodeableConcept), new CodeableConceptVsCqlCodeComparer());
++            comparers.Register(typeof(CodeableConcept), new CodeableConceptVsCqlCodeComparer(new BaseComparer(comparers)));
+ 
+             comparers.Register(typeof(Code<>), (type, self) =>
+             {

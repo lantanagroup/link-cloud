@@ -52,6 +52,22 @@ internal sealed class TestKafkaListener : KafkaListenerService<string, string>
     /// </summary>
     public List<KafkaListenerState> StatesInHandleLoopError { get; } = [];
 
+    /// <summary>
+    /// When set, the listener assigns this partition instead of subscribing.
+    /// </summary>
+    public int? FixedPartition { get; init; }
+
+    protected override void StartConsuming(IConsumer<string, string> consumer)
+    {
+        if (FixedPartition is { } partition)
+        {
+            consumer.Assign(new TopicPartition(Topic, partition));
+            return;
+        }
+
+        base.StartConsuming(consumer);
+    }
+
     protected override IConsumer<string, string> CreateConsumer()
     {
         ConsumersCreated++;

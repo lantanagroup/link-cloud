@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.measureeval.exceptions.DatabaseThrottledException;
 import com.lantanagroup.link.measureeval.exceptions.ResourceCacheUnavailableException;
+import com.lantanagroup.link.measureeval.records.ResourcesNormalized;
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.exceptions.FhirParseException;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
@@ -13,7 +14,6 @@ import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.kafka.Topics;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
@@ -92,33 +92,38 @@ class KafkaConfigTest {
     }
 
     @Test
-    void keySerializer_ShouldHandleResourceKey() {
-        KafkaConfig kafkaConfig = new KafkaConfig();
-        ObjectMapper objectMapper = new ObjectMapper();
-        
-        Serializer<?> serializer = kafkaConfig.keySerializer(objectMapper);
-        
-        assertNotNull(serializer);
-        assertTrue(serializer instanceof DelegatingByTypeSerializer);
-        
-        ResourceKey key = ResourceKey.builder()
-                .facilityId("test-facility")
-                .patientId("test-correlation")
-                .build();
-        
-        byte[] serialized = ((Serializer<Object>) serializer).serialize("test-topic", key);
-        
-        assertNotNull(serialized);
-        assertTrue(serialized.length > 0);
-        
-        // Verify it can be deserialized back (sanity check of the JSON format)
-        try {
-            ResourceKey deserialized = objectMapper.readValue(serialized, ResourceKey.class);
-            assertEquals(key.getFacilityId(), deserialized.getFacilityId());
-            assertEquals(key.getPatientId(), deserialized.getPatientId());
-        } catch (Exception e) {
-            fail("Failed to deserialize serialized ResourceKey: " + e.getMessage());
+    void resourcesNormalizedKey_isThePlainFacilityId_onEveryTopicOfTheMessage() {
+        Deserializer<?> deserializer = new KafkaConfig().keyDeserializer(new ObjectMapper());
+
+        for (String topic : List.of(Topics.RESOURCES_NORMALIZED, Topics.RESOURCES_NORMALIZED_RETRY,
+                Topics.RESOURCES_NORMALIZED_ERROR)) {
+            assertEquals("facility-1",
+                    deserializer.deserialize(topic, new RecordHeaders(), "facility-1".getBytes(StandardCharsets.UTF_8)), topic);
         }
+    }
+
+    /** The recoverer writes the value again on -Retry, so the patient id has to survive the round trip. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void resourcesNormalizedValue_keepsThePatientId_whenItIsWrittenAgain() {
+        KafkaConfig config = new KafkaConfig();
+        ObjectMapper mapper = Jackson2ObjectMapperBuilder.json()
+                .featuresToEnable(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES, MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS)
+                .build();
+        var fromNormalization = """
+                {"PatientId":"Patient/patient-1","QueryType":"Initial","CacheKey":"correlation-1","ScheduledReports":[]}
+                """.getBytes(StandardCharsets.UTF_8);
+
+        var value = (ResourcesNormalized) config.valueDeserializer(mapper)
+                .deserialize(Topics.RESOURCES_NORMALIZED, new RecordHeaders(), fromNormalization);
+        byte[] rewritten = ((Serializer<Object>) config.valueSerializer(mapper))
+                .serialize(Topics.RESOURCES_NORMALIZED_RETRY, value);
+        var retried = (ResourcesNormalized) config.valueDeserializer(mapper)
+                .deserialize(Topics.RESOURCES_NORMALIZED_RETRY, new RecordHeaders(), rewritten);
+
+        assertEquals("patient-1", value.getPatientId());
+        assertEquals("patient-1", retried.getPatientId());
+        assertEquals("correlation-1", retried.getCacheKey());
     }
 
     @Test
@@ -499,7 +504,7 @@ class KafkaConfigTest {
         DefaultErrorHandler errorHandler = new DefaultErrorHandler();
 
         assertEquals("1", maxPollRecords(config.retryListenerContainerFactory(consumerFactory, errorHandler)));
-        assertNull(maxPollRecords(config.manualAckListenerContainerFactory(consumerFactory, errorHandler)));
+        assertNull(maxPollRecords(config.manualAckListenerContainerFactory(consumerFactory, errorHandler, null)));
     }
 
     private static String maxPollRecords(ConcurrentKafkaListenerContainerFactory<?, ?> factory) {

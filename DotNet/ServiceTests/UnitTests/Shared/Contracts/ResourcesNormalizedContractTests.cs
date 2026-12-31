@@ -32,6 +32,7 @@ public class ResourcesNormalizedContractTests
     {
         return new ResourcesNormalizedValue
         {
+            PatientId = "patient-001",
             QueryType = "Supplemental",
             ScheduledReports =
             [
