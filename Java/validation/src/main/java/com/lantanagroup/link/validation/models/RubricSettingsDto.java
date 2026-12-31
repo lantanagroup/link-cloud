@@ -45,6 +45,9 @@ public class RubricSettingsDto {
     // and each of applicableContext.workflowTags
     private int semverMaxLength;
     private int codeMaxLength;
+    // the longest text in a check's parameters (the expression, failureMessage and so on); code and
+    // valueSetWhitelistRegex have their own, shorter limits
+    private int checkTextMaxLength;
     private int regexMaxLength;
     private int workflowTagMaxLength;
 
