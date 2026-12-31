@@ -37,6 +37,19 @@ describe('Select', () => {
     expect(onChange).toHaveBeenLastCalledWith('America/Denver');
   });
 
+  it('shows the placeholder in the empty box, not as a row in the list', async () => {
+    const user = userEvent.setup();
+    render(<Select label="Facility time zone" options={ZONES} value="" placeholder="Choose a time zone…" onChange={vi.fn()} />);
+    const box = screen.getByRole('combobox', {name: 'Facility time zone'});
+    expect(box.textContent).toContain('Choose a time zone…');
+
+    await user.click(box);
+
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).getAllByRole('option')).toHaveLength(ZONES.length);
+    expect(document.querySelector('.k-list-optionlabel')).toBeNull();
+  });
+
   it('opens its list in the component root, outside a scroll region that would clip it', async () => {
     const user = userEvent.setup();
     const {container} = render(
