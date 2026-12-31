@@ -19,6 +19,7 @@ import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialo
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
 import { RubricMenuAction } from '../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
+import { ServiceDownComponent } from '../rubric-v2-shared/service-down/service-down.component';
 import { ChecksCardComponent } from './checks-card/checks-card.component';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { EditorHeaderComponent } from './editor-header/editor-header.component';
@@ -47,7 +48,7 @@ import { toSaved } from './state/scoring';
 @Component({
   selector: 'app-rubric-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EditorHeaderComponent, IssuesCardComponent, OverviewCardComponent, ChecksCardComponent, SideRailComponent],
+  imports: [RouterLink, EditorHeaderComponent, IssuesCardComponent, OverviewCardComponent, ChecksCardComponent, SideRailComponent, ServiceDownComponent],
   providers: [RubricEditorStore],
   // the browser's own "Leave site?" prompt, for closing the tab, refreshing or typing another address
   host: { '(window:beforeunload)': 'onBeforeUnload($event)' },

@@ -317,6 +317,8 @@ export interface IRubricSettings {
   codeMaxLength?: number;
   regexMaxLength?: number;
   workflowTagMaxLength?: number;
+  /** The limit on every other text setting of a check (expression, failure message, path, value set, system, plug-in id). */
+  checkTextMaxLength?: number;
   /** What a numeric rubric uses when it gives no thresholds, warning credit or check weight. */
   numericScoringDefaults?: IRubricNumericDefaults;
   /** The values a numeric rubric's thresholds, warning credit and check weights may take. */

@@ -83,6 +83,10 @@
 
 <div class="rubric-list">
   <div class="rubric-list__container">
+    <!-- the service is down: one message, in place of the counts, banners and an empty table that would look like data -->
+    @if (serviceDown) {
+      <rb-service-down (retry)="retryAll()" />
+    } @else {
     <div class="rubric-list__head">
       <div class="rubric-list__kpis">
         @for (kpi of kpis; track kpi.label) {
@@ -234,6 +238,7 @@
         </div>
       </div>
     </div>
+    }
   </div>
 </div>
 

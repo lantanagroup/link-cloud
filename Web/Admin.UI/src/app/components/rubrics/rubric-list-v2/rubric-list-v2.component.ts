@@ -23,6 +23,7 @@ import { FilterMenuComponent, FilterOption } from '../../core/filter-menu/filter
 import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
 import { SearchPopoverComponent } from '../../core/search-popover/search-popover.component';
 import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.component';
+import { ServiceDownComponent } from '../rubric-v2-shared/service-down/service-down.component';
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { statusLabel } from '../rubric-display';
@@ -179,7 +180,7 @@ export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
   selector: 'app-rubric-list-v2',
   imports: [
     ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
-    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent, StatusBadgeComponent
+    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent, ServiceDownComponent, StatusBadgeComponent
   ],
   templateUrl: './rubric-list-v2.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application, so it is not held to the build's
@@ -217,6 +218,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   pages = 1;
   loading = true;
   error: string | null = null;
+  /** The list could not reach the Validation service: the page shows only the service-down message, with one Try again. */
+  serviceDown = false;
 
   search = '';
   statusFilter: RubricVersionStatus[] = [];
@@ -277,6 +280,14 @@ export class RubricListV2Component implements OnInit, OnDestroy {
         : [];
       this.changeDetector.markForCheck();
     });
+    this.load();
+  }
+
+  /** Try again on the service-down message: the list, and the settings too when they failed. */
+  retryAll(): void {
+    if (this.settingsFailed) {
+      this.retrySettings();
+    }
     this.load();
   }
 
@@ -342,6 +353,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.request?.unsubscribe();
     this.loading = true;
     this.error = null;
+    this.serviceDown = false;
     this.remember();
     this.request = this.rubricService.searchRubrics(
       searchRequest(this.page, this.pageSize, this.search, this.statusFilter, this.dimensionFilter, this.ownerFilter, this.sort))
@@ -366,6 +378,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
           this.total = 0;
           this.pages = 1;
           this.error = error.message;
+          this.serviceDown = error.unreachable;
           this.loading = false;
           this.changeDetector.markForCheck();
         }

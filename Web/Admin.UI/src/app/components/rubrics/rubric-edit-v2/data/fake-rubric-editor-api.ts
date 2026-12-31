@@ -94,6 +94,7 @@ const SETTINGS: IRubricSettings = {
   semverMaxLength: 32,
   codeMaxLength: 128,
   regexMaxLength: 512,
+  checkTextMaxLength: 4000,
   workflowTagMaxLength: 128,
   numericScoringDefaults: { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 },
   numericRanges: {

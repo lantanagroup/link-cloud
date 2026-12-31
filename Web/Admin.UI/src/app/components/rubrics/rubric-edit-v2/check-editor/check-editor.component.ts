@@ -91,6 +91,7 @@ export class CheckEditorComponent {
   protected readonly maxProfiles = computed(() => this.settings()?.maxProfiles ?? null);
   protected readonly codeMaxLength = computed(() => this.settings()?.codeMaxLength ?? null);
   protected readonly regexMaxLength = computed(() => this.settings()?.regexMaxLength ?? null);
+  protected readonly textMaxLength = computed(() => this.settings()?.checkTextMaxLength ?? null);
   protected readonly matchModes = computed(() => matchModes(this.settings()));
   protected readonly customEditable = computed(() => customChecksSupported(this.settings()));
   /** The problems shown, once tried; "the rubric does not include" is shown with its own Add button instead. */

@@ -203,6 +203,7 @@ export const RUBRIC_V2_TEXT = {
     dimensionNotScored: (dimension: string) => `${dimension} isn't one of this checklist's dimensions`,
     settingNotAllowed: (name: string) => `Setting "${name}" isn't allowed for this check type`,
     codeTooLong: (max: number) => `Code must be ${max} characters or fewer`,
+    textTooLong: (max: number) => `Must be ${max} characters or fewer`,
     expressionRequired: 'A FHIRPath expression is required',
     expressionUnbalanced: 'Expression has unbalanced brackets or quotes',
     pathRequired: 'Field to check (path) is required',
@@ -294,6 +295,12 @@ export const RUBRIC_V2_TEXT = {
     copyNotice: (rubricId: string, semver: string) => `Copy of ${rubricId} v${semver}. Check the id, then save.`
   },
   /** The banner shown while the rubric settings (limits, columns, option lists) cannot be read. */
+  /** A rubric page whose Validation service cannot be reached: one message in place of everything that needs it. */
+  serviceDown: {
+    heading: "Can't reach the Validation service right now.",
+    body: 'Your rubrics are safe. Nothing can load or be saved until the service is back. Try again in a moment.',
+    tryAgain: 'Try again'
+  },
   settingsAlert: {
     heading: "Part of this page didn't load.",
     version: "You can read this version, but you can't change it until it does.",

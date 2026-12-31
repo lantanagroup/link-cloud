@@ -44,6 +44,7 @@ export class CheckParametersComponent {
   readonly maxProfiles = input<number | null>(null);
   readonly codeMaxLength = input<number | null>(null);
   readonly regexMaxLength = input<number | null>(null);
+  readonly textMaxLength = input<number | null>(null);
   /** The id findings of a condition are reported under: `parent.condition`. */
   readonly ownerId = input('');
   /** The types a condition may have, with the service's names and descriptions. */

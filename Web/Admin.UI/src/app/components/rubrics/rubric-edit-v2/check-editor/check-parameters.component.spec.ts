@@ -145,4 +145,19 @@ describe('CheckParametersComponent', () => {
     fixture.detectChanges();
     expect(el().querySelector('#p-c0-id')?.getAttribute('maxlength')).toBe('64');
   });
+
+  it('limits the text settings to the service\'s checkTextMaxLength, conditions too, and to none without its settings', () => {
+    const limits = (type: RubricCheckType, parameters: IRubricCheckParameters, limited: string[]) => {
+      create(type, parameters);
+      limited.forEach(id => expect(el().querySelector(id)?.hasAttribute('maxlength')).withContext(id).toBeFalse());
+      fixture.componentRef.setInput('textMaxLength', 4000);
+      fixture.detectChanges();
+      limited.forEach(id => expect(el().querySelector(id)?.getAttribute('maxlength')).withContext(id).toBe('4000'));
+      TestBed.resetTestingModule();
+    };
+    limits('FHIRPATH', { expression: 'true' }, ['#p-expression', '#p-message']);
+    limits('VALUESET', { path: 'p', valueSet: 'http://v' }, ['#p-path', '#p-valueset', '#p-system']);
+    limits('CUSTOM', { customCheckId: 'x' }, ['#p-plugin', '#p-cpath', '#p-cmessage']);
+    limits('VALUESET', { checks: [{ id: 'c', type: 'FHIRPATH', parameters: { expression: 'true' } }] }, ['#p-failmsg', '#p-c0-expression', '#p-c0-message']);
+  });
 });

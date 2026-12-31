@@ -2,7 +2,7 @@
   @case ('expression') {
     <div class="field">
       <label [for]="uid() + '-expression'">{{ text.expression }} <span class="req" aria-hidden="true">*</span></label>
-      <textarea class="control" [id]="uid() + '-expression'" [placeholder]="text.placeholders.expression" [value]="params().expression ?? ''"
+      <textarea class="control" [id]="uid() + '-expression'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.expression" [value]="params().expression ?? ''"
                 [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('expression').length > 0"
                 (input)="set('expression', $any($event.target).value)"></textarea>
       <div class="hint">{{ text.expressionHint }}</div>
@@ -10,7 +10,7 @@
     </div>
     <div class="field">
       <label [for]="uid() + '-message'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
-      <textarea class="control" rows="2" [id]="uid() + '-message'" [placeholder]="text.placeholders.failureMessage" [value]="params().failureMessage ?? ''"
+      <textarea class="control" rows="2" [id]="uid() + '-message'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.failureMessage" [value]="params().failureMessage ?? ''"
                 [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)"></textarea>
       <div class="hint">{{ text.failureMessageHint }}</div>
     </div>
@@ -59,7 +59,7 @@
     <div class="grid">
       <div class="field">
         <label [for]="uid() + '-plugin'">{{ text.plugin }} <span class="req" aria-hidden="true">*</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-plugin'" [placeholder]="text.placeholders.plugin"
+        <input appFullTextTitle class="control" type="text" [id]="uid() + '-plugin'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.plugin"
                [value]="params().customCheckId ?? ''" [disabled]="customLocked()" [attr.aria-invalid]="issuesOf('customCheckId').length > 0"
                (input)="set('customCheckId', $any($event.target).value)">
         <div class="hint">{{ text.pluginHint }}</div>
@@ -67,7 +67,7 @@
       </div>
       <div class="field">
         <label [for]="uid() + '-cpath'">{{ text.customPath }} <span class="opt">{{ text.optional }}</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-cpath'" [placeholder]="text.placeholders.pluginPath"
+        <input appFullTextTitle class="control" type="text" [id]="uid() + '-cpath'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.pluginPath"
                [value]="params().path ?? ''" [disabled]="customLocked()" [attr.aria-invalid]="issuesOf('path').length > 0"
                (input)="set('path', $any($event.target).value)">
         <div class="hint">{{ text.customPathHint }}</div>
@@ -91,7 +91,7 @@
     <div class="hint">{{ text.rangeHint }}</div>
     <div class="field">
       <label [for]="uid() + '-cmessage'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
-      <textarea class="control" rows="2" [id]="uid() + '-cmessage'" [value]="params().failureMessage ?? ''" [disabled]="customLocked()"
+      <textarea class="control" rows="2" [id]="uid() + '-cmessage'" [attr.maxlength]="textMaxLength()" [value]="params().failureMessage ?? ''" [disabled]="customLocked()"
                 (input)="set('failureMessage', $any($event.target).value)"></textarea>
       <div class="hint">{{ text.failureMessageHint }}</div>
     </div>
@@ -118,21 +118,21 @@
     @if (kind() === 'valueset') {
       <div class="field">
         <label [for]="uid() + '-path'">{{ text.path }} <span class="req" aria-hidden="true">*</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-path'" [placeholder]="text.placeholders.path" [value]="params().path ?? ''" [disabled]="readOnly()"
+        <input appFullTextTitle class="control" type="text" [id]="uid() + '-path'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.path" [value]="params().path ?? ''" [disabled]="readOnly()"
                [attr.aria-invalid]="issuesOf('path').length > 0" (input)="set('path', $any($event.target).value)">
         @for (issue of issuesOf('path'); track issue.message) { <p class="err">{{ issue.message }}</p> }
       </div>
       <div class="grid">
         <div class="field">
           <label [for]="uid() + '-valueset'">{{ text.valueSet }} <span class="req" aria-hidden="true">*</span></label>
-          <input appFullTextTitle class="control" type="text" [id]="uid() + '-valueset'" [placeholder]="text.placeholders.valueSet"
+          <input appFullTextTitle class="control" type="text" [id]="uid() + '-valueset'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.valueSet"
                  [value]="params().valueSet ?? ''" [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('valueSet').length > 0"
                  (input)="set('valueSet', $any($event.target).value)">
           @for (issue of issuesOf('valueSet'); track issue.message) { <p class="err">{{ issue.message }}</p> }
         </div>
         <div class="field">
           <label [for]="uid() + '-system'">{{ text.system }} <span class="opt">{{ text.optional }}</span></label>
-          <input appFullTextTitle class="control" type="text" [id]="uid() + '-system'" [placeholder]="text.placeholders.system" [value]="params().system ?? ''"
+          <input appFullTextTitle class="control" type="text" [id]="uid() + '-system'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.system" [value]="params().system ?? ''"
                  [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('system').length > 0" (input)="set('system', $any($event.target).value)">
           @for (issue of issuesOf('system'); track issue.message) { <p class="err">{{ issue.message }}</p> }
         </div>
@@ -153,7 +153,7 @@
       </div>
       <div class="field">
         <label [for]="uid() + '-failmsg'">{{ text.messageIfFails }} <span class="opt">{{ text.optional }}</span></label>
-        <textarea class="control" rows="2" [id]="uid() + '-failmsg'" [placeholder]="text.placeholders.codedFailureMessage"
+        <textarea class="control" rows="2" [id]="uid() + '-failmsg'" [attr.maxlength]="textMaxLength()" [placeholder]="text.placeholders.codedFailureMessage"
                   [value]="params().failureMessage ?? ''" [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)"></textarea>
       </div>
       <div class="field">
@@ -182,7 +182,7 @@
                 </div>
               </div>
               <rb-check-parameters [type]="condition.type" [parameters]="condition.parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="issues()" [problems]="problems()" [idMaxLength]="idMaxLength()"
-                                   [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [codeMaxLength]="codeMaxLength()" [regexMaxLength]="regexMaxLength()"
+                                   [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [codeMaxLength]="codeMaxLength()" [regexMaxLength]="regexMaxLength()" [textMaxLength]="textMaxLength()"
                                    [maxProfiles]="maxProfiles()" [matchModes]="matchModes()" [ownerId]="(ownerId() || 'rule') + '.' + (condition.id || 'id')"
                                    [typeOptions]="typeOptions()" [uid]="uid() + '-c' + k"
                                    (parametersChange)="updateCondition(k, { parameters: $event })" />

@@ -1,10 +1,10 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { IRubricSearchPage, IRubricSearchRequest, IRubricSettings } from '../../../interfaces/validation/rubric.interface';
-import { RubricService } from '../../../services/gateway/validation/rubric.service';
+import { RubricApiError, RubricService, SERVICE_UNREACHABLE } from '../../../services/gateway/validation/rubric.service';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
 import {
@@ -136,6 +136,41 @@ describe('rubric list v2', () => {
       fixture.detectChanges();
       expect(alert()).toBeNull();
       expect(Array.from(el.querySelectorAll('table thead th')).map(th => th.textContent?.trim())).toContain('Status');
+    }));
+
+    it('shows only the service-down message when the service cannot be reached, and the page again once Try again reaches it', fakeAsync(() => {
+      service.searchRubrics.and.returnValue(throwError(() => new RubricApiError(SERVICE_UNREACHABLE, 502)));
+      const fixture = TestBed.createComponent(RubricListV2Component);
+      fixture.detectChanges();
+      tick(SETTINGS_RETRY_MS);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const down = () => el.querySelector('rb-service-down');
+      expect(down()?.textContent).toContain(RUBRIC_V2_TEXT.serviceDown.heading);
+      expect(el.querySelector('table')).withContext('no empty table that looks like data').toBeNull();
+      expect(el.querySelector('app-kpi-card')).withContext('no counts of 0').toBeNull();
+      expect(el.querySelector('.rubric-list__settings-alert')).withContext('not the settings banner as well').toBeNull();
+      expect(el.querySelector('.rubric-list__alert')).withContext('not the list error as well').toBeNull();
+
+      service.searchRubrics.and.returnValue(of(page));
+      service.getSettings.and.returnValue(of(settings));
+      const settingsReads = service.getSettings.calls.count();
+      (down()!.querySelector('button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(service.getSettings.calls.count()).withContext('Try again reads the settings too').toBe(settingsReads + 1);
+      expect(down()).toBeNull();
+      expect(el.querySelector('table')).not.toBeNull();
+    }));
+
+    it('keeps the list error alone when the failure is not the service being down', fakeAsync(() => {
+      service.searchRubrics.and.returnValue(throwError(() => new RubricApiError('The search could not be run.', 400)));
+      const fixture = TestBed.createComponent(RubricListV2Component);
+      fixture.detectChanges();
+      tick(SETTINGS_RETRY_MS);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('rb-service-down')).toBeNull();
+      expect(el.querySelector('.rubric-list__alert')?.textContent).toContain('The search could not be run.');
     }));
 
     it('opens a rubric only while more than one of its versions is listed, even one opened by hand', () => {

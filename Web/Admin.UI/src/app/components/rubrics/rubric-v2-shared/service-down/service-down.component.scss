@@ -1,0 +1,17 @@
+@use '../tokens' as t;
+
+:host { display: block; font-family: t.$font; }
+.down {
+  display: flex; gap: 14px; padding: 20px 22px;
+  background: t.$panel; border: 1px solid t.$line; border-left: 4px solid t.$danger-ink; border-radius: t.$radius-lg;
+}
+.icon { flex: none; margin-top: 2px; color: t.$danger-ink; }
+.heading { margin: 0 0 4px; font-size: 18px; font-weight: 700; color: t.$ink; }
+.body { margin: 0 0 14px; color: t.$ink-soft; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.try {
+  height: 40px; padding: 0 16px; border: 1px solid t.$primary; border-radius: t.$radius; background: t.$primary; color: #fff;
+  font: inherit; font-weight: 600; cursor: pointer;
+  &:hover { background: t.$primary-dark; border-color: t.$primary-dark; }
+  &:focus-visible { outline: 2px solid t.$primary; outline-offset: 2px; }
+}

@@ -66,6 +66,12 @@
         (showIssues)="openIssues()"
         (go)="scrollTo($event)" />
     </div>
+  } @else if (store.error()?.unreachable) {
+    <div class="container state">
+      <rb-service-down [level]="1" (retry)="store.reload()">
+        <a routerLink="/rubrics-v2" class="btn">{{ text.backToList }}</a>
+      </rb-service-down>
+    </div>
   } @else if (store.error(); as error) {
     <div class="container state">
       <div class="message" role="alert">

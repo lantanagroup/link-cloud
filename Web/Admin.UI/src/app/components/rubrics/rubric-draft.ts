@@ -693,6 +693,9 @@ function findCheckIssues(
   findParameterIssues(check, settings, limits, add, '', 1);
 }
 
+/** The text settings the service limits to checkTextMaxLength, apart from code and pattern, which have tighter limits. */
+const LONG_TEXT_PARAMETERS = ['expression', 'failureMessage', 'path', 'valueSet', 'system', 'customCheckId', 'className'] as const;
+
 function findParameterIssues(
   check: Pick<IRubricCheck, 'type' | 'parameters'>, settings: IRubricSettings | null | undefined, limits: IssueLimits,
   add: (field: string, message: string) => void, prefix: string, depth: number): void {
@@ -703,6 +706,15 @@ function findParameterIssues(
     const value = parameters[name];
     return typeof value === 'string' ? value.trim() : '';
   };
+  // the service's limit on a check's text settings; code and pattern have tighter limits of their own, checked with them
+  const maxText = limits.checkTextMaxLength;
+  if (maxText) {
+    for (const name of LONG_TEXT_PARAMETERS) {
+      if (text(name).length > maxText) {
+        add(field(name), issueText.textTooLong(maxText));
+      }
+    }
+  }
   const code = () => {
     if (limits.codeMaxLength && text('code').length > limits.codeMaxLength) {
       add(field('code'), issueText.codeTooLong(limits.codeMaxLength));

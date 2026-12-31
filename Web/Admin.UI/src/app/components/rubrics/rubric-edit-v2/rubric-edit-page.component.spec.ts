@@ -8,7 +8,7 @@ import { BehaviorSubject, throwError } from 'rxjs';
 import { IRubricDefinition } from '../../../interfaces/validation/rubric.interface';
 import { newDefinition } from '../rubric-draft';
 import { EDITOR_DEFINITION_STATE, EDITOR_ERRORS_STATE } from '../rubric-editor/rubric-editor-state';
-import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
+import { RubricApiError, SERVICE_UNREACHABLE } from '../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from './data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { RubricHistoryDialogComponent } from '../rubric-history-dialog/rubric-history-dialog.component';
@@ -147,6 +147,28 @@ describe('RubricEditPageComponent', () => {
     expect(el.querySelector('h1 input')).toBeNull();
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('piqi.patient');
     expect((el.querySelector('#ov-description') as HTMLTextAreaElement).disabled).toBeTrue();
+  }));
+
+  it('shows only the service-down message, with Try again and Back to the list, when the service cannot be reached', fakeAsync(() => {
+    const api = TestBed.inject(FakeRubricEditorApi);
+    const real = api.getVersion.bind(api);
+    const getVersion = spyOn(api, 'getVersion').and.returnValue(throwError(() => new RubricApiError(SERVICE_UNREACHABLE, 502)));
+    create();
+    tick(300);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const down = () => el.querySelector('rb-service-down');
+    expect(down()?.textContent).toContain(RUBRIC_V2_TEXT.serviceDown.heading);
+    expect(down()?.querySelector('[role="heading"]')?.getAttribute('aria-level')).withContext('the only heading on the page').toBe('1');
+    expect(down()?.querySelector('a')?.textContent?.trim()).toBe(RUBRIC_V2_TEXT.page.backToList);
+    expect(el.querySelector('.message')).withContext('not the general load failure as well').toBeNull();
+
+    getVersion.and.callFake(real);
+    (down()!.querySelector('button') as HTMLButtonElement).click();
+    tick(300);
+    fixture.detectChanges();
+    expect(down()).toBeNull();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('piqi.patient');
   }));
 
   it('says when the version does not exist, without a Try again button', fakeAsync(() => {

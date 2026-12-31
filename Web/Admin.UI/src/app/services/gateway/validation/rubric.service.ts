@@ -28,6 +28,15 @@ import {
 } from '../../../interfaces/validation/rubric.interface';
 
 /**
+ * No answer at all (0), or admin-bff saying the Validation service behind it is down (502) or too slow (504).
+ * 503 is not one: the service itself answers 503 with its own message (a check test busy, a sample too large).
+ */
+const UNREACHABLE_STATUSES = [0, 502, 504];
+
+/** What a call that could not reach the Validation service says, in place of admin-bff's generic text. */
+export const SERVICE_UNREACHABLE = 'The Validation service could not be reached. Try again in a moment.';
+
+/**
  * A failed call to the rubric registry. The service says what went wrong in its envelope (`message`, and
  * `errors` when a definition is invalid), which the screens show in place rather than as a toast.
  */
@@ -35,6 +44,11 @@ export class RubricApiError extends Error {
   constructor(message: string, readonly status: number, readonly errors: string[] = []) {
     super(message);
     this.name = 'RubricApiError';
+  }
+
+  /** True when the Validation service could not be reached, so nothing on the screen can load or save until it is back. */
+  get unreachable(): boolean {
+    return UNREACHABLE_STATUSES.includes(this.status);
   }
 
   /** True when the rubric or version asked for does not exist. */
@@ -81,11 +95,16 @@ export function checkTestToRun(test: IRubricCheckTestRun): IRubricRunResult {
 })
 export class RubricService {
   private settings$?: Observable<IRubricSettings | null>;
-  private lastSettingsError: string | null = null;
+  private lastSettingsFailure: RubricApiError | null = null;
 
   /** Why the last read of the settings failed, in the words of a RubricApiError; null once they are read. */
   get settingsError(): string | null {
-    return this.lastSettingsError;
+    return this.lastSettingsFailure?.message ?? null;
+  }
+
+  /** True when the last read of the settings failed because the Validation service could not be reached. */
+  get settingsUnreachable(): boolean {
+    return this.lastSettingsFailure?.unreachable ?? false;
   }
 
   constructor(private http: HttpClient, private appConfigService: AppConfigService) {
@@ -200,12 +219,12 @@ export class RubricService {
     if (!this.settings$) {
       this.settings$ = this.http.get<IRubricApiResponse<IRubricSettings>>(`${this.baseUrl}/$settings`).pipe(
         map(response => {
-          this.lastSettingsError = null;
+          this.lastSettingsFailure = null;
           return response?.data ?? null;
         }),
         catchError((error: unknown) => {
           this.settings$ = undefined;
-          this.lastSettingsError = RubricService.apiError(error).message;
+          this.lastSettingsFailure = RubricService.apiError(error);
           return of(null);
         }),
         shareReplay(1)
@@ -341,13 +360,15 @@ export class RubricService {
       return error;
     }
     if (error instanceof HttpErrorResponse) {
+      if (UNREACHABLE_STATUSES.includes(error.status)) {
+        // admin-bff's own text for these ("An error occured in our API...") names a trace id no screen shows
+        return new RubricApiError(SERVICE_UNREACHABLE, error.status);
+      }
       const body = RubricService.errorBodyOf(error.error);
       const detail = body?.detail || body?.message;
       const message = typeof detail === 'string' && detail
         ? detail
-        : error.status === 0
-          ? 'The Validation service could not be reached.'
-          : `The Validation service returned an error (${error.status}).`;
+        : `The Validation service returned an error (${error.status}).`;
       const errors = Array.isArray(body?.errors) ? body.errors.filter(e => typeof e === 'string') : [];
       return new RubricApiError(message, error.status, errors);
     }

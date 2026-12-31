@@ -434,6 +434,12 @@ describe('rubric draft', () => {
         .toEqual(['0|parameters.code']);
       expect(fields(definition({ checks: [check({ parameters: { expression: 'x', code: 'c'.repeat(129) } })] })))
         .withContext('the length limit comes only from the settings').toEqual([]);
+      const text = { checkTextMaxLength: 10 } as IRubricSettings;
+      expect(fields(definition({ checks: [check({ parameters: { expression: 'x'.repeat(11), failureMessage: 'm'.repeat(11) } })] }), text))
+        .toEqual(['0|parameters.expression', '0|parameters.failureMessage']);
+      expect(fields(definition({ checks: [check({ parameters: { expression: 'x'.repeat(10) } })] }), text)).withContext('at the limit is fine').toEqual([]);
+      expect(fields(definition({ checks: [check({ parameters: { expression: 'x'.repeat(11) } })] })))
+        .withContext('no limit of its own without the settings').toEqual([]);
       expect(fields(definition({ checks: [check({ type: 'TERMINOLOGY', dimension: 'TERMINOLOGY', parameters: { valueSetWhitelistRegex: 'a'.repeat(513) } })] }), lengths))
         .toEqual(['0|parameters.valueSetWhitelistRegex']);
       expect(fields(definition({ checks: [check({ type: 'VALUESET', dimension: 'TERMINOLOGY', parameters: {} })] })))

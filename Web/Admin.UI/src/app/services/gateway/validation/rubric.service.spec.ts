@@ -425,17 +425,35 @@ describe('RubricService', () => {
     });
 
     it('says the status when the answer is not the service\'s envelope', () => {
-      const error = failure(() => http.expectOne(`${BASE}/nope`).flush('<html>', { status: 502, statusText: 'Bad Gateway' }));
+      const error = failure(() => http.expectOne(`${BASE}/nope`).flush('<html>', { status: 500, statusText: 'Server Error' }));
 
-      expect(error.message).toBe('The Validation service returned an error (502).');
-      expect(error.status).toBe(502);
+      expect(error.message).toBe('The Validation service returned an error (500).');
+      expect(error.status).toBe(500);
+      expect(error.unreachable).toBeFalse();
+    });
+
+    it('says the service could not be reached when admin-bff answers 502 or 504, in place of admin-bff\'s own text', () => {
+      const bff = { title: 'Bad Gateway', status: 502, detail: 'An error occured in our API. Please use the trace id when requesting assistance.' };
+      for (const status of [502, 504]) {
+        const error = failure(() => http.expectOne(`${BASE}/nope`).flush({ ...bff, status }, { status, statusText: 'Gateway' }));
+        expect(error.message).withContext(String(status)).toBe('The Validation service could not be reached. Try again in a moment.');
+        expect(error.unreachable).withContext(String(status)).toBeTrue();
+      }
+    });
+
+    it('keeps the service\'s own message on a 503: the service answers it itself, e.g. while a check test is busy', () => {
+      const error = failure(() => http.expectOne(`${BASE}/nope`).flush({ detail: 'Another check test is running. Try again shortly.' }, { status: 503, statusText: 'Service Unavailable' }));
+
+      expect(error.message).toBe('Another check test is running. Try again shortly.');
+      expect(error.unreachable).toBeFalse();
     });
 
     it('says the service could not be reached when there is no answer at all', () => {
       const error = failure(() => http.expectOne(`${BASE}/nope`).error(new ProgressEvent('error')));
 
-      expect(error.message).toBe('The Validation service could not be reached.');
+      expect(error.message).toBe('The Validation service could not be reached. Try again in a moment.');
       expect(error.status).toBe(0);
+      expect(error.unreachable).toBeTrue();
     });
 
     it('fails when a successful answer has no data', () => {
