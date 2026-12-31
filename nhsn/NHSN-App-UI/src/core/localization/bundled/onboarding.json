@@ -1336,6 +1336,12 @@
       "label": "Encounter.type Code System {{n}}"
     },
     "removeSystem": "Remove System",
+    "confirmRemove": {
+      "title": "Remove Code System",
+      "body": "Are you sure you want to remove this code system? Its mappings will also be removed.",
+      "cancel": "Cancel",
+      "confirm": "Delete"
+    },
     "addSystem": "Add Code System",
     "addSystemNote": "Does your EHR use more than one Encounter.type code system? Add each one with its own mappings.",
     "systemRemoved": "Code system removed.",

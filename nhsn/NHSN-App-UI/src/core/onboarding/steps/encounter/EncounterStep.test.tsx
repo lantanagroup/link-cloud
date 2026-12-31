@@ -198,6 +198,25 @@ describe('EncounterStep', () => {
     expect(add.disabled).toBe(false);
   });
 
+  const systems = () => screen.getAllByRole('textbox', {name: /^Encounter\.type Code System/}) as HTMLInputElement[];
+  it('confirms before removing a code system with mappings', async () => {
+    const user = userEvent.setup();
+    const other = 'https://mysite.org/fhir/other';
+    renderStep({codeSystems: [SYSTEM, other], mappings: [...READY.mappings!, {system: other, code: 'OP', encounterType: TARGET}]});
+
+    await user.click(screen.getByRole('button', {name: 'Remove System'}));
+    const dialog = screen.getByRole('dialog', {name: 'Remove Code System'});
+    expect(within(dialog).getByText('Are you sure you want to remove this code system? Its mappings will also be removed.')).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+    expect(systems()).toHaveLength(2);
+    expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Remove System'}));
+
+    await user.click(screen.getByRole('button', {name: 'Remove System'}));
+    await user.click(screen.getByRole('button', {name: 'Delete'}));
+    expect(systems()).toHaveLength(1);
+  });
+
   it('adds a second code system and removes it with an undo', async () => {
     const user = userEvent.setup();
     renderStep(READY);
