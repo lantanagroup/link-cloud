@@ -20,7 +20,7 @@ import {
   TASK_KEY,
   WORKSHEET_DOWNLOAD
 } from '../../../shared/appConstants';
-import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isStuck, isUnsaved} from '../../tasks/constants';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {useSessionState, useTaskForm} from '../../tasks/useTaskForm';
 import {useRevertTask} from '../../tasks/TaskPage';
@@ -38,13 +38,15 @@ import {
 } from './constants';
 import {headerStatus} from '../../tasks/headerStatus';
 import {ConnectionTestSection} from './ConnectionTestSection';
+import {TaskFormLock} from '../../tasks/TaskFormLock';
+import {TaskStuckAlert} from '../../tasks/TaskStuckAlert';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {changedFields, connectionKey, initialOutcome, recheckReason} from './connection';
 import {lagScreenErrors} from './lag';
 import type {ConnectionOutcome, LagDraft, ServerStepProps} from './types';
 import './ServerStep.css';
 
-export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onUploadWorksheet}: ServerStepProps) {
+export function ServerStep({facilityId, header, task, onSaved, onReload, onMoreInHelp, onUploadWorksheet}: ServerStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const client = useApiClient();
@@ -118,6 +120,11 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
     notifySuccess(t('server.leaveToast.undone'));
   };
 
+  const reload = () => {
+    setLagDraft({});
+    onReload();
+  };
+
   const revertSaved = async (previous: Partial<ServerTaskValues>) => {
     try {
       await revertTask(previous);
@@ -128,8 +135,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
   };
 
   const announceLeave = () => {
-    const unsavable = status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked;
-    if (!completedValues || changed.length === 0 || unsavable) {
+    if (!completedValues || changed.length === 0 || isStuck(status)) {
       return;
     }
     const title = t('tasks.titles.Server');
@@ -222,7 +228,8 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
       remaining: issues,
       pendingLabel: testPassed ? null : t('server.footer.runTest'),
       edited,
-      doneLabel: form.hasBlockingErrors ? null : t('server.footer.complete')
+      doneLabel: form.hasBlockingErrors ? null : t('server.footer.complete'),
+      locked: status === AUTOSAVE_STATUS.conflict
     },
     {
       onPrevious: () => void goTo(ROUTE_ID.FACILITY),
@@ -264,7 +271,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
           <p role="status" className="nhsn-link__visually-hidden">
             {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
           </p>
-          {edited && (
+          {edited && !isStuck(status) && (
             <EditingBanner
               remaining={issues}
               pendingAction={t('server.edit.runTest')}
@@ -274,56 +281,56 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onU
             />
           )}
           {form.showSummary && status === AUTOSAVE_STATUS.retrying && <Alert tone={ALERT_TONE.DANGER} title={t('server.saveFailed')} />}
-          {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
-            <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
-          )}
+          <TaskStuckAlert kind={status} onReload={reload} />
 
-          <Section title={t('server.info.title')} description={t('server.info.body')}>
-            <TextField
-              label={t('server.url.label')}
-              value={url.value ?? ''}
-              onChange={value => url.onChange(value)}
-              onBlur={url.onBlur}
-              placeholder={t('server.url.placeholder')}
-              hint={t('server.url.hint')}
-              error={url.error}
-              info={
-                <Tooltip
-                  label={t('server.moreAbout', {
-                    field: t('server.url.label')
-                  })}
-                  text={t('server.url.info')}
-                />
-              }
+          <TaskFormLock locked={status === AUTOSAVE_STATUS.conflict}>
+            <Section title={t('server.info.title')} description={t('server.info.body')}>
+              <TextField
+                label={t('server.url.label')}
+                value={url.value ?? ''}
+                onChange={value => url.onChange(value)}
+                onBlur={url.onBlur}
+                placeholder={t('server.url.placeholder')}
+                hint={t('server.url.hint')}
+                error={url.error}
+                info={
+                  <Tooltip
+                    label={t('server.moreAbout', {
+                      field: t('server.url.label')
+                    })}
+                    text={t('server.url.info')}
+                  />
+                }
+              />
+            </Section>
+
+            <AcquisitionSection
+              concurrent={form.field(SERVER_FIELD.MAX_CONCURRENT)}
+              retries={form.field(SERVER_FIELD.MAX_RETRIES)}
+              minPull={form.field(SERVER_FIELD.MIN_PULL)}
+              maxPull={form.field(SERVER_FIELD.MAX_PULL)}
+              lag={{
+                duration: lag.value,
+                draft: lagDraft,
+                onChange: changeLag,
+                onBlur: lag.onBlur,
+                error: lag.error,
+                partErrors: lagPartErrors
+              }}
             />
-          </Section>
 
-          <AcquisitionSection
-            concurrent={form.field(SERVER_FIELD.MAX_CONCURRENT)}
-            retries={form.field(SERVER_FIELD.MAX_RETRIES)}
-            minPull={form.field(SERVER_FIELD.MIN_PULL)}
-            maxPull={form.field(SERVER_FIELD.MAX_PULL)}
-            lag={{
-              duration: lag.value,
-              draft: lagDraft,
-              onChange: changeLag,
-              onBlur: lag.onBlur,
-              error: lag.error,
-              partErrors: lagPartErrors
-            }}
-          />
-
-          <ConnectionTestSection
-            outcome={outcome}
-            recheck={recheck}
-            tested={lastTest !== null}
-            testing={testing}
-            cancelled={cancelled}
-            canTest={complete && settled}
-            blockedReason={blockedReason}
-            onTest={() => void runTest()}
-            onCancel={() => testRun.current?.abort()}
-          />
+            <ConnectionTestSection
+              outcome={outcome}
+              recheck={recheck}
+              tested={lastTest !== null}
+              testing={testing}
+              cancelled={cancelled}
+              canTest={complete && settled}
+              blockedReason={blockedReason}
+              onTest={() => void runTest()}
+              onCancel={() => testRun.current?.abort()}
+            />
+          </TaskFormLock>
         </main>
       </div>
       <ExpertsDialog

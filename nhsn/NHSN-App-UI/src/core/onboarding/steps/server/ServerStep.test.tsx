@@ -14,6 +14,8 @@ import {CHIP_TONE, SERVER_TASK, TASK_STATUS} from '../../../shared/appConstants'
 import {TASK_STATUS_CHIP} from '../../tasks/constants';
 import {headerStatus} from '../../tasks/headerStatus';
 import {ServerStep} from './ServerStep';
+import {HttpError, HTTP_STATUS} from '../../../api/http';
+import {LAG_DRAFT_KEY_PREFIX} from './constants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
 import {queryClientWithTasks} from '../../taskStatusTestKit';
 import type {ServerStepProps} from './types';
@@ -50,19 +52,20 @@ function renderStep(
   status?: TaskDisplayStatus
 ) {
   const onSaved = vi.fn();
+  const onReload = vi.fn();
   const {unmount} = render(
     <QueryClientProvider client={queryClientWithTasks(['Facility'])}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>
-            <ServerStep facilityId="FAC-1" task={task(values, rowVersion, evidence, status)} onSaved={onSaved} />
+            <ServerStep facilityId="FAC-1" task={task(values, rowVersion, evidence, status)} onSaved={onSaved} onReload={onReload} />
             <TaskFooterHost />
           </TaskFooterProvider>
         </NotificationProvider>
       </ApiClientProvider>
     </QueryClientProvider>
   );
-  return {onSaved, unmount};
+  return {onSaved, onReload, unmount};
 }
 
 const PASSED = (isCurrent: boolean): Evidence => ({connectionTest: {success: true, testedOn: '2026-12-18T09:00:00Z', isCurrent}});
@@ -301,6 +304,45 @@ describe('ServerStep', () => {
     expect(hours.value).toBe('0');
     expect(document.activeElement).toBe(hours);
     expect(header.getByText('Complete')).toBeTruthy();
+    expect(screen.queryByText('You’re editing a completed task')).toBeNull();
+  });
+
+  it('offers to reload after a conflict, and drops the half-typed lag when it does', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    vi.spyOn(client, 'saveOnboardingTask').mockRejectedValue(
+      new HttpError(HTTP_STATUS.preconditionFailed, 'https://bff/onboarding/tasks/server', undefined)
+    );
+    const {onReload} = renderStep(READY, 'v1', client);
+    await user.type(screen.getByRole('spinbutton', {name: /retr/i}), '2');
+    const reload = await screen.findByRole('button', {name: 'Reload task'}, {timeout: 4000});
+    expect(within(screen.getByRole('alert')).getByText(/Your change was not saved\./)).toBeTruthy();
+    const hours = screen.getByRole('spinbutton', {name: 'Hours'});
+    expect(hours.closest('[inert]')).toBeTruthy();
+    expect(reload.closest('[inert]')).toBeNull();
+    expect(screen.getByRole('contentinfo').closest('[inert]')).toBeTruthy();
+    // jsdom does not enforce `inert`, so typing still reaches the lag draft.
+    await user.clear(hours);
+    await user.type(hours, '30');
+
+    await user.click(reload);
+
+    expect(onReload).toHaveBeenCalledOnce();
+    await waitFor(() => expect(window.sessionStorage.getItem(`${LAG_DRAFT_KEY_PREFIX}FAC-1`)).toBe('{}'));
+  });
+
+  it('drops the editing banner once a conflict stops the save', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    vi.spyOn(client, 'saveOnboardingTask').mockRejectedValue(
+      new HttpError(HTTP_STATUS.preconditionFailed, 'https://bff/onboarding/tasks/server', undefined)
+    );
+    renderStep(READY, 'v1', client, PASSED(true), 'Complete');
+    await user.type(screen.getByRole('spinbutton', {name: /retr/i}), '2');
+    expect(screen.getByText('You’re editing a completed task')).toBeTruthy();
+
+    await screen.findByRole('button', {name: 'Reload task'}, {timeout: 4000});
+
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
   });
 
@@ -576,7 +618,7 @@ describe('ServerStep', () => {
         <ApiClientProvider client={client}>
           <NotificationProvider>
             <TaskFooterProvider>
-              {open && <ServerStep facilityId="FAC-1" task={task(READY, rowVersion, PASSED(true), 'Complete')} onSaved={vi.fn()} />}
+              {open && <ServerStep facilityId="FAC-1" task={task(READY, rowVersion, PASSED(true), 'Complete')} onSaved={vi.fn()} onReload={vi.fn()} />}
             </TaskFooterProvider>
           </NotificationProvider>
         </ApiClientProvider>

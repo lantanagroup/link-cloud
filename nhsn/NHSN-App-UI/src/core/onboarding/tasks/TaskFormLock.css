@@ -1,0 +1,17 @@
+/* Both boxes keep the parent's column spacing. */
+.nhsn-link__task-lock,
+.nhsn-link__task-lock-body {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+
+.nhsn-link__task-lock--locked {
+  cursor: not-allowed;
+}
+
+.nhsn-link__task-stuck {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}

@@ -3,6 +3,7 @@ import type {CSSProperties, ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button, Icon} from '../fields';
 import {BUTTON_SIZE, BUTTON_VARIANT, FIELD_NOTE_ICON_SIZE, FINISH_ICON_SIZE, ICON_NAME} from '../shared/appConstants';
+import {TaskFormLock} from './tasks/TaskFormLock';
 import './TaskFooterHost.css';
 
 /** Plain values only, so changes are cheap to detect; click handlers are read from `handlers`. */
@@ -21,6 +22,8 @@ export interface TaskFooterSnapshot {
   pendingLabel: string | null;
   edited: boolean;
   doneLabel: string | null;
+  /** True during a conflict: nothing here can be used until the task is reloaded. */
+  locked?: boolean;
 }
 
 export interface TaskFooterHandlers {
@@ -79,7 +82,7 @@ function useStore(): TaskFooterStore {
 
 export function useTaskFooter(snapshot: TaskFooterSnapshot, handlers: TaskFooterHandlers) {
   const store = useStore();
-  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel} =
+  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel, locked} =
     snapshot;
 
   useLayoutEffect(() => {
@@ -87,8 +90,8 @@ export function useTaskFooter(snapshot: TaskFooterSnapshot, handlers: TaskFooter
   });
 
   useLayoutEffect(() => {
-    store.set({previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel});
-  }, [store, previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel]);
+    store.set({previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel, locked});
+  }, [store, previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel, locked]);
 
   useLayoutEffect(
     () => () => {
@@ -109,7 +112,7 @@ export function TaskFooterHost() {
     return null;
   }
 
-  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel} = state;
+  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel, locked} = state;
   let status: ReactNode = null;
   if (remaining > 0) {
     status = (
@@ -161,27 +164,29 @@ export function TaskFooterHost() {
 
   return (
     <div className="nhsn-link__task-footer-host">
-      <footer className="nhsn-link__task-footer" style={shortLabels} aria-busy={busy || undefined}>
-        {previousLabel && (
+      <TaskFormLock locked={locked === true}>
+        <footer className="nhsn-link__task-footer" style={shortLabels} aria-busy={busy || undefined}>
+          {previousLabel && (
+            <Button
+              variant={BUTTON_VARIANT.SECONDARY}
+              iconLeft={ICON_NAME.ARROW_LEFT}
+              iconRight={null}
+              label={previousLabel}
+              disabled={previousDisabled}
+              onClick={() => store.handlers?.onPrevious()}
+            />
+          )}
+          {status}
           <Button
-            variant={BUTTON_VARIANT.SECONDARY}
-            iconLeft={ICON_NAME.ARROW_LEFT}
+            iconLeft={ICON_NAME.ARROW_RIGHT}
             iconRight={null}
-            label={previousLabel}
-            disabled={previousDisabled}
-            onClick={() => store.handlers?.onPrevious()}
+            label={nextLabel}
+            disabled={nextDisabled}
+            ariaDescribedBy={remaining > 0 || pendingLabel ? remainingId : undefined}
+            onClick={() => store.handlers?.onNext()}
           />
-        )}
-        {status}
-        <Button
-          iconLeft={ICON_NAME.ARROW_RIGHT}
-          iconRight={null}
-          label={nextLabel}
-          disabled={nextDisabled}
-          ariaDescribedBy={remaining > 0 || pendingLabel ? remainingId : undefined}
-          onClick={() => store.handlers?.onNext()}
-        />
-      </footer>
+        </footer>
+      </TaskFormLock>
     </div>
   );
 }

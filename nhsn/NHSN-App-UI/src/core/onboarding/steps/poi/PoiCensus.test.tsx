@@ -172,6 +172,8 @@ describe('PoiStep census', () => {
       const user = userEvent.setup();
       const client = new MockApiClient();
       vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([1, null, 1, 1, 1, 1], 'admit-24-to-48'));
+      // The mocked pull's RowVersion is not the mock store's, so a real save would report a conflict.
+      vi.spyOn(client, 'saveOnboardingTask').mockResolvedValue({rowVersion: 'v2', tasks: []});
       renderStep(COMPLETE, client);
       await validate(user);
       await screen.findByText("A list wasn't found");

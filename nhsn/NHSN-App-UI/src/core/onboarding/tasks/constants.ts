@@ -50,6 +50,13 @@ export function isUnsaved(kind: AutosaveStatusKind): boolean {
   return UNSAVED_STATUSES.has(kind);
 }
 
+/** A conflict or refusal: nothing on the screen can be saved any more. */
+export function isStuck(kind: AutosaveStatusKind): boolean {
+  return kind === AUTOSAVE_STATUS.conflict || kind === AUTOSAVE_STATUS.blocked;
+}
+
+export const TASK_STUCK_SELECTOR = '[data-task-stuck]';
+
 export const TASK_STATUS_CHIP: Record<TaskDisplayStatus, {status: TaskStatus; labelKey: string}> = {
   NotAvailable: {status: TASK_STATUS.LOCKED, labelKey: 'onboarding:dashboard.status.locked'},
   Ready: {status: TASK_STATUS.NONE, labelKey: 'onboarding:tasks.status.notStarted'},

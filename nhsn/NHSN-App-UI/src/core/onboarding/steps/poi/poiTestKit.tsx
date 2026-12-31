@@ -39,6 +39,7 @@ export function renderPoi(
               vendor={vendor}
               task={{key: POI_TASK, status, rowVersion: null, values, evidence}}
               onSaved={vi.fn()}
+              onReload={vi.fn()}
             />
             <TaskFooterHost />
           </TaskFooterProvider>

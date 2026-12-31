@@ -33,6 +33,7 @@ export interface EncounterStepProps {
   header?: ReactNode;
   task: OnboardingTaskDetail<typeof ENCOUNTER_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
+  onReload: () => void;
   onMoreInHelp?: () => void;
 }
 

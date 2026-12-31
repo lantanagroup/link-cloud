@@ -58,7 +58,7 @@ function renderStep(values: EncounterTaskValues = {}, client = new MockApiClient
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <TaskFooterProvider>
-            <EncounterStep facilityId="FAC-1" task={task} onSaved={onSaved} />
+            <EncounterStep facilityId="FAC-1" task={task} onSaved={onSaved} onReload={vi.fn()} />
             <TaskFooterHost />
           </TaskFooterProvider>
         </NotificationProvider>

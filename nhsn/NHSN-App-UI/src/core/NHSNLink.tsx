@@ -167,32 +167,39 @@ function RouteScreen({user}: {user: UserInfoResponse}) {
     case ROUTE_ID.SERVER:
       return (
         <TaskPage task={SERVER_TASK}>
-          {({task, onSaved}) => (
-            <ServerStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
+          {({task, onSaved, reload}) => (
+            <ServerStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onReload={() => void reload()} onMoreInHelp={() => help.open()} />
           )}
         </TaskPage>
       );
     case ROUTE_ID.HSLOC:
       return (
         <TaskPage task={HSLOC_TASK}>
-          {({task, onSaved}) => (
-            <HslocStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
+          {({task, onSaved, reload}) => (
+            <HslocStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onReload={() => void reload()} onMoreInHelp={() => help.open()} />
           )}
         </TaskPage>
       );
     case ROUTE_ID.ENCOUNTER:
       return (
         <TaskPage task={ENCOUNTER_TASK}>
-          {({task, onSaved}) => (
-            <EncounterStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
+          {({task, onSaved, reload}) => (
+            <EncounterStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onReload={() => void reload()} onMoreInHelp={() => help.open()} />
           )}
         </TaskPage>
       );
     case ROUTE_ID.POI:
       return (
         <TaskPage task={POI_TASK}>
-          {({task, onSaved}) => (
-            <PoiStep facilityId={user.facilityId ?? ''} vendor={user.vendor} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
+          {({task, onSaved, reload}) => (
+            <PoiStep
+              facilityId={user.facilityId ?? ''}
+              vendor={user.vendor}
+              task={task}
+              onSaved={onSaved}
+              onReload={() => void reload()}
+              onMoreInHelp={() => help.open()}
+            />
           )}
         </TaskPage>
       );

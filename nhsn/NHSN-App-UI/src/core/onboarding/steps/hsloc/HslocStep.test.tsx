@@ -53,6 +53,7 @@ function renderStep(
                 evidence: {}
               }}
               onSaved={vi.fn()}
+              onReload={vi.fn()}
             />
             <TaskFooterHost />
           </TaskFooterProvider>
