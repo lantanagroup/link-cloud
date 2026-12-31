@@ -19,12 +19,6 @@ export function parseTarget(encounterType: string | undefined): TargetReference 
   return at < 0 ? {system: '', code: value} : {system: value.slice(0, at), code: value.slice(at + 1)};
 }
 
-/**
- * The screen's view of the flat values: one group per local code system, in `codeSystems` order.
- * A row belongs to the group its `systemId` names; a row without one, as loaded from the BFF, to
- * the group with its address. A row nobody owns gets a group of its own. Never empty, so a new task
- * shows one group.
- */
 export function groupsOf(values: EncounterTaskValues): EncounterGroup[] {
   const mappings = values.mappings ?? [];
   const taken = new Set([...(values.systemIds ?? []), ...mappings.map(row => row.systemId)]);
@@ -57,7 +51,6 @@ export function groupsOf(values: EncounterTaskValues): EncounterGroup[] {
   return groups;
 }
 
-/** Fixes each row's owner before a change, since matching by address afterwards could move it. */
 function owned(values: EncounterTaskValues): {groups: EncounterGroup[]; mappings: EncounterTaskRow[]} {
   const groups = groupsOf(values);
   const mappings = [...(values.mappings ?? [])];

@@ -577,13 +577,11 @@ export interface EncounterTaskRow {
   code?: string;
   display?: string;
   encounterType?: string;
-  /** UI only, never sent: the code system that owns the row, whatever its address says. */
   systemId?: string;
 }
 
 export interface EncounterTaskValues {
   codeSystems?: string[];
-  /** UI only, never sent: one stable id for each entry of `codeSystems`. */
   systemIds?: string[];
   mappings?: EncounterTaskRow[];
 }

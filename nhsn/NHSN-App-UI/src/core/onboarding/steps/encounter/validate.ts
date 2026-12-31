@@ -4,7 +4,7 @@ import {rowKey, TASK_ERROR, TaskChecker, trimmed, type TaskCheck} from '../../ta
 import {cellPath, ENCOUNTER_FIELD, FIRST_GROUP, systemPath} from './encounter.constants';
 import {groupsOf} from './mappings';
 
-/** Mirrors EncounterTaskHandler.Validate, plus UI-only checks that each code system is an https:// address used once. */
+/** Mirrors EncounterTaskHandler.Validate, plus a UI-only check that each code system is an https:// address. */
 export function validateEncounter(values: EncounterTaskValues): TaskCheck {
   const checker = new TaskChecker();
   const systems = values.codeSystems ?? [];
