@@ -1,4 +1,4 @@
-import {useEffect, useId, useMemo, useState} from 'react';
+import {cloneElement, useEffect, useId, useMemo, useState} from 'react';
 import type {ReactNode} from 'react';
 import {DropDownList} from '@progress/kendo-react-dropdowns';
 import {FieldFrame, fieldDescribedBy} from './layout';
@@ -129,7 +129,7 @@ export function Select<T extends string = string>({
         <DropDownList
           {...shared}
           data={options}
-          defaultItem={placeholder ? {[OPTION_KEY]: '', [OPTION_TEXT]: placeholder} : undefined}
+          valueRender={(element, item) => (item ? element : cloneElement(element, {}, placeholder))}
           opened={open}
           onOpen={() => setOpen(true)}
           onClose={close}
