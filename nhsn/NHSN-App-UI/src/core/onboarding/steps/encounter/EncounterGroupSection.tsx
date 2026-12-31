@@ -24,6 +24,16 @@ export function EncounterGroupSection({form, group, position, issueRow, onBrowse
   const table = useMappingTable({rows, tableRef: {current: popupRoot}});
   const {revealRow} = table;
 
+  const addMapping = () => {
+    const next = form.values.mappings?.length ?? 0;
+    form.keepShownErrors();
+    form.forget(ENCOUNTER_FIELD.MAPPINGS);
+    form.forget(rowPath(next));
+    form.forget(rowPath(next + 1));
+    form.update(ENCOUNTER_FIELD.MAPPINGS, values => addRow(values, position));
+    revealRow(rows.length);
+  };
+
   useEffect(() => {
     const at = group.rows.findIndex(({index}) => index === issueRow?.index);
     if (at >= 0) {
@@ -156,10 +166,7 @@ export function EncounterGroupSection({form, group, position, issueRow, onBrowse
           iconLeft={ICON_NAME.PLUS}
           iconRight={null}
           label={t('mapEncounterCodes.add')}
-          onClick={() => {
-            form.update(ENCOUNTER_FIELD.MAPPINGS, values => addRow(values, position));
-            revealRow(rows.length);
-          }}
+          onClick={addMapping}
         />
       </div>
     </Section>
