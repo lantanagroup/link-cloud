@@ -1262,7 +1262,7 @@
       "pagesLabel": "HSLOC mapping pages"
     },
     "fields": {
-      "code": "Your (local) Code",
+      "code": "Your Code",
       "identifierSystem": "Location.identifier system",
       "identifierValue": "Location.identifier value",
       "hsloc": "HSLOC Code",

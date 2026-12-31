@@ -1061,7 +1061,7 @@
       "pagesLabel": "Páginas de asignaciones HSLOC"
     },
     "fields": {
-      "code": "Su código (local)",
+      "code": "Su código",
       "identifierSystem": "Sistema de Location.identifier",
       "identifierValue": "Valor de Location.identifier",
       "hsloc": "Código HSLOC",
