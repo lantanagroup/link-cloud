@@ -66,7 +66,14 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUp
   useLeaveGuard(form.leave, isUnsaved(status));
 
   const table = useMappingTable({rows: values.mappings ?? [], tableRef});
-  const rows = useHslocRows(form, table.revealRow);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const rows = useHslocRows(form, table.revealRow, (index, remaining) => {
+    if (index < remaining) {
+      table.revealRow(index);
+    } else {
+      actionsRef.current?.querySelector('button')?.focus();
+    }
+  });
   const referenceMappedFrom = useMemo(() => mappedFrom(rows.mappings), [rows.mappings]);
   const complete = isCheckComplete(check);
   const issues = new Set([...Object.keys(check.errors), ...check.missing]).size;
@@ -171,6 +178,7 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUp
         <HslocMappingsSection
           rows={rows}
           tableRef={tableRef}
+          actionsRef={actionsRef}
           table={table}
           mappingsError={form.error(HSLOC_MAPPINGS)}
           onOpenReference={() => setReferenceOpen(true)}

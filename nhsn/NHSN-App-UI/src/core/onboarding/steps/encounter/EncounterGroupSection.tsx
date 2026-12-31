@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button, DataTable, Section, TextField} from '../../../fields';
 import type {DataTableColumn, DataTableRow} from '../../../fields';
@@ -30,6 +30,17 @@ export function EncounterGroupSection({form, group, position, issueRow, onBrowse
       revealRow(at);
     }
   }, [issueRow]);
+
+  const actionsRef = useRef<HTMLDivElement>(null);
+
+  const removeRow = (at: number, index: number) => {
+    onRemoveRow(index);
+    if (at < rows.length - 1) {
+      revealRow(at);
+    } else {
+      actionsRef.current?.querySelector('button')?.focus();
+    }
+  };
 
   const columns: DataTableColumn[] = [
     {key: COLUMN.CODE, label: t('mapEncounterCodes.fields.code'), width: CODE_COLUMN_WIDTH},
@@ -87,7 +98,7 @@ export function EncounterGroupSection({form, group, position, issueRow, onBrowse
               kind={BUTTON_KIND.ICON}
               icon={ICON_NAME.TRASH}
               label={t('mapEncounterCodes.removeRow', {n})}
-              onClick={() => onRemoveRow(index)}
+              onClick={() => removeRow(at, index)}
             />
           </span>
         ) : null
@@ -120,14 +131,16 @@ export function EncounterGroupSection({form, group, position, issueRow, onBrowse
           />
         )
       }>
-      <TextField
-        label={t('mapEncounterCodes.fields.system')}
-        value={group.system}
-        onChange={system => form.update(systemPath(position), values => setSystem(values, position, system))}
-        onBlur={() => form.touch(systemPath(position))}
-        placeholder={t('mapEncounterCodes.fieldSystemPlaceholder')}
-        error={systemError}
-      />
+      <div data-code-system>
+        <TextField
+          label={t('mapEncounterCodes.fields.system')}
+          value={group.system}
+          onChange={system => form.update(systemPath(position), values => setSystem(values, position, system))}
+          onBlur={() => form.touch(systemPath(position))}
+          placeholder={t('mapEncounterCodes.fieldSystemPlaceholder')}
+          error={systemError}
+        />
+      </div>
       <div
         ref={setPopupRoot}
         role="group"
@@ -149,7 +162,7 @@ export function EncounterGroupSection({form, group, position, issueRow, onBrowse
           }}
         />
       </div>
-      <div className="nhsn-link__mapping-actions">
+      <div ref={actionsRef} className="nhsn-link__mapping-actions">
         <Button
           variant={BUTTON_VARIANT.SECONDARY}
           size={BUTTON_SIZE.SM}

@@ -10,7 +10,11 @@ import type {HslocForm, HslocRowField, HslocRows} from './types';
 
 const ROW_FIELDS: readonly HslocRowField[] = Object.values(HSLOC_ROW_FIELD);
 
-export function useHslocRows(form: HslocForm, onRowAdded: (index: number) => void): HslocRows {
+export function useHslocRows(
+  form: HslocForm,
+  onRowAdded: (index: number) => void,
+  onRowRemoved: (index: number, remaining: number) => void
+): HslocRows {
   const {t} = useTranslation(['onboarding', 'common']);
   const {notifySuccess} = useNotifications();
   const mappings = useMemo(() => form.values.mappings ?? [], [form.values.mappings]);
@@ -40,6 +44,7 @@ export function useHslocRows(form: HslocForm, onRowAdded: (index: number) => voi
     const idsBefore = rowIds;
     update(HSLOC_MAPPINGS, rows => rows.filter((_, at) => at !== index));
     setRowIds(ids => ids.filter((_, at) => at !== index));
+    onRowRemoved(index, before.length - 1);
     notifySuccess(t('common:mappingTable.removed'), {
       label: t('common:mappingTable.undo'),
       onAction: () => {

@@ -49,6 +49,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
   const [issueRow, setIssueRow] = useState<{index: number} | null>(null);
   const lastShownRow = useRef(-1);
   const [removing, setRemoving] = useState<number | null>(null);
+  const [focusSystem, setFocusSystem] = useState<{position: number} | null>(null);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [completedValues, setCompletedValues] = useState<EncounterTaskValues | null>(() =>
     task.status === TASK_COMPLETE ? task.values : null
@@ -121,10 +122,18 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
   const removeSystemAt = (position: number) => {
     withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, position));
     setRemoving(null);
+    setFocusSystem({position});
   };
 
   const askToRemoveSystem = (position: number) =>
     groups[position].rows.some(({row}) => !isBlankRow(row)) ? setRemoving(position) : removeSystemAt(position);
+
+  useEffect(() => {
+    if (focusSystem) {
+      const fields = form.rootRef.current?.querySelectorAll<HTMLInputElement>('[data-code-system] input') ?? [];
+      fields[Math.min(focusSystem.position, fields.length - 1)]?.focus();
+    }
+  }, [focusSystem]);
 
   /** The row with a problem may be on another page of its table; each table opens the page that holds it. */
   const revealRow = (problems: typeof check, after = -1) => {
