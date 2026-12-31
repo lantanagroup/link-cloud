@@ -26,7 +26,7 @@
   @if (!readOnly()) {
     <span class="moves">
       @if (!isNew()) {
-        <button type="button" [title]="text.duplicate(name())" [attr.aria-label]="text.duplicate(name())" [disabled]="atLimit()" (click)="duplicate.emit()">
+        <button type="button" [title]="duplicateTitle()" [attr.aria-label]="text.duplicate(name())" [disabled]="atLimit()" (click)="duplicate.emit()">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
         </button>
         <button type="button" class="del" [title]="text.remove(name())" [attr.aria-label]="text.remove(name())" (click)="remove.emit()">

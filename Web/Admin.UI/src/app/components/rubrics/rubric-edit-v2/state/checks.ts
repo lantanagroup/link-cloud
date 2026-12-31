@@ -8,16 +8,14 @@ import {
   RubricSeverity
 } from '../../../../interfaces/validation/rubric.interface';
 import {
-  checkKind, customChecksSupported, DEFAULT_SEVERITIES, findIssues, FORM_CHECK_TYPES, issuesForCheck, IssueOptions, requiredDimension,
-  RubricIssue
+  checkKind, customChecksSupported, DEFAULT_SEVERITIES, duplicateIdIssue, findIssues, FORM_CHECK_TYPES, issuesForCheck, IssueOptions,
+  requiredDimension, RubricIssue
 } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { isNumericScoring, numericRanges, outOfRange, rangeProblem } from './scoring';
 
 // What the V2 Checks card needs on top of the V1 rules in ../../rubric-draft.ts: which choices to offer,
 // how a check starts, and what stops one open check from being saved into the draft.
-
-const MAX_DUPLICATE_SUFFIX = 99;
 
 /**
  * The check types to offer: those the service says it can run, in the form's order. CUSTOM comes last, and only
@@ -93,7 +91,8 @@ export function duplicateCheck(check: IRubricCheck, all: IRubricCheck[]): IRubri
   const ids = new Set(all.map(other => other.id.trim()));
   const base = `${check.id.trim() || RUBRIC_V2_TEXT.checks.untitled}${RUBRIC_V2_TEXT.checks.copySuffix}`;
   let id = base;
-  for (let n = 2; ids.has(id) && n <= MAX_DUPLICATE_SUFFIX; n++) {
+  // no upper limit: the list is finite, so a free number is always found
+  for (let n = 2; ids.has(id); n++) {
     id = `${base}-${n}`;
   }
   return { ...structuredClone(check), id };
@@ -107,7 +106,7 @@ export function weightProblem(weight: number | undefined, settings: IRubricSetti
 
 /** The problem is that another check already has this id. */
 export function isDuplicateId(problem: RubricIssue): boolean {
-  return problem.message.startsWith(RUBRIC_V2_TEXT.checks.duplicateIdStart);
+  return problem.kind === 'duplicate-id';
 }
 
 /**
@@ -118,10 +117,13 @@ export function isDuplicateId(problem: RubricIssue): boolean {
 export function checkProblems(draft: IRubricCheck, index: number, definition: IRubricDefinition, settings: IRubricSettings | null | undefined): RubricIssue[] {
   const checks = [...definition.checks];
   checks.splice(index, index < checks.length ? 1 : 0, draft);
+  // the rubric's own rule flags only the later of two checks with one id; this check is told whichever comes first,
+  // once, naming the other check
   const problems = issuesForCheck(findIssues({ ...definition, checks }, settings, issueOptions(settings)), index).filter(issue => !isDuplicateId(issue));
   const id = draft.id.trim();
-  if (id && checks.some((other, at) => at !== index && other.id.trim() === id)) {
-    problems.push({ path: `checks[${id}]`, message: RUBRIC_V2_TEXT.checks.duplicateId(id), field: 'id', checkIndex: index });
+  const other = id ? checks.findIndex((check, at) => at !== index && check.id.trim() === id) : -1;
+  if (other >= 0) {
+    problems.push(duplicateIdIssue(id, other, index));
   }
   const weight = isNumericScoring(definition.scoringPolicy.type, settings) ? weightProblem(draft.weight, settings) : null;
   if (weight) {

@@ -770,6 +770,7 @@ export const RUBRIC_V2_TEXT = {
     collapse: (id: string) => `Collapse ${id}`,
     dragToReorder: 'Drag to reorder',
     duplicate: (id: string) => `Duplicate ${id}`,
+    duplicateAtLimit: (max: number) => `Limit of ${max} checks reached. Delete a check to duplicate this one.`,
     remove: (id: string) => `Remove ${id}`,
     copySuffix: '-copy',
     deleteTitle: (n: number) => n === 1 ? 'Delete this check?' : `Delete ${n} checks?`,
@@ -856,9 +857,6 @@ export const RUBRIC_V2_TEXT = {
     addCondition: '+ Add condition',
     removeCondition: 'Remove',
     searchNoun: 'check',
-    /** How the problem about an id another check already has starts; `duplicateId` builds the whole sentence. */
-    duplicateIdStart: 'Another check already has the id',
-    duplicateId: (id: string) => `Another check already has the id "${id}".`,
     /** Example values shown in empty check parameter fields. */
     placeholders: {
       expression: 'Patient.name.exists()',

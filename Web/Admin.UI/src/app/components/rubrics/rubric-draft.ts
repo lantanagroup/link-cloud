@@ -445,10 +445,17 @@ export interface RubricIssue {
   field: string;
   /** The check it is about, by position; absent when it is about the rubric itself. */
   checkIndex?: number;
+  /** Set on a check id another check already has, so code can tell that problem without reading its words. */
+  kind?: 'duplicate-id';
 }
 
 function issue(path: string, message: string, field: string, checkIndex?: number): RubricIssue {
   return checkIndex === undefined ? { path, message, field } : { path, message, field, checkIndex };
+}
+
+/** The problem with a check id that another check, at `otherIndex`, already has. */
+export function duplicateIdIssue(checkId: string, otherIndex: number, index: number): RubricIssue {
+  return { ...issue(`checks[${checkId}]`, RUBRIC_ISSUE_TEXT.checkIdTaken(checkId, otherIndex + 1), 'id', index), kind: 'duplicate-id' };
 }
 
 /**
@@ -621,7 +628,7 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
     if (checkId) {
       const first = seenIds.get(checkId);
       if (first !== undefined) {
-        issues.push(issue(`checks[${checkId}]`, text.checkIdTaken(checkId, first + 1), 'id', index));
+        issues.push(duplicateIdIssue(checkId, first, index));
       } else {
         seenIds.set(checkId, index);
       }

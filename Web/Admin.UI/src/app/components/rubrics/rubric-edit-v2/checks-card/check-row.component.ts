@@ -42,6 +42,8 @@ export class CheckRowComponent {
   readonly selected = input(false);
   readonly readOnly = input(false);
   readonly atLimit = input(false);
+  /** A search is on: the card can't be reordered then, so the grip is hidden. */
+  readonly searching = input(false);
   readonly dimensions = input.required<RubricDimension[]>();
   readonly numeric = input(false);
   readonly settings = input<IRubricSettings | null>(null);
@@ -88,6 +90,9 @@ export class CheckRowComponent {
     return !!entry && (this.isNew() || JSON.stringify(entry.draft) !== JSON.stringify(this.check()));
   });
   protected readonly name = computed(() => this.shown().id.trim() || (this.isNew() ? this.text.newCheck : this.text.untitled));
-  protected readonly draggable = computed(() => !this.readOnly() && !this.isNew() && !this.open());
+  protected readonly draggable = computed(() => !this.readOnly() && !this.isNew() && !this.open() && !this.searching());
+  /** The Duplicate button's tooltip: why it is off at the check limit (only set with settings), else what it does. */
+  protected readonly duplicateTitle = computed(() =>
+    this.atLimit() ? this.text.duplicateAtLimit(this.settings()?.maxChecks ?? 0) : this.text.duplicate(this.name()));
   protected readonly uid = computed(() => (this.isNew() ? 'ckn' : 'ck') + this.index());
 }

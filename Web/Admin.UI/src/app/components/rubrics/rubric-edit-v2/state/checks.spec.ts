@@ -1,5 +1,7 @@
 import { IRubricCheck, IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
-import { checkChanged, checkProblems, checkTypes, duplicateCheck, matchModes, startCheck, weightProblem, withCheckType } from './checks';
+import {
+  checkChanged, checkProblems, checkTypes, duplicateCheck, isDuplicateId, matchModes, startCheck, weightProblem, withCheckType
+} from './checks';
 
 describe('check helpers', () => {
   const expression = (id: string): IRubricCheck =>
@@ -49,9 +51,18 @@ describe('check helpers', () => {
     expect(duplicateCheck(checks[1], checks).id).toBe('a-copy-copy');
   });
 
-  it('finds a duplicate id against any other check, before or after', () => {
-    const problems = checkProblems(expression('second'), 0, definition, null);
-    expect(problems.map(problem => problem.message)).toEqual(['Another check already has the id "second".']);
+  it('keeps counting past 99, so a duplicate never takes an id already in use', () => {
+    const checks = [expression('a'), expression('a-copy'), ...Array.from({ length: 98 }, (_, i) => expression(`a-copy-${i + 2}`))];
+    expect(duplicateCheck(checks[0], checks).id).toBe('a-copy-100');
+  });
+
+  it('finds a duplicate id against any other check, before or after, and says so once', () => {
+    const before = checkProblems(expression('second'), 0, definition, null);
+    expect(before.map(problem => problem.message)).toEqual(['Check id must be different. "second" is already used by check #2']);
+    // the rubric's own rule flags this one too (the later of the two): still one message
+    const after = checkProblems(expression('first'), 1, definition, null);
+    expect(after.map(problem => problem.message)).toEqual(['Check id must be different. "first" is already used by check #1']);
+    expect(after.every(isDuplicateId)).toBeTrue();
     expect(checkProblems(expression('third'), 2, definition, null)).toEqual([]);
   });
 

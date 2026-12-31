@@ -149,7 +149,8 @@ describe('ChecksCardComponent', () => {
     button('Save check').click();
     fixture.detectChanges();
     expect(emitted.length).toBe(0);
-    expect(el().textContent).toContain('Another check already has the id "second".');
+    const message = 'Check id must be different. "second" is already used by check #2';
+    expect(el().textContent?.split(message).length).withContext('shown once').toBe(2);
     expect(toasts).toEqual(['Check id must be different']);
   });
 
@@ -176,11 +177,14 @@ describe('ChecksCardComponent', () => {
     fixture.detectChanges();
     expect(add().disabled).toBeTrue();
     expect(add().textContent).toContain('Limit of 3 checks reached');
-    expect((rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement).disabled).toBeTrue();
+    const dup = rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement;
+    expect(dup.disabled).toBeTrue();
+    expect(dup.title).withContext('says why it is off').toBe('Limit of 3 checks reached. Delete a check to duplicate this one.');
     fixture.componentRef.setInput('settings', { maxChecks: 4 });
     fixture.detectChanges();
     expect(add().disabled).toBeFalse();
     expect(add().textContent).toContain('+ Add a check');
+    expect((rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement).title).toBe('Duplicate first');
   });
 
   it('duplicates a check after itself', () => {
@@ -209,19 +213,29 @@ describe('ChecksCardComponent', () => {
     expect(toasts).toEqual(['Removed first', 'Removed 2 checks']);
   });
 
-  it('deleting every check also drops the new checks not saved yet, so the list ends empty', () => {
+  it('Select all deletes every saved check and keeps a new check not saved yet, which has no box to tick', () => {
     create();
     button('+ Add a check').click();
     fixture.detectChanges();
     button('Select all').click();
     fixture.detectChanges();
-    expect(button('Delete (4)').disabled).toBeFalse();
-    button('Delete (4)').click();
+    expect(button('Delete (3)').disabled).toBeFalse();
+    button('Delete (3)').click();
     fixture.detectChanges();
     expect(last().checks).toEqual([]);
-    expect(rows().length).toBe(0);
-    expect(el().querySelector('.empty')).not.toBeNull();
-    expect(toasts).toEqual(['Removed 4 checks']);
+    expect(rows().length).withContext('the open new check').toBe(1);
+    expect(el().querySelector('.empty')).toBeNull();
+    expect(toasts).toEqual(['Removed 3 checks']);
+  });
+
+  it('counts only the ticked checks: ticking every box one by one is the same as Select all', () => {
+    create();
+    button('+ Add a check').click();
+    fixture.detectChanges();
+    rows().slice(0, 3).forEach(row => (row.querySelector('.sel') as HTMLInputElement).click());
+    fixture.detectChanges();
+    expect(button('Delete (3)')).toBeTruthy();
+    expect(button('Deselect all')).toBeTruthy();
   });
 
   it('deleting some checks keeps a new check not saved yet', () => {
@@ -355,10 +369,14 @@ describe('ChecksCardComponent', () => {
     });
 
     it('turns off reordering while searching, and says so', () => {
+      expect(el().querySelectorAll('.grip').length).withContext('grips before searching').toBe(3);
       search('first');
       expect(el().querySelector('.search-note')?.textContent).toContain('Clear the search to reorder checks.');
+      expect(el().querySelector('.grip')).withContext('no grip while dragging is off').toBeNull();
+      expect(el().querySelector('rb-check-row.draggable')).toBeNull();
       search('');
       expect(el().querySelector('.search-note')).toBeNull();
+      expect(el().querySelectorAll('.grip').length).toBe(3);
     });
 
     it('selects, deletes and expands only the checks it shows', () => {

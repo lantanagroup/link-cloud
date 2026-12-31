@@ -124,10 +124,6 @@ export class ChecksCardComponent {
     });
   });
   protected readonly allSelected = computed(() => this.visibleChecks().length > 0 && this.selectedCount() === this.visibleChecks().length);
-  /** Every check is selected, none hidden by a search: deleting empties the list, unsaved new checks too. */
-  private readonly emptiesList = computed(() => !this.matching() && this.allSelected());
-  /** What Delete removes: the selected checks, and the new ones not saved yet when it empties the list. */
-  protected readonly deleteCount = computed(() => this.selectedCount() + (this.emptiesList() ? this.newRows().length : 0));
   /** "You've reached the limit of N checks" once the list is at the service's limit; null below it or without settings. */
   protected readonly limitText = computed(() => {
     const max = this.settings()?.maxChecks;
@@ -423,15 +419,16 @@ export class ChecksCardComponent {
    */
   protected removeSelected(): void {
     const targets = this.visibleChecks().filter(check => this.selected().has(check));
-    this.confirmRemove(targets, this.emptiesList() ? this.newRows().map(row => row.key) : []);
+    // exactly the ticked checks: only saved checks have a box, so a new check not saved yet is never part of it
+    this.confirmRemove(targets);
   }
 
-  /** Asks first, then removes the checks from the draft, with their open copies and selection, and the given new rows. */
-  protected confirmRemove(targets: IRubricCheck[], newKeys: string[] = []): void {
+  /** Asks first, then removes the checks from the draft, with their open copies and selection. */
+  protected confirmRemove(targets: IRubricCheck[]): void {
     if (!targets.length || this.readOnly()) {
       return;
     }
-    const count = targets.length + newKeys.length;
+    const count = targets.length;
     const one = count === 1;
     openConfirm(this.dialog, {
       title: this.text.deleteTitle(count),
@@ -446,7 +443,6 @@ export class ChecksCardComponent {
       const gone = new Set(targets);
       const editors = new Map(this.editors());
       targets.forEach(check => editors.delete(check));
-      newKeys.forEach(key => editors.delete(key));
       this.editors.set(editors);
       this.selected.set(new Set([...this.selected()].filter(check => !gone.has(check))));
       this.emitChecks(this.checks().filter(check => !gone.has(check)));
