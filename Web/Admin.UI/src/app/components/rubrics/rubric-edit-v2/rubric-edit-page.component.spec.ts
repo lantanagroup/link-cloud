@@ -358,9 +358,9 @@ describe('RubricEditPageComponent', () => {
       const header = el.querySelector('rb-editor-header') as HTMLElement;
       expect(getComputedStyle(header).position).toBe('sticky');
       expect(el.querySelector('.unsaved')).toBeNull();
-      const title = el.querySelector('#ov-title') as HTMLTextAreaElement;
-      title.value = 'Patient basics';
-      title.dispatchEvent(new Event('input'));
+      const description = el.querySelector('#ov-description') as HTMLTextAreaElement;
+      description.value = 'Patient basics';
+      description.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       expect(el.querySelector('.unsaved')?.textContent?.trim()).toBe('Unsaved changes');
     }));
