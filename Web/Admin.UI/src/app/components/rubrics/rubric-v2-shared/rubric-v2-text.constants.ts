@@ -248,6 +248,7 @@ export const RUBRIC_V2_TEXT = {
     newVersion: '+ New version'
   },
   list: {
+    heading: 'Validation Rubrics',
     tryAgain: 'Try again',
     tableLabel: 'Validation rubrics',
     newRubric: '+ New rubric',
@@ -326,6 +327,7 @@ export const RUBRIC_V2_TEXT = {
     found: (n: number) => `${n} ${n === 1 ? 'rubric' : 'rubrics'} found. Pick one from the list.`,
     version: 'Version',
     chooseVersion: 'Choose a version',
+    description: 'Description',
     question: 'How do you want to start?',
     startNew: 'Start new',
     startNewHint: 'Build it from scratch: name it, pick what it scores, add checks.',
@@ -891,5 +893,6 @@ export const RUBRIC_V2_TEXT = {
     ok: 'OK'
   },
   /** Shown where a value is empty. */
-  none: '—'
+  none: '—',
+  noDescription: 'No description'
 } as const;

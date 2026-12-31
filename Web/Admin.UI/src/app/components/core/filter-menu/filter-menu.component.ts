@@ -50,6 +50,8 @@ export class FilterMenuComponent {
   readonly shown = computed(() => matching(this.options(), this.query()));
   /** Every option on screen is ticked, so Select all has nothing to add. */
   readonly allShownChosen = computed(() => this.shown().every(option => this.draft().includes(option.value)));
+  /** The ticks differ from the filter in use, whatever their order, so Done has something to apply. */
+  readonly changed = computed(() => this.draft().length !== this.selected().length || this.draft().some(value => !this.selected().includes(value)));
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   /** Fixed to the window, so a table's scrolling box (a short table) cannot cut the menu off. */
   readonly place = signal({ top: 0, left: 0 });

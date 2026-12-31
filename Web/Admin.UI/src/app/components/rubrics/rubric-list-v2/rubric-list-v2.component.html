@@ -83,6 +83,7 @@
 
 <div class="rubric-list">
   <div class="rubric-list__container">
+    <h1 class="rubric-list__heading">{{ text.heading }}</h1>
     <!-- the service is down: one message, in place of the counts, banners and an empty table that would look like data -->
     @if (serviceDown) {
       <rb-service-down (retry)="retryAll()" />
@@ -181,7 +182,8 @@
                     <div class="rubric-list__title-wrap">
                       <div class="rubric-list__title" [title]="rubric.rubricId">{{ rubric.rubricId }}</div>
                       <div class="rubric-list__meta">
-                        @if (latestVersion) { <span class="rubric-list__semver">v{{ latestVersion.semver }}</span> }
+                        @if (latestVersion) { <span class="rubric-list__semver" tabindex="0" matTooltipClass="rubric-list__tooltip" matTooltipPosition="above"
+                          [matTooltip]="latestVersion.description || noDescription">v{{ latestVersion.semver }}</span> }
                         @if (versionCount > 1) {
                           <button type="button" class="rubric-list__versions-toggle" (click)="toggle(rubric)">
                             {{ text.versionCount(versionCount) }}
@@ -197,7 +199,8 @@
                 @for (version of rubric.versions; track version.semver) {
                   <tr class="rubric-list__version-row">
                     <td>
-                      <span class="rubric-list__semver">v{{ version.semver }}</span>
+                      <span class="rubric-list__semver" tabindex="0" matTooltipClass="rubric-list__tooltip" matTooltipPosition="above"
+                        [matTooltip]="version.description || noDescription">v{{ version.semver }}</span>
                       @if (version === latestVersion) { <span class="rubric-list__tag">{{ text.latest }}</span> }
                       @if (version.status === 'PUBLISHED') { <span class="rubric-list__tag rubric-list__tag--live">{{ text.live }}</span> }
                     </td>

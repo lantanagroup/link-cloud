@@ -70,6 +70,7 @@ export class NewRubricPanelComponent {
   searchingSources = false;
   copySource: IRubricCopySource | null = null;
   copyVersion = '';
+  readonly noDescription = RUBRIC_V2_TEXT.noDescription;
   copying = false;
   copyError: string | null = null;
   private readonly searchTerms = new Subject<string>();
@@ -119,6 +120,11 @@ export class NewRubricPanelComponent {
   chooseSource(source: IRubricCopySource | null): void {
     this.copySource = source;
     this.copyVersion = source?.versions.length === 1 ? source.versions[0].semver : '';
+  }
+
+  /** The chosen version's description, as the id search gave it. */
+  get copyDescription(): string | undefined {
+    return this.copySource?.versions.find(version => version.semver === this.copyVersion)?.description;
   }
 
   /** Loads the chosen version and opens it, unsaved, in the new-rubric editor with the id left blank to fill in. */

@@ -27,6 +27,12 @@
           @for (version of copySource?.versions ?? []; track version.semver) { <option [value]="version.semver">v{{ version.semver }}</option> }
         </select>
       </div>
+      <div class="new-rubric-panel__field" aria-live="polite">
+        @if (copyVersion) {
+          <span class="new-rubric-panel__label">{{ text.description }}</span>
+          <p class="new-rubric-panel__description">{{ copyDescription || noDescription }}</p>
+        }
+      </div>
       @if (copyError) { <div class="new-rubric-panel__error" role="alert">{{ copyError }}</div> }
     } @else if (!importOpen) {
       <p class="new-rubric-panel__question">{{ text.question }}</p>

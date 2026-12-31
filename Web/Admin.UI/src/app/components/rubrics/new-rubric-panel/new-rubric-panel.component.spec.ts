@@ -38,5 +38,10 @@ describe('new rubric panel copy', () => {
     tick(300);
     expect(service.searchCopySources).toHaveBeenCalledTimes(1);
     expect(panel.copySource?.versions).toEqual([{ semver: '1.1.0', description: 'Labs' }, { semver: '1.0.0' }]);
+
+    panel.copyVersion = '1.1.0';
+    expect(panel.copyDescription).toBe('Labs');
+    panel.copyVersion = '1.0.0';
+    expect(panel.copyDescription).toBeUndefined();
   }));
 });
