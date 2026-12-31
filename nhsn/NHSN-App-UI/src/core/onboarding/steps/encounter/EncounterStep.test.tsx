@@ -256,6 +256,53 @@ describe('EncounterStep', () => {
     expect(screen.getAllByText('Code IP is mapped twice in this code system. Remove one.').length).toBeGreaterThan(0);
   });
 
+  const systemInput = (at: number) => screen.getAllByRole('textbox', {name: /^Encounter\.type Code System/})[at] as HTMLInputElement;
+  const codesIn = (at: number) =>
+    within(screen.getAllByRole('group', {name: 'Local Encounter.type Code Mappings'})[at])
+      .getAllByRole('textbox', {name: /^Encounter\.type code, mapping/})
+      .map(input => (input as HTMLInputElement).value);
+
+  it('flags a repeated code system address and keeps new mappings under it', async () => {
+    const user = userEvent.setup();
+    renderStep(READY);
+
+    await user.click(screen.getByRole('button', {name: 'Add Code System'}));
+    await user.click(systemInput(1));
+    await user.paste(SYSTEM);
+    await user.tab();
+    expect(screen.getAllByText('Code system already added')).toHaveLength(1);
+
+    await user.type(within(screen.getAllByRole('group', {name: 'Local Encounter.type Code Mappings'})[1]).getByRole('textbox'), 'IP');
+    await user.tab();
+
+    expect(codesIn(0)).toEqual(['IP']);
+    expect(codesIn(1)).toEqual(['IP']);
+    expect(screen.queryByText(/is mapped twice/)).toBeNull();
+    await user.click(screen.getByRole('button', {name: 'Next: Configure Patient of Interest List'}));
+    expect(stub.navigate).not.toHaveBeenCalled();
+  });
+
+  it("keeps a system's mappings in it while its address matches another and after", async () => {
+    const user = userEvent.setup();
+    const other = 'https://mysite.org/fhir/other';
+    renderStep({codeSystems: [SYSTEM, other], mappings: [...READY.mappings!, {system: other, code: 'OP', encounterType: TARGET}]});
+
+    await user.clear(systemInput(1));
+    await user.click(systemInput(1));
+    await user.paste(SYSTEM);
+    await user.tab();
+    expect(codesIn(0)).toEqual(['IP']);
+    expect(codesIn(1)).toEqual(['OP']);
+    expect(screen.getByText('Code system already added')).toBeTruthy();
+
+    await user.clear(systemInput(1));
+    await user.paste(other);
+    await user.tab();
+    expect(codesIn(0)).toEqual(['IP']);
+    expect(codesIn(1)).toEqual(['OP']);
+    expect(screen.queryByText('Code system already added')).toBeNull();
+  });
+
   it('opens the reference table, browse only', async () => {
     const user = userEvent.setup();
     renderStep(READY);
@@ -290,7 +337,8 @@ describe('EncounterStep', () => {
       ENCOUNTER_TASK,
       {
         codeSystems: [SYSTEM],
-        mappings: [{system: SYSTEM, code: 'INPT', display: 'Hospital admission', encounterType: 'http://snomed.info/sct|32485007'}]
+        systemIds: ['system-0'],
+        mappings: [{system: SYSTEM, systemId: 'system-0', code: 'INPT', display: 'Hospital admission', encounterType: 'http://snomed.info/sct|32485007'}]
       },
       null,
       expect.anything()
@@ -342,7 +390,7 @@ describe('EncounterStep', () => {
     await waitFor(() => expect(save).toHaveBeenCalled(), {timeout: 4000});
     expect(save).toHaveBeenLastCalledWith(
       ENCOUNTER_TASK,
-      {codeSystems: [SYSTEM], mappings: [{system: SYSTEM, code: 'IP'}]},
+      {codeSystems: [SYSTEM], systemIds: ['system-0'], mappings: [{system: SYSTEM, systemId: 'system-0', code: 'IP'}]},
       null,
       expect.anything()
     );

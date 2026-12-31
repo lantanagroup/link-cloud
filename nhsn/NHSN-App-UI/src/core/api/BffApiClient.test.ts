@@ -61,6 +61,21 @@ describe('BffApiClient onboarding tasks', () => {
     expect(JSON.parse(request.body as string)).toEqual({fhirServerBaseUrl: 'https://fhir.example.org'});
   });
 
+  it('leaves the code system ids out of an Encounter save', async () => {
+    respond(SAVED, 202);
+
+    await new BffApiClient().saveOnboardingTask(
+      'Encounter',
+      {codeSystems: ['https://a.org'], systemIds: ['system-0'], mappings: [{system: 'https://a.org', systemId: 'system-0', code: 'IP'}]},
+      null
+    );
+
+    expect(JSON.parse(lastRequest().body as string)).toEqual({
+      codeSystems: ['https://a.org'],
+      mappings: [{system: 'https://a.org', code: 'IP'}]
+    });
+  });
+
   it('sends no If-Match before the task is first saved', async () => {
     respond(SAVED, 202);
 

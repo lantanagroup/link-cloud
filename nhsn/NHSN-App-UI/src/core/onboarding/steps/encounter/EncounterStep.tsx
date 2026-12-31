@@ -223,7 +223,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
 
         {groups.map((group, position) => (
           <EncounterGroupSection
-            key={position}
+            key={group.id}
             form={form}
             group={group}
             position={position}

@@ -17,6 +17,8 @@ export interface GroupRow {
 }
 
 export interface EncounterGroup {
+  /** Stays with the group while its address changes. */
+  id: string;
   system: string;
   rows: GroupRow[];
 }

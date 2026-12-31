@@ -113,5 +113,5 @@ public sealed class EncounterTaskHandler : OnboardingTaskHandler<EncounterTaskVa
         values with { CodeSystems = workflow.EncounterCodeSystems ?? [] };
 
     protected override OnboardingTaskWorkflow CaptureWorkflowFields(EncounterTaskValues values, OnboardingTaskWorkflow workflow) =>
-        workflow with { EncounterCodeSystems = CanonicalSet(values.CodeSystems) };
+        workflow with { EncounterCodeSystems = DistinctInOrder(values.CodeSystems) };
 }

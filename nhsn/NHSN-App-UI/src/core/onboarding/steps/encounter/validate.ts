@@ -14,7 +14,8 @@ export function validateEncounter(values: EncounterTaskValues): TaskCheck {
   checker.rowCount(ENCOUNTER_FIELD.SYSTEMS, systems.length);
   checker.rowCount(ENCOUNTER_FIELD.MAPPINGS, mappings.length);
 
-  groupsOf(values).forEach((group, position) => {
+  const groups = groupsOf(values);
+  groups.forEach((group, position) => {
     const address = trimmed(group.system);
     if (address === null) {
       if (position === FIRST_GROUP || group.rows.some(({row}) => trimmed(row.code) !== null || trimmed(row.encounterType) !== null)) {
@@ -25,6 +26,13 @@ export function validateEncounter(values: EncounterTaskValues): TaskCheck {
     }
   });
 
+  checker.duplicates(
+    groups,
+    group => trimmed(group.system),
+    position => systemPath(position)
+  );
+
+  const owners = new Map(groups.flatMap(group => group.rows.map(({index}) => [index, group.id] as const)));
   let complete = 0;
   mappings.forEach((row, index) => {
     const system = checker.optionalText(cellPath(index, ENCOUNTER_FIELD.SYSTEM), row.system);
@@ -46,8 +54,8 @@ export function validateEncounter(values: EncounterTaskValues): TaskCheck {
   }
 
   checker.duplicates(
-    mappings,
-    row => rowKey(row.system, row.code),
+    mappings.map((row, index) => (trimmed(row.system) === null ? null : rowKey(owners.get(index), row.code))),
+    key => key,
     index => cellPath(index, ENCOUNTER_FIELD.CODE)
   );
   return checker.result();
