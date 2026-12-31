@@ -513,6 +513,8 @@ export interface OnboardingTaskState {
 
 export interface TaskSaved {
   rowVersion: string;
+  /** Identifies the saved values: equal for the same answers however they are spelled, and unchanged by an evidence action. */
+  dataHash?: string | null;
   tasks: OnboardingTaskState[];
 }
 
@@ -634,6 +636,7 @@ export interface OnboardingTaskDetail<K extends OnboardingTaskKey = OnboardingTa
   status: TaskDisplayStatus;
   recheckReason?: OnboardingTaskKey;
   rowVersion: string | null;
+  dataHash?: string | null;
   values: K extends AutoSavedTaskKey ? TaskValuesByKey[K] : null;
   evidence: TaskEvidence;
 }

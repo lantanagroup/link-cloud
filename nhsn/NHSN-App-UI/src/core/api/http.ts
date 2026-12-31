@@ -86,6 +86,11 @@ export function isRefused(error: unknown): error is HttpError {
   return error instanceof HttpError && (error.status === HTTP_STATUS.forbidden || error.status === HTTP_STATUS.conflict);
 }
 
+/** Another write for the facility holds the lock. Unlike the other 409s it has no `errorCode`, and the same request can succeed later. */
+export function isWriteLocked(error: unknown): error is HttpError {
+  return error instanceof HttpError && error.status === HTTP_STATUS.conflict && error.errorCode === undefined;
+}
+
 /** Another tab or person saved first: the If-Match RowVersion no longer matches. */
 export function isPreconditionFailed(error: unknown): error is HttpError {
   return error instanceof HttpError && error.status === HTTP_STATUS.preconditionFailed;

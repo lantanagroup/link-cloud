@@ -1,5 +1,6 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
@@ -80,6 +81,67 @@ test('uses the resolved BFF base URL as the proxy target', () => {
   });
 
   assert.equal(apiTarget, 'https://configured-bff.example.org/api');
+});
+
+test('lets a save finish on the BFF when the browser goes away', async t => {
+  let received;
+  let ended;
+  const bffReceived = new Promise(resolve => { received = resolve; });
+  const bffEnded = new Promise(resolve => { ended = resolve; });
+  const bff = http.createServer((req, res) => {
+    req.resume();
+    res.on('close', () => ended(res.writableFinished));
+    received();
+    setTimeout(() => res.end('{}'), 300);
+  }).listen(0);
+  t.after(() => bff.close());
+  await new Promise(resolve => bff.once('listening', resolve));
+
+  const { app } = createApp({ ...testConfiguration, bffBaseUrl: `http://127.0.0.1:${bff.address().port}/api` });
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await new Promise(resolve => server.once('listening', resolve));
+
+  const controller = new AbortController();
+  const request = fetch(`http://127.0.0.1:${server.address().port}/api/nhsn-app-bff/onboarding/tasks/server`, {
+    method: 'PUT',
+    signal: controller.signal
+  });
+  await bffReceived;
+  controller.abort();
+
+  await assert.rejects(request, { name: 'AbortError' });
+  assert.equal(await bffEnded, true);
+});
+
+test('cancels the BFF request when the browser cancels a connection test', async t => {
+  let received;
+  let closed;
+  const bffReceived = new Promise(resolve => { received = resolve; });
+  const bffClosed = new Promise(resolve => { closed = resolve; });
+  const bff = http.createServer((req, res) => {
+    req.resume();
+    res.on('close', closed);
+    received();
+  }).listen(0);
+  t.after(() => bff.close());
+  await new Promise(resolve => bff.once('listening', resolve));
+
+  const { app } = createApp({ ...testConfiguration, bffBaseUrl: `http://127.0.0.1:${bff.address().port}/api` });
+  const server = app.listen(0);
+  t.after(() => server.close());
+  await new Promise(resolve => server.once('listening', resolve));
+
+  const controller = new AbortController();
+  const request = fetch(`http://127.0.0.1:${server.address().port}/api/nhsn-app-bff/onboarding/tasks/server/test-connection`, {
+    method: 'POST',
+    signal: controller.signal
+  });
+  await bffReceived;
+  controller.abort();
+
+  await assert.rejects(request, { name: 'AbortError' });
+  await bffClosed;
 });
 
 test('parses and validates the configured server port', () => {

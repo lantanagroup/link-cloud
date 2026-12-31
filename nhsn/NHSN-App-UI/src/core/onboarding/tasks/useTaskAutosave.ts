@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState} from 'react';
 import {useApiClient} from '../../api/ApiClientContext';
-import {isPreconditionFailed, isRefused, isValidationFailed, type FieldErrors} from '../../api/http';
+import {HttpError, isPreconditionFailed, isRefused, isValidationFailed, isWriteLocked, type FieldErrors} from '../../api/http';
 import type {AutoSavedTaskKey, OnboardingTaskState, TaskSaved, TaskValuesByKey} from '../../api/contracts';
 import {useStableCallback} from '../StepChrome';
 import {
@@ -27,6 +27,8 @@ export interface TaskAutosaveOptions<K extends AutoSavedTaskKey> {
   values: TaskValuesByKey[K];
   /** From the task's GET; null before its first save. */
   rowVersion: string | null;
+  /** From the task's GET. A screen that runs evidence actions passes it, so one that ends unseen isn't taken for a conflict. */
+  dataHash?: string | null;
   /** Every save returns every task's status; the dashboard, sub-nav and help drawer read it. */
   onSaved: (tasks: OnboardingTaskState[]) => void;
   /** Keep unsaved values in sessionStorage across a reload. Pass false for values that can carry patient identifiers. */
@@ -76,6 +78,7 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
   task,
   values,
   rowVersion,
+  dataHash,
   onSaved,
   backup = true,
   canSave = true,
@@ -93,6 +96,8 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
   const saveAllowed = useRef(canSave);
   saveAllowed.current = canSave;
   const version = useRef(rowVersion);
+  const savedHash = useRef(dataHash);
+  const actionUnconfirmed = useRef(false);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const debounceTimer = useRef<number | undefined>(undefined);
   const retryTimer = useRef<number | undefined>(undefined);
@@ -151,6 +156,29 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
     report({kind: AUTOSAVE_STATUS.blocked, errorCode});
   });
 
+  async function sendWithVersion<R extends TaskSaved>(request: (rowVersion: string | null) => Promise<R>): Promise<R> {
+    let result: R;
+    try {
+      result = await request(version.current);
+    } catch (error) {
+      if (!actionUnconfirmed.current || !isPreconditionFailed(error)) {
+        throw error;
+      }
+      const current = await client.getOnboardingTask(task);
+      if (!current.dataHash || current.dataHash !== savedHash.current) {
+        throw error;
+      }
+      actionUnconfirmed.current = false;
+      version.current = current.rowVersion;
+      syncBackup();
+      result = await request(version.current);
+    }
+    actionUnconfirmed.current = false;
+    version.current = result.rowVersion;
+    savedHash.current = result.dataHash;
+    return result;
+  }
+
   const save = useStableCallback((options: {force?: boolean; keepalive?: boolean} = {}): Promise<void> =>
     enqueue(() => send(options.force === true, options.keepalive === true))
   );
@@ -176,8 +204,7 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
 
     report({kind: AUTOSAVE_STATUS.saving});
     try {
-      const saved = await client.saveOnboardingTask(task, snapshot, version.current, {keepalive});
-      version.current = saved.rowVersion;
+      const saved = await sendWithVersion(current => client.saveOnboardingTask(task, snapshot, current, {keepalive}));
       accepted.current = json;
       attempt.current = 0;
       window.clearTimeout(retryTimer.current);
@@ -194,7 +221,7 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
       } else if (isPreconditionFailed(error)) {
         // Another tab or person saved this task. Saving over them would lose their values.
         markConflict();
-      } else if (isRefused(error)) {
+      } else if (isRefused(error) && !(actionUnconfirmed.current && isWriteLocked(error))) {
         markBlocked(error.errorCode);
       } else if (!mounted.current) {
         // The screen has closed (the unmount flush, or a request still in flight when it closed).
@@ -284,8 +311,7 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
     let result: R;
     try {
       result = await enqueue(async () => {
-        const outcome = await action(version.current);
-        version.current = outcome.rowVersion;
+        const outcome = await sendWithVersion(action);
         syncBackup();
         handleSaved(outcome.tasks);
         return outcome;
@@ -295,6 +321,7 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
         markConflict();
         return null;
       }
+      actionUnconfirmed.current ||= !(error instanceof HttpError);
       throw error;
     }
 

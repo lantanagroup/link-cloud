@@ -79,6 +79,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     initialValues:
       task.values.vendor === CERNER_VENDOR ? {...task.values, sftpPort: task.values.sftpPort ?? Number(SFTP_DEFAULT_PORT)} : task.values,
     rowVersion: task.rowVersion,
+    dataHash: task.dataHash,
     onSaved: tasks => {
       const saved = tasks.find(state => state.key === POI_TASK);
       if (saved) {

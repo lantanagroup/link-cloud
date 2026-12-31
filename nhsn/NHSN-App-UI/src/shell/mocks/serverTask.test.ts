@@ -33,16 +33,18 @@ describe('mockServerStatus', () => {
 describe('MockApiClient Server task', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('completes on a passing test, then goes back to In Progress with an out-of-date test once the URL changes', async () => {
+  it('completes on the save after a passing test, as the BFF does, then goes back to In Progress with an out-of-date test once the URL changes', async () => {
     const client = new MockApiClient();
     const draft = await client.saveOnboardingTask('Server', READY, null);
     expect(draft.tasks.find(task => task.key === 'Server')?.status).toBe('InProgress');
 
     const tested = await client.testServerConnection(draft.rowVersion);
-    expect(tested.tasks.find(task => task.key === 'Server')?.status).toBe('Complete');
+    expect(tested.tasks.find(task => task.key === 'Server')?.status).toBe('InProgress');
+    const completed = await client.saveOnboardingTask('Server', READY, tested.rowVersion);
+    expect(completed.tasks.find(task => task.key === 'Server')?.status).toBe('Complete');
     expect((await client.getOnboardingTask('Server')).evidence.connectionTest?.isCurrent).toBe(true);
 
-    const edited = await client.saveOnboardingTask('Server', {...READY, fhirServerBaseUrl: 'https://other.example.org/R4'}, tested.rowVersion);
+    const edited = await client.saveOnboardingTask('Server', {...READY, fhirServerBaseUrl: 'https://other.example.org/R4'}, completed.rowVersion);
     expect(edited.tasks.find(task => task.key === 'Server')?.status).toBe('InProgress');
     expect((await client.getOnboardingTask('Server')).evidence.connectionTest?.isCurrent).toBe(false);
 

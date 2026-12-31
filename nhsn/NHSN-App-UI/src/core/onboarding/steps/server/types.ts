@@ -30,6 +30,13 @@ export interface ConnectionOutcome {
   requestFailed?: boolean;
 }
 
+export interface ConnectionTestRun {
+  controller: AbortController;
+  /** The RowVersion the test was sent with; undefined until it is sent. */
+  sentVersion?: string | null;
+  tooLate?: boolean;
+}
+
 export interface ServerStepProps {
   facilityId: string;
   /** The onboarding header, above the page title. */
@@ -75,6 +82,8 @@ export interface ConnectionTestSectionProps {
   tested: boolean;
   testing: boolean;
   cancelled: boolean;
+  /** The user cancelled, but the test had already finished and its result stands. */
+  cancelledTooLate: boolean;
   canTest: boolean;
   blockedReason?: string;
   onTest: () => void;

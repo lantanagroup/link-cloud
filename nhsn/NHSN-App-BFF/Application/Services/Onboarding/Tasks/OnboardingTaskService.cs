@@ -150,6 +150,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             Status = state.Status,
             RecheckReason = state.RecheckReason,
             RowVersion = row is null ? null : Convert.ToBase64String(row.RowVersion),
+            DataHash = row?.DataHash,
             Values = values,
             Evidence = OnboardingTaskEvidence.Summarize(workflow, row?.DataHash)
         };
@@ -264,7 +265,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         _logger.LogInformation("Connection test for facility {FacilityId}: Success={Success}.", facilityId, result.Success);
 
         var saved = Saved(row, rows, facility);
-        return new ConnectionTestResponse { RowVersion = saved.RowVersion, Tasks = saved.Tasks, Result = result };
+        return new ConnectionTestResponse { RowVersion = saved.RowVersion, DataHash = saved.DataHash, Tasks = saved.Tasks, Result = result };
     }
 
     public async Task<CensusPullResponse> PullCensusAsync(byte[]? ifMatch, CancellationToken cancellationToken = default)
@@ -320,6 +321,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         return new CensusPullResponse
         {
             RowVersion = saved.RowVersion,
+            DataHash = saved.DataHash,
             Tasks = saved.Tasks,
             AllListsFound = allListsFound,
             FailedListKey = failedListKey,
@@ -373,6 +375,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         return new CernerCensusResponse
         {
             RowVersion = saved.RowVersion,
+            DataHash = saved.DataHash,
             Tasks = saved.Tasks,
             Result = outcome.Result,
             AllFilesRead = outcome.AllFilesRead,
@@ -523,6 +526,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
     private static TaskSaved Saved(OnboardingTask row, IEnumerable<OnboardingTask> rows, NhsnFacility facility) => new()
     {
         RowVersion = Convert.ToBase64String(row.RowVersion),
+        DataHash = row.DataHash,
         Tasks = OnboardingTaskGraph.DeriveStatus(rows, facility.Vendor is not null)
     };
 }
