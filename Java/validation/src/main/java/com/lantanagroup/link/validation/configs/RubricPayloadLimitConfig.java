@@ -43,7 +43,8 @@ public class RubricPayloadLimitConfig implements WebMvcConfigurer {
     private final long testChecksMaxPayloadBytes;
 
     public RubricPayloadLimitConfig(@Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
-                                    @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
+                                    @Value("${link.rubric.sample-max-bytes:"
+                                            + RubricSampleService.DEFAULT_MAX_BYTES + "}")
                                     long testChecksMaxPayloadBytes) {
         this.maxPayloadBytes = maxPayloadBytes;
         this.testChecksMaxPayloadBytes = testChecksMaxPayloadBytes;

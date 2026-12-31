@@ -95,7 +95,8 @@ public class ShadowFindingsStore {
      */
     public List<ShadowFindingDto> load(String blobName) {
         if (blobStorageService == null) {
-            throw new IllegalStateException("The event's findings are in blob storage, but no blob storage is configured");
+            throw new IllegalStateException("The event's findings are in blob storage, "
+                    + "but no blob storage is configured");
         }
         if (!isOwnBlobName(blobName)) {
             throw new IllegalArgumentException("Not a shadow findings blob name: " + LogUtils.sanitize(blobName));

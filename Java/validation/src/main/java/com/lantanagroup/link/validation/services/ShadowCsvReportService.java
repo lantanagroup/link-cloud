@@ -56,7 +56,8 @@ public class ShadowCsvReportService {
             RubricResultQueryService rubricResultQueryService,
             LegacyShadowResultQueryService legacyShadowResultQueryService,
             ObjectMapper objectMapper,
-            @Value("${vaas.bridge.shadow-report.daily-blob-path:shadow-reports/shadow-comparison-daily-report.csv}") String dailyBlobPathTemplate) {
+            @Value("${vaas.bridge.shadow-report.daily-blob-path:shadow-reports/shadow-comparison-daily-report.csv}")
+            String dailyBlobPathTemplate) {
         this.blobStorageService = blobStorageService.orElse(null);
         this.shadowComparisonResultRepository = shadowComparisonResultRepository;
         this.rubricResultQueryService = rubricResultQueryService;
@@ -104,7 +105,8 @@ public class ShadowCsvReportService {
         try {
             return buildCsv(results);
         } catch (IOException e) {
-            throw new UncheckedIOException("Failed to build the shadow comparison report for " + start + " to " + end, e);
+            throw new UncheckedIOException("Failed to build the shadow comparison report for "
+                    + start + " to " + end, e);
         }
     }
 

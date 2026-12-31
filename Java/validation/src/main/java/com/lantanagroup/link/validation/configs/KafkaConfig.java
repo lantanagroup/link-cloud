@@ -68,14 +68,16 @@ public class KafkaConfig {
 
     @Bean
     public DeadLetterPublishingRecoverer deadLetterPublishingRecoverer(KafkaTemplate<?, ?> compressedKafkaTemplate) {
-        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(compressedKafkaTemplate, (record, exception) ->
-                new TopicPartition(record.topic() + "-Error", record.partition()));
+        DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(
+                compressedKafkaTemplate,
+                (record, exception) -> new TopicPartition(record.topic() + "-Error", record.partition()));
         recoverer.setLogRecoveryRecord(true);
         return recoverer;
     }
 
     @Bean
-    public DefaultErrorHandler defaultErrorHandler(@Qualifier("deadLetterPublishingRecoverer") ConsumerRecordRecoverer recoverer) {
+    public DefaultErrorHandler defaultErrorHandler(
+            @Qualifier("deadLetterPublishingRecoverer") ConsumerRecordRecoverer recoverer) {
         DefaultErrorHandler errorHandler = new DefaultErrorHandler(recoverer, new FixedBackOff(0L, 0L));
         errorHandler.setSeekAfterError(false);
         return errorHandler;
@@ -171,7 +173,8 @@ public class KafkaConfig {
             Serializer<V> valueSerializer,
             KafkaTelemetry kafkaTelemetry,
             Map<String, Object> customProperties) {
-        Map<String, Object> producerProperties = new HashMap<>(properties.buildProducerProperties(sslBundles.getIfAvailable()));
+        Map<String, Object> producerProperties =
+                new HashMap<>(properties.buildProducerProperties(sslBundles.getIfAvailable()));
         producerProperties.putAll(customProperties);
         producerProperties.putAll(kafkaTelemetry.producerInterceptorConfigProperties());
         return new DefaultKafkaProducerFactory<>(producerProperties, keySerializer, valueSerializer);
@@ -325,8 +328,10 @@ public class KafkaConfig {
     }
 
     @Bean
-    @ConditionalOnProperty(prefix = "spring.kafka.retry", name = "disable-retry-consumer", havingValue = "false", matchIfMissing = true)
-    public RetryTopicConfiguration validationRetryTopics(@Qualifier("compressedKafkaTemplate") KafkaTemplate<String, Object> template) {
+    @ConditionalOnProperty(prefix = "spring.kafka.retry", name = "disable-retry-consumer",
+            havingValue = "false", matchIfMissing = true)
+    public RetryTopicConfiguration validationRetryTopics(
+            @Qualifier("compressedKafkaTemplate") KafkaTemplate<String, Object> template) {
         return RetryTopicConfigurationBuilder
                 .newInstance()
                 .concurrency(1)
@@ -359,7 +364,7 @@ public class KafkaConfig {
         factory.getContainerProperties().setAsyncAcks(true);
         factory.setCommonErrorHandler(errorHandler);
         // Containers start only after StartupWarmup has warmed the validators, so the first message is not
-        // validated cold. StartupWarmup starts them even if warm-up fails or times out.
+        // validated cold. Only a failure to load the artifacts keeps StartupWarmup from starting them.
         factory.setAutoStartup(false);
         return factory;
     }

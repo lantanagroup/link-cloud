@@ -599,7 +599,7 @@ class RubricDefinitionValidatorTest {
                 .anyMatch(e -> e.contains("scoringPolicy.type"));
     }
 
-    //  VALUESET combinator mode (parameters.checks + matchMode ΓÇö folded into VALUESET, no separate check type)
+    //  VALUESET combinator mode (parameters.checks + matchMode — folded into VALUESET, no separate check type)
 
     private static String combinatorChildren(String... childJson) {
         return "{\"matchMode\":\"ANY\",\"checks\":[" + String.join(",", childJson) + "]}";

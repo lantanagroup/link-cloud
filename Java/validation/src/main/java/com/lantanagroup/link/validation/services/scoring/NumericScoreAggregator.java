@@ -137,14 +137,16 @@ public class NumericScoreAggregator {
         if (value.compareTo(orDefault(policy.getAcceptableThreshold(), DEFAULT_ACCEPTABLE)) >= 0) {
             return RubricResultStatus.ACCEPTABLE;
         }
-        if (value.compareTo(orDefault(policy.getAcceptableWithWarningsThreshold(), DEFAULT_ACCEPTABLE_WITH_WARNINGS)) >= 0) {
+        if (value.compareTo(orDefault(
+                policy.getAcceptableWithWarningsThreshold(), DEFAULT_ACCEPTABLE_WITH_WARNINGS)) >= 0) {
             return RubricResultStatus.ACCEPTABLE_WITH_WARNINGS;
         }
         return RubricResultStatus.UNACCEPTABLE;
     }
 
     // biggest loss (weight - earnedWeight) first, then by id, INCONCLUSIVE rows last
-    private static Comparator<ScoreBreakdownEntryDto> byLossThen(java.util.function.Function<ScoreBreakdownEntryDto, String> id) {
+    private static Comparator<ScoreBreakdownEntryDto> byLossThen(
+            java.util.function.Function<ScoreBreakdownEntryDto, String> id) {
         return Comparator.<ScoreBreakdownEntryDto>comparingInt(e -> e.getEarnedWeight() == null ? 1 : 0)
                 .thenComparing(e -> e.getEarnedWeight() == null
                         ? BigDecimal.ZERO

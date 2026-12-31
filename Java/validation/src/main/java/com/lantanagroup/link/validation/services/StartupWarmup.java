@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
@@ -35,13 +34,15 @@ import java.util.concurrent.TimeoutException;
  * auto-start disabled (see {@code KafkaConfig}). Without this the first real patient after every deploy pays
  * for HAPI core-definition loading, snapshot generation, class loading and JIT while its bundle is on the heap.
  *
- * <p>Warm-up can never keep the service from consuming: a failure or a timeout is logged and the listeners
- * start anyway, in a {@code finally}.
+ * <p>The artifacts come first, and the listeners never start without them: loading takes as long as it takes, and
+ * a failure fails startup. The rest only saves time, so a failure or a timeout there is logged and the listeners
+ * start anyway.
  */
 @Component
 public class StartupWarmup {
     private static final Logger logger = LoggerFactory.getLogger(StartupWarmup.class);
 
+    /** How long the listeners wait for the warm-up that follows loading the artifacts. */
     static final long WARMUP_TIMEOUT_SECONDS = 300;
 
     private final ArtifactService artifactService;
@@ -76,37 +77,46 @@ public class StartupWarmup {
 
     @EventListener(ApplicationReadyEvent.class)
     public void warmThenStartListeners() {
+        warmThenStartListeners(WARMUP_TIMEOUT_SECONDS);
+    }
+
+    // Package-private for testing.
+    void warmThenStartListeners(long timeoutSeconds) {
+        // On this thread and with no time limit: past one, the listeners would consume with no validation support.
+        loadArtifacts();
+        try {
+            warmWithin(timeoutSeconds);
+        } finally {
+            startListeners();
+        }
+    }
+
+    private void loadArtifacts() {
+        try {
+            artifactService.warmValidationSupport();
+        } catch (Exception ex) {
+            // fails startup, so the pod restarts instead of consuming with no validation support
+            throw new ArtifactLoadFailed(ex);
+        }
+    }
+
+    private void warmWithin(long timeoutSeconds) {
         ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
             Thread thread = new Thread(runnable, "startup-warmup");
             thread.setDaemon(true);
             return thread;
         });
-        ArtifactLoadFailed fatal = null;
         try {
-            CompletableFuture.runAsync(this::warm, executor).get(WARMUP_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            CompletableFuture.runAsync(this::warm, executor).get(timeoutSeconds, TimeUnit.SECONDS);
         } catch (TimeoutException ex) {
-            logger.warn("Startup warm-up did not finish within {}s; starting Kafka listeners anyway",
-                    WARMUP_TIMEOUT_SECONDS);
+            logger.warn("Startup warm-up did not finish within {}s; starting Kafka listeners anyway", timeoutSeconds);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             logger.warn("Startup warm-up interrupted; starting Kafka listeners anyway");
-        } catch (ExecutionException ex) {
-            fatal = artifactLoadFailure(ex);
-            if (fatal == null) {
-                logger.warn("Startup warm-up failed; starting Kafka listeners anyway", ex);
-            }
         } catch (Exception ex) {
             logger.warn("Startup warm-up failed; starting Kafka listeners anyway", ex);
         } finally {
             executor.shutdown();
-            if (fatal == null) {
-                startListeners();
-            }
-        }
-        if (fatal != null) {
-            // Same as before warm-up moved here: this ran as a startup listener, so a failure to load the
-            // artifacts failed startup and the pod restarted, instead of consuming with no validation support.
-            throw fatal;
         }
     }
 
@@ -117,21 +127,7 @@ public class StartupWarmup {
         }
     }
 
-    private static ArtifactLoadFailed artifactLoadFailure(Throwable error) {
-        for (Throwable t = error; t != null; t = t.getCause()) {
-            if (t instanceof ArtifactLoadFailed failed) {
-                return failed;
-            }
-        }
-        return null;
-    }
-
     private void warm() {
-        try {
-            artifactService.warmValidationSupport();
-        } catch (Exception ex) {
-            throw new ArtifactLoadFailed(ex);
-        }
         // Each step stands alone: one failing must not skip the others.
         if (rubricEngineInUse) {
             step("rubric validator", this::warmRubricValidator);

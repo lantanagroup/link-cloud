@@ -46,7 +46,8 @@ public class RubricSettingsService {
                                  @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
                                  @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
                                  long testChecksMaxPayloadBytes,
-                                 @Value("${vaas.bridge.rubric-id:measure-report-submission-v1}") String pipelineRubricId,
+                                 @Value("${vaas.bridge.rubric-id:measure-report-submission-v1}")
+                                 String pipelineRubricId,
                                  @Value("${vaas.bridge.enabled:false}") boolean pipelineEnabled,
                                  @Value("${vaas.bridge.shadow-enabled:false}") boolean pipelineShadowEnabled) {
         this.definitionValidator = definitionValidator;

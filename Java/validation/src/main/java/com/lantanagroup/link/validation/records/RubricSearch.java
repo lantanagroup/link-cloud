@@ -19,8 +19,8 @@ import java.util.TreeSet;
  * A version is <em>listed</em> when it matches every part given: its status is one of {@code statuses}, it declares
  * one of {@code dimensions}, its own owner is one of {@code versionOwners} or it has none and {@code noOwner} is
  * set, and {@code search} is found either in its rubric's id or in the version's own owner, or, when
- * {@code wideTextSearch}, also in the rubric's owner or description or the version's description. A rubric is returned when it has
- * a listed version.
+ * {@code wideTextSearch}, also in the rubric's owner or description or the version's description. A rubric is
+ * returned when it has a listed version.
  *
  * @param statuses      versions in any of these statuses
  * @param dimensions    versions that declare any of these dimensions

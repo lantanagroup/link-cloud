@@ -1,4 +1,4 @@
--- Numeric scoring (piqi-numeric-check-scorecard, piqi-numeric-dimension-scorecard).
+-- Numeric scoring (piqi-check-score, piqi-dimension-score).
 -- rubric_result.score_value is the 0-100 score. It is null for the other policy types and when nothing could be
 -- scored; existing rows are not backfilled. The index is for score trends per rubric version.
 -- rubric_check.weight keeps each check's weight so the definition reads back as registered. null means 1.

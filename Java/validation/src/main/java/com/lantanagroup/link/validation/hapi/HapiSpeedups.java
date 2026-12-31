@@ -32,12 +32,12 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
 /**
  * Makes the installed HAPI library call {@link HapiFastPath}, without keeping a copy of any HAPI class. At startup it
  * compares the HAPI code each speed-up stands in for with the code the speed-up was tested against. The same: the
- * speed-up is added to the class as it loads. Anything else (HAPI changed that code, moved it, or is gone): HAPI is left
- * exactly as shipped, which is slower and gives the same results. It never stops the service from starting.
+ * speed-up is added to the class as it loads. Anything else (HAPI changed that code, moved it, or is gone): HAPI is
+ * left exactly as shipped, which is slower and gives the same results. It never stops the service from starting.
  *
  * <p>When HAPI has fixed the problem itself, the status says so and the speed-up can be deleted. To get a speed-up back
- * after HAPI changed its code in any other way: read the new code and check that {@link HapiFastPath} still gives the same answers, and add the fingerprint from the
- * startup warning to that speed-up's {@code tested} set.
+ * after HAPI changed its code in any other way: read the new code and check that {@link HapiFastPath} still gives the
+ * same answers, and add the fingerprint from the startup warning to that speed-up's {@code tested} set.
  */
 public final class HapiSpeedups {
 

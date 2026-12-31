@@ -15,7 +15,6 @@ import com.lantanagroup.link.validation.repositories.RubricRepository;
 import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
 import com.lantanagroup.link.validation.services.ApplicableContextValidator;
 import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
-import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.ScoringPolicyValidator;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import jakarta.persistence.EntityManager;
@@ -204,9 +203,9 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
                 MediaType.APPLICATION_JSON, "loader");
         assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0"))).containsExactly("1.1.0:DRAFT", "1.0.0:DRAFT");
 
-        registry.publish(DEVICE, "1.0.0", "publisher");
-        registry.publish(DEVICE, "1.1.0", "publisher");
-        registry.retire(DEVICE, "1.0.0", "retirer");
+        lifecycle.publish(DEVICE, "1.0.0", "publisher");
+        lifecycle.publish(DEVICE, "1.1.0", "publisher");
+        lifecycle.retire(DEVICE, "1.0.0", "retirer");
         em.flush();
         em.clear();
         assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0")))

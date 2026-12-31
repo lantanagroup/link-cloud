@@ -17,7 +17,8 @@ public class CompositeMatcher extends InvertibleMatcher {
     )
     private List<Matcher> children;
 
-    @Schema(description = "Whether to require that all children be a match in order for this category to be associated with a validation rule.")
+    @Schema(description = "Whether to require that all children be a match in order for this "
+            + "category to be associated with a validation rule.")
     private boolean requiresAllChildren;
 
     @Override

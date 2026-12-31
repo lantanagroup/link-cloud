@@ -30,7 +30,8 @@ public record Semver(long major, long minor, long patch) implements Comparable<S
                     Long.parseLong(m.group(3)));
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(
-                    "'" + value + "' has a numeric component out of range: each of MAJOR, MINOR, PATCH must be less than " + Long.MAX_VALUE);
+                    "'" + value + "' has a numeric component out of range: each of MAJOR, MINOR, PATCH must be "
+                            + "less than " + Long.MAX_VALUE, e);
         }
     }
 

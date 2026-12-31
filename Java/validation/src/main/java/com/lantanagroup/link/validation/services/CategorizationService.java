@@ -216,7 +216,8 @@ public class CategorizationService {
     /** False only when every regex in the rule reads a field FindingText holds; an unknown matcher counts as true. */
     private static boolean mayReadExpression(Matcher matcher) {
         if (matcher instanceof RegexMatcher regex) {
-            // Named one by one, so a field added to ResultField later is matched per finding until it joins FindingText.
+            // Named one by one, so a field added to ResultField later is matched per finding until it joins
+            // FindingText.
             return !(regex.getField() != null && SHARED_FIELDS.contains(regex.getField()));
         }
         if (matcher instanceof CompositeMatcher composite && composite.getChildren() != null) {

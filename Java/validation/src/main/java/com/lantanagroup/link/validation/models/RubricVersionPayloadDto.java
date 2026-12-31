@@ -38,7 +38,8 @@ public class RubricVersionPayloadDto {
     public static final String ID_PATTERN = "^[a-z0-9]+([.-][a-z0-9]+)*$";
     // what ID_PATTERN asks for, in words; check ids and the ids of a combinator's checks follow the same rule
     public static final String ID_RULE =
-            "must be lowercase letters/digits in segments separated by '.' or '-' (e.g. piqi.core, bundle-all-dimensions-v1)";
+            "must be lowercase letters/digits in segments separated by '.' or '-' "
+                    + "(e.g. piqi.core, bundle-all-dimensions-v1)";
     // the form of a semver as sent; Semver.parse then checks each number fits, and 0.0.0 is refused
     public static final String SEMVER_PATTERN = "^\\d+\\.\\d+\\.\\d+$";
 
@@ -76,7 +77,8 @@ public class RubricVersionPayloadDto {
 
     // description and owner are kept as FreeText.clean leaves them, from the moment they are read, so the length
     // check, the stored definition, its checksum and the columns (the description's is named title) all see the same
-    // text. A description or owner that is only white space is the same as none: the rubric is then described by its id.
+    // text. A description or owner that is only white space is the same as none: the rubric is then described by
+    // its id.
 
     public void setDescription(String description) {
         this.description = FreeText.clean(description);

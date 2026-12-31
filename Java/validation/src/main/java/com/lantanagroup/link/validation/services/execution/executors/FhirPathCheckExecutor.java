@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.services.execution.executors;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.Severity;
@@ -36,20 +37,20 @@ public class FhirPathCheckExecutor implements CheckExecutor {
     @Override
     public List<RawFinding> execute(RubricCheck check, ExecutionContext context) {
         if (check.getParametersJson() == null) {
-            log.warn("FHIRPATH check {} missing parameters", check.getCheckLocalId());
+            log.warn("FHIRPATH check {} missing parameters", LogUtils.sanitize(check.getCheckLocalId()));
             return Collections.emptyList();
         }
         final JsonNode params;
         try {
             params = CheckParameters.parse(objectMapper, check.getParametersJson());
         } catch (Exception e) {
-            log.error("FHIRPATH check {} has invalid parameters JSON", check.getCheckLocalId(), e);
+            log.error("FHIRPATH check {} has invalid parameters JSON", LogUtils.sanitize(check.getCheckLocalId()), e);
             return Collections.emptyList();
         }
 
         String expression = params.path("expression").asText(null);
         if (expression == null || expression.isBlank()) {
-            log.warn("FHIRPATH check {} missing expression", check.getCheckLocalId());
+            log.warn("FHIRPATH check {} missing expression", LogUtils.sanitize(check.getCheckLocalId()));
             return Collections.emptyList();
         }
 
@@ -80,7 +81,8 @@ public class FhirPathCheckExecutor implements CheckExecutor {
                             .build());
                 }
             } catch (Exception e) {
-                log.error("FHIRPATH evaluation failed for check {}: {}", check.getCheckLocalId(), e.getMessage());
+                log.error("FHIRPATH evaluation failed for check {}: {}",
+                        LogUtils.sanitize(check.getCheckLocalId()), LogUtils.sanitize(e.getMessage()));
                 findings.add(RawFinding.builder()
                         .checkLocalId(check.getCheckLocalId())
                         .dimension(check.getDimension())

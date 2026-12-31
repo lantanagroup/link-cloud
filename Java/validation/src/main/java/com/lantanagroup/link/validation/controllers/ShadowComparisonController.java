@@ -37,7 +37,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/validation/shadow/comparisons")
 @RequiredArgsConstructor
-@Tag(name = "Shadow Comparisons (temporary)", description = "ADR-0003 shadow-run: inspect parallel-run diffs; removed once shadow ends")
+@Tag(name = "Shadow Comparisons (temporary)",
+        description = "ADR-0003 shadow-run: inspect parallel-run diffs; removed once shadow ends")
 public class ShadowComparisonController {
 
     private static final MediaType CSV_MEDIA_TYPE = MediaType.parseMediaType("text/csv");

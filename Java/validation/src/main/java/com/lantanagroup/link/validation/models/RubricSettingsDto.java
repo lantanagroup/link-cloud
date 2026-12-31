@@ -109,7 +109,8 @@ public class RubricSettingsDto {
      * @param acceptable             scoringPolicy.thresholds.acceptable: a score at or above it is Acceptable
      * @param acceptableWithWarnings scoringPolicy.thresholds.acceptableWithWarnings: a score at or above it, and below
      *                               acceptable, is Acceptable with warnings
-     * @param warningCredit          scoringPolicy.warningCredit: the share of its weight a check with only warnings earns
+     * @param warningCredit          scoringPolicy.warningCredit: the share of its weight a check with only warnings
+     *                               earns
      * @param weight                 a check's weight
      */
     public record NumericScoringDefaults(BigDecimal acceptable, BigDecimal acceptableWithWarnings,
@@ -118,7 +119,8 @@ public class RubricSettingsDto {
 
     /**
      * @param acceptable             scoringPolicy.thresholds.acceptable
-     * @param acceptableWithWarnings scoringPolicy.thresholds.acceptableWithWarnings, which must also be below acceptable
+     * @param acceptableWithWarnings scoringPolicy.thresholds.acceptableWithWarnings, which must also be below
+     *                               acceptable
      * @param warningCredit          scoringPolicy.warningCredit
      * @param weight                 a check's weight
      */
@@ -137,7 +139,8 @@ public class RubricSettingsDto {
     }
 
     /**
-     * @param name              the field the column shows, as the list response names it; for a sortable column also its sort field
+     * @param name              the field the column shows, as the list response names it; for a sortable column
+     *                          also its sort field
      * @param label             the column heading
      * @param isFilterable      true when the search can filter on it
      * @param isSortable        true when the search can sort on it

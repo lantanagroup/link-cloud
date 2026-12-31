@@ -14,9 +14,15 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
@@ -123,6 +129,49 @@ class StartupWarmupTest {
 
         verify(heldBack, never()).start();
         verify(shadow, never()).start();
+    }
+
+    @Test
+    void listenersWaitForTheArtifactsHoweverLongTheyTake() throws Exception {
+        CountDownLatch loading = new CountDownLatch(1);
+        CountDownLatch loaded = new CountDownLatch(1);
+        doAnswer(invocation -> {
+            loading.countDown();
+            loaded.await(30, TimeUnit.SECONDS);
+            return null;
+        }).when(artifactService).warmValidationSupport();
+        StartupWarmup warmup = warmup();
+        // no time at all for the rest of the warm-up: the limit must not reach the artifacts
+        CompletableFuture<Void> startup = CompletableFuture.runAsync(() -> warmup.warmThenStartListeners(0));
+        try {
+            assertTrue(loading.await(10, TimeUnit.SECONDS));
+            assertThrows(TimeoutException.class, () -> startup.get(300, TimeUnit.MILLISECONDS));
+            verify(heldBack, never()).start();
+            verify(shadow, never()).start();
+        } finally {
+            loaded.countDown();
+        }
+        startup.get(10, TimeUnit.SECONDS);
+        verify(heldBack).start();
+        verify(shadow).start();
+    }
+
+    @Test
+    void listenersStartWhenTheRestOfTheWarmupTakesTooLong() throws Exception {
+        CountDownLatch release = new CountDownLatch(1);
+        when(rubricValidator.validateWithResult(any(IBaseResource.class))).thenAnswer(invocation -> {
+            release.await(30, TimeUnit.SECONDS);
+            return null;
+        });
+        try {
+            warmup(true, false, false, null).warmThenStartListeners(1);
+
+            verify(artifactService).warmValidationSupport();
+            verify(heldBack).start();
+            verify(shadow).start();
+        } finally {
+            release.countDown();
+        }
     }
 
     @Test

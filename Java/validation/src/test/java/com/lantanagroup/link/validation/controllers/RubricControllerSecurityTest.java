@@ -4,6 +4,8 @@ import com.lantanagroup.link.validation.configs.MethodSecurityConfig;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
+import com.lantanagroup.link.validation.services.RubricLifecycleService;
+import com.lantanagroup.link.validation.services.RubricQueryService;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
@@ -62,7 +64,7 @@ class RubricControllerSecurityTest {
     @Nested
     @WebMvcTest(RubricController.class)
     @AutoConfigureMockMvc(addFilters = false)
-    @Import(MethodSecurityConfig.class)
+    @Import({MethodSecurityConfig.class, RubricRequestReader.class})
     @TestPropertySource(properties = "authentication.anonymous=false")
     @DisplayName("when callers must sign in")
     class Enforced {
@@ -72,6 +74,12 @@ class RubricControllerSecurityTest {
 
         @MockBean
         private RubricRegistryService registry;
+
+        @MockBean
+        private RubricLifecycleService lifecycle;
+
+        @MockBean
+        private RubricQueryService queries;
 
         @MockBean
         private RubricSettingsService settings;
@@ -98,7 +106,7 @@ class RubricControllerSecurityTest {
             mockMvc.perform(get(BASE + "/$rubric-owners")).andExpect(status().isOk());
             when(samples.get()).thenReturn(new RubricSampleService.Sample("{\"resourceType\":\"Bundle\"}", "abc"));
             mockMvc.perform(get(BASE + "/$samples")).andExpect(status().isOk());
-            when(registry.checkIdAndSemver("piqi.core", "1.0.0")).thenReturn(new RubricIdSemverCheckDto(
+            when(queries.checkIdAndSemver("piqi.core", "1.0.0")).thenReturn(new RubricIdSemverCheckDto(
                     new RubricIdSemverCheckDto.IdCheck("piqi.core", true, false),
                     new RubricIdSemverCheckDto.SemverCheck("1.0.0", true, false, null), "1.0.0"));
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isOk());
@@ -133,11 +141,11 @@ class RubricControllerSecurityTest {
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire")).andExpect(status().isForbidden());
             mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
 
-            verify(registry, never()).searchRubricsByLatestVersionUpdate(any(), any(), anyInt(), anyInt());
-            verify(registry, never()).publish(any(), any(), any());
-            verify(registry, never()).retire(any(), any(), any());
-            verify(registry, never()).deleteDraft(any(), any(), any(), any());
-            verify(registry, never()).checkIdAndSemver(any(), any());
+            verify(queries, never()).searchRubricsByLatestVersionUpdate(any(), any(), anyInt(), anyInt());
+            verify(lifecycle, never()).publish(any(), any(), any());
+            verify(lifecycle, never()).retire(any(), any(), any());
+            verify(lifecycle, never()).deleteDraft(any(), any(), any(), any());
+            verify(queries, never()).checkIdAndSemver(any(), any());
             verify(checkTests, never()).test(any(), any(), any(), any());
         }
 
@@ -162,7 +170,7 @@ class RubricControllerSecurityTest {
     @Nested
     @WebMvcTest(RubricController.class)
     @AutoConfigureMockMvc(addFilters = false)
-    @Import(MethodSecurityConfig.class)
+    @Import({MethodSecurityConfig.class, RubricRequestReader.class})
     @TestPropertySource(properties = "authentication.anonymous=true")
     @DisplayName("when the service runs with anonymous access")
     class Anonymous {
@@ -172,6 +180,12 @@ class RubricControllerSecurityTest {
 
         @MockBean
         private RubricRegistryService registry;
+
+        @MockBean
+        private RubricLifecycleService lifecycle;
+
+        @MockBean
+        private RubricQueryService queries;
 
         @MockBean
         private RubricSettingsService settings;
@@ -185,7 +199,7 @@ class RubricControllerSecurityTest {
         @Test
         @DisplayName("nobody is checked: local development and the compose stack have no caller to check")
         void open() throws Exception {
-            when(registry.listOwners()).thenReturn(List.of("lcg"));
+            when(queries.listOwners()).thenReturn(List.of("lcg"));
 
             mockMvc.perform(get(BASE + "/$owners")).andExpect(status().isOk());
         }

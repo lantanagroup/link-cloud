@@ -636,6 +636,26 @@ public class ReadyForValidationConsumerTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void process_interruptedWhileSending_failsAndRestoresTheInterruptFlag() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+
+        CompletableFuture<SendResult<String, ValidationComplete>> future = mock(CompletableFuture.class);
+        when(validationCompleteTemplate.send(any(ProducerRecord.class))).thenReturn(future);
+        when(future.get()).thenThrow(new InterruptedException("stopped"));
+        try {
+            RuntimeException thrown = assertThrows(RuntimeException.class,
+                    () -> consumer.process(buildRecord(null)));
+
+            assertInstanceOf(InterruptedException.class, thrown.getCause());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
+    @Test
     void process_publishesStatusBeforeValidationComplete() throws Exception {
         stubRestRetrieval();
         when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());

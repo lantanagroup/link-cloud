@@ -21,9 +21,9 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Asks for the codes a TERMINOLOGY or VALUESET check is about to validate, several at a time, so the check does not wait
- * for one terminology server call after another. The answers land in the validation support chain's own cache; the check
- * then asks the chain for each code exactly as it would have, and decides everything itself.
+ * Asks for the codes a TERMINOLOGY or VALUESET check is about to validate, several at a time, so the check does not
+ * wait for one terminology server call after another. The answers land in the validation support chain's own cache; the
+ * check then asks the chain for each code exactly as it would have, and decides everything itself.
  */
 @Component
 public class CodeLookupWarmer {
@@ -67,8 +67,8 @@ public class CodeLookupWarmer {
     }
 
     /**
-     * Returns once every lookup has been answered, or after the first failure: with the server down, the remaining codes
-     * are left to the check. The calling thread takes part, so a busy pool slows this down but never blocks it.
+     * Returns once every lookup has been answered, or after the first failure: with the server down, the remaining
+     * codes are left to the check. The calling thread takes part, so a busy pool slows this down but never blocks it.
      *
      * @param options equal to the options the check itself uses; they are part of the chain's cache key
      */

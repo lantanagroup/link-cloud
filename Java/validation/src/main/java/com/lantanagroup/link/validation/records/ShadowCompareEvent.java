@@ -7,7 +7,10 @@ import lombok.Setter;
 import java.util.List;
 import java.util.UUID;
 
-/** ADR-0003 shadow-run: published alongside {@code ValidationComplete} so {@code ShadowValidationConsumer} can run the other engine and compare. */
+/**
+ * ADR-0003 shadow-run: published alongside {@code ValidationComplete} so {@code ShadowValidationConsumer} can run the
+ * other engine and compare.
+ */
 @Getter
 @Setter
 public class ShadowCompareEvent {

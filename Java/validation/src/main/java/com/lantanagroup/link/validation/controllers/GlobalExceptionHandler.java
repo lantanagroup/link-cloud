@@ -151,7 +151,9 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
     @Override
     protected ResponseEntity<Object> handleTypeMismatch(
             TypeMismatchException ex, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        String name = ex instanceof MethodArgumentTypeMismatchException mismatch ? mismatch.getName() : ex.getPropertyName();
+        String name = ex instanceof MethodArgumentTypeMismatchException mismatch
+                ? mismatch.getName()
+                : ex.getPropertyName();
         String message = name == null ? "Invalid parameter value" : "Invalid value for parameter '" + name + "'";
         logger.warn("Rejected request parameter: {}", LogUtils.sanitize(message));
         return ApiProblems.response(status, message, null, headers);

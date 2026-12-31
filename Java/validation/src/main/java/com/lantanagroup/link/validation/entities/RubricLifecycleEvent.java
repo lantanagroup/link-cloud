@@ -68,6 +68,18 @@ public class RubricLifecycleEvent {
     @Column(name = "occurred_at", nullable = false)
     private OffsetDateTime occurredAt;
 
+    /** An event as it is recorded: its id and time are set when it is saved. */
+    public static RubricLifecycleEvent of(String rubricId, String semver, RubricLifecycleAction action, String actor,
+                                          String checksum) {
+        return builder()
+                .rubricId(rubricId)
+                .semver(semver)
+                .action(action)
+                .actor(actor)
+                .checksum(checksum)
+                .build();
+    }
+
     @PrePersist
     void onCreate() {
         if (eventId == null) {

@@ -98,6 +98,17 @@ public class CheckTestInputReader {
         }
         boolean json = content.stripLeading().startsWith("{");
         JsonNode tree = readTree(content, json);
+        requireResource(tree);
+        // JSON goes to the parser as it was sent; YAML is written out as the JSON it stands for
+        String fhirJson = json ? content : writeJson(tree);
+        try {
+            return parser().parseResource(fhirJson);
+        } catch (RuntimeException e) {
+            throw invalid("is not a FHIR R4 resource that can be read");
+        }
+    }
+
+    private void requireResource(JsonNode tree) {
         if (tree == null || !tree.isObject()) {
             throw invalid("must be one FHIR resource: a JSON or YAML object");
         }
@@ -107,13 +118,6 @@ public class CheckTestInputReader {
         }
         if (!isResourceType(resourceType.asText())) {
             throw invalid("resourceType is not a FHIR R4 resource type");
-        }
-        // JSON goes to the parser as it was sent; YAML is written out as the JSON it stands for
-        String fhirJson = json ? content : writeJson(tree);
-        try {
-            return parser().parseResource(fhirJson);
-        } catch (RuntimeException e) {
-            throw invalid("is not a FHIR R4 resource that can be read");
         }
     }
 

@@ -67,7 +67,8 @@ public class RedisCacheConfig {
                 .socketOptions(socketOptions)
                 .build();
 
-        LettuceClientConfiguration.LettuceClientConfigurationBuilder clientBuilder = LettuceClientConfiguration.builder()
+        LettuceClientConfiguration.LettuceClientConfigurationBuilder clientBuilder =
+                LettuceClientConfiguration.builder()
                 .commandTimeout(Duration.ofSeconds(2))
                 .clientOptions(clientOptions);
 
@@ -79,7 +80,8 @@ public class RedisCacheConfig {
     }
 
     @Bean
-    public CacheManager redisCacheManager(RedisConnectionFactory redisConnectionFactory, RedisCacheConfiguration redisCacheConfiguration) {
+    public CacheManager redisCacheManager(RedisConnectionFactory redisConnectionFactory,
+                                          RedisCacheConfiguration redisCacheConfiguration) {
         logger.info("Cache type set to 'redis'");
         // deliberately not .transactionAware() — its deferred evicts run outside the cache
         // error handler, so a redis outage would 500 lifecycle calls whose commit already
@@ -110,7 +112,8 @@ public class RedisCacheConfig {
                 // to skip getter-only collection properties during deserialization rather than failing.
                 .disable(MapperFeature.USE_GETTERS_AS_SETTERS);
 
-        Jackson2JsonRedisSerializer<Object> jacksonSerializer = new Jackson2JsonRedisSerializer<>(objectMapper, Object.class);
+        Jackson2JsonRedisSerializer<Object> jacksonSerializer =
+                new Jackson2JsonRedisSerializer<>(objectMapper, Object.class);
 
         return RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofSeconds(this.cacheConfig.getValidateCode().getTtl()))

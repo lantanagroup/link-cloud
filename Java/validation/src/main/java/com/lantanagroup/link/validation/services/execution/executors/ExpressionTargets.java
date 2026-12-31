@@ -36,38 +36,50 @@ public final class ExpressionTargets {
             return null;
         }
         int i = type.length();
-        while (i < text.length()) {
-            if (text.charAt(i) != '.') {
-                return null;
-            }
-            int start = ++i;
-            while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) {
-                i++;
-            }
-            if (i == start) {
-                return null;
-            }
-            if (i < text.length() && text.charAt(i) == '(') {
-                if (!NOTHING_FROM_NOTHING.contains(text.substring(start, i))) {
-                    return null;
-                }
-                i = afterClosingParenthesis(text, i);
-                if (i < 0) {
-                    return null;
-                }
-            }
-            if (i < text.length() && text.charAt(i) == '[') {
-                int digits = ++i;
-                while (i < text.length() && Character.isDigit(text.charAt(i))) {
-                    i++;
-                }
-                if (i == digits || i >= text.length() || text.charAt(i) != ']') {
-                    return null;
-                }
-                i++;
-            }
+        while (i >= 0 && i < text.length()) {
+            i = afterStep(text, i);
         }
-        return type;
+        return i < 0 ? null : type;
+    }
+
+    /**
+     * The index after one step of a plain chain that starts at {@code dot}: an element or one of the functions above,
+     * with an index or without ({@code .name}, {@code .name[0]}, {@code .where(...)}). -1 when it is anything else.
+     */
+    private static int afterStep(String text, int dot) {
+        if (text.charAt(dot) != '.') {
+            return -1;
+        }
+        int end = afterName(text, dot + 1);
+        String name = text.substring(dot + 1, end);
+        if (name.isEmpty()) {
+            return -1;
+        }
+        if (hasCharAt(text, end, '(')) {
+            end = NOTHING_FROM_NOTHING.contains(name) ? afterClosingParenthesis(text, end) : -1;
+        }
+        return end >= 0 && hasCharAt(text, end, '[') ? afterIndex(text, end) : end;
+    }
+
+    private static int afterName(String text, int start) {
+        int i = start;
+        while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) {
+            i++;
+        }
+        return i;
+    }
+
+    /** The index after the {@code [digits]} that starts at {@code open}, or -1 when it is not one. */
+    private static int afterIndex(String text, int open) {
+        int i = open + 1;
+        while (i < text.length() && Character.isDigit(text.charAt(i))) {
+            i++;
+        }
+        return i > open + 1 && hasCharAt(text, i, ']') ? i + 1 : -1;
+    }
+
+    private static boolean hasCharAt(String text, int i, char expected) {
+        return i < text.length() && text.charAt(i) == expected;
     }
 
     /** The index after the parenthesis that closes the one at {@code open}, or -1; those inside quotes don't count. */

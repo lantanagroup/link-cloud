@@ -127,16 +127,23 @@ public class ValidationService {
 
     // Public so FhirConfig can compose the rubric engine's chain from the same terminology
     // supports (same remote support, same order, same whitelists) as this legacy validator.
-    public static void loadTerminologyValidationSupport(FhirContext fhirContext, LinkConfig linkConfig, ValidationSupportChain validationSupportChain, ValidationCacheService validationCacheService) {
+    public static void loadTerminologyValidationSupport(FhirContext fhirContext, LinkConfig linkConfig,
+                                                        ValidationSupportChain validationSupportChain,
+                                                        ValidationCacheService validationCacheService) {
         if (linkConfig.getFhirTerminologyServiceUrl() != null && !linkConfig.getFhirTerminologyServiceUrl().isEmpty()) {
-            var remoteTerm = new RemoteTermServiceValidation(validationCacheService, fhirContext, linkConfig.getFhirTerminologyServiceUrl(), linkConfig.getWhiteListCodeSystemRegex(), linkConfig.getWhiteListValueSetRegex());
+            var remoteTerm = new RemoteTermServiceValidation(validationCacheService, fhirContext,
+                    linkConfig.getFhirTerminologyServiceUrl(), linkConfig.getWhiteListCodeSystemRegex(),
+                    linkConfig.getWhiteListValueSetRegex());
             validationSupportChain.addValidationSupport(remoteTerm);
             logger.info("Using remote terminology service at {}", linkConfig.getFhirTerminologyServiceUrl());
         } else if (linkConfig.getTerminologyServiceUrl() != null && !linkConfig.getTerminologyServiceUrl().isEmpty()) {
             // RemoteTerminologyServiceValidationSupport expects the base url to be the root of a FHIR interface
             // Append /api/terminology/fhir to the terminology service URL since this is the link terminology service.
-            String terminologyServiceUrl = (linkConfig.getTerminologyServiceUrl().endsWith("/") ? linkConfig.getTerminologyServiceUrl() : linkConfig.getTerminologyServiceUrl() + "/") + "api/terminology/fhir";
-            var remoteTerm = new RemoteTermServiceValidation(validationCacheService, fhirContext, terminologyServiceUrl, linkConfig.getWhiteListCodeSystemRegex(), linkConfig.getWhiteListValueSetRegex());
+            String terminologyServiceUrl = (linkConfig.getTerminologyServiceUrl().endsWith("/")
+                    ? linkConfig.getTerminologyServiceUrl()
+                    : linkConfig.getTerminologyServiceUrl() + "/") + "api/terminology/fhir";
+            var remoteTerm = new RemoteTermServiceValidation(validationCacheService, fhirContext, terminologyServiceUrl,
+                    linkConfig.getWhiteListCodeSystemRegex(), linkConfig.getWhiteListValueSetRegex());
             validationSupportChain.addValidationSupport(remoteTerm);
             logger.info("Using Link terminology service at {}", terminologyServiceUrl);
         } else {
@@ -188,7 +195,8 @@ public class ValidationService {
                 toValidate = exclusion.bundle();
                 detail = "FHIR bundle " + exclusion.bundle().getEntry().size() + " entries";
                 if (exclusion.excludedAny()) {
-                    logger.info("Starting validation of Bundle with {} of {} entries, leaving out {} facility={} report={}",
+                    logger.info("Starting validation of Bundle with {} of {} entries, leaving out {} "
+                                    + "facility={} report={}",
                             exclusion.bundle().getEntry().size(), exclusion.originalCount(), exclusion.skipped(),
                             LogUtils.sanitize(facilityId), LogUtils.sanitize(reportId));
                 } else {
@@ -199,7 +207,8 @@ public class ValidationService {
                 }
             }
             ValidationResult validationResult;
-            try (ValidationProgressHeartbeat ignored = ValidationProgressHeartbeat.start(logger, detail, facilityId, reportId)) {
+            try (ValidationProgressHeartbeat ignored = ValidationProgressHeartbeat.start(
+                    logger, detail, facilityId, reportId)) {
                 validationResult = getValidator().validateWithResult(toValidate);
             } catch (IOException ex) {
                 throw new UncheckedIOException("Failed to load artifact validation support", ex);
@@ -227,7 +236,8 @@ public class ValidationService {
             Map<String, Long> bySeverity = deduplicated.stream()
                     .collect(Collectors.groupingBy(
                             r -> String.valueOf(r.getSeverity()), TreeMap::new, Collectors.counting()));
-            logger.info("HAPI validation (legacy) returned {} findings ({} after inactive-dedup); severities {} are raw HAPI output — the legacy path applies no category/severity overrides",
+            logger.info("HAPI validation (legacy) returned {} findings ({} after inactive-dedup); severities {} "
+                            + "are raw HAPI output — the legacy path applies no category/severity overrides",
                     results.size(), deduplicated.size(), bySeverity);
             return validationResultIgnoreService.filterIgnored(deduplicated);
         } catch (Exception ex) {
@@ -251,7 +261,8 @@ public class ValidationService {
         for (Result result : results) {
             String message = result.getMessage();
             if (message != null && message.contains(INACTIVE_MARKER)) {
-                String key = result.getExpression() + "|" + result.getLocation() + "|" + normalizeInactiveMessage(message);
+                String key = result.getExpression() + "|" + result.getLocation() + "|"
+                        + normalizeInactiveMessage(message);
                 if (!seenInactive.add(key)) {
                     continue;
                 }

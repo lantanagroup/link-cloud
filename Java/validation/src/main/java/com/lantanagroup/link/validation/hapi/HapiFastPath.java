@@ -59,7 +59,7 @@ public final class HapiFastPath {
             long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
             return pattern.matcher(new DeadlineCharSequence(text, deadline)).matches();
         } catch (DeadlineExceededException e) {
-            throw new TimeoutException("Regex evaluation timed out after ");
+            throw new TimeoutException("Regex evaluation timed out after " + timeoutMillis + " ms");
         } catch (PatternSyntaxException | StackOverflowError e) {
             return null;
         }

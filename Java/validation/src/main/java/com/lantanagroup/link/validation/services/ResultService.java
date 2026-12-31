@@ -87,7 +87,8 @@ public class ResultService {
     /**
      * Counts results at or above {@code severity} without loading result rows or their messages.
      */
-    public ResultSummaryModel summarizeReportResults(String facilityId, String reportId, OperationOutcome.IssueSeverity severity) {
+    public ResultSummaryModel summarizeReportResults(String facilityId, String reportId,
+                                                     OperationOutcome.IssueSeverity severity) {
         long count = resultRepository.countByFacilityIdAndReportIdAndSeverityIn(
                 facilityId,
                 reportId,
@@ -154,7 +155,10 @@ public class ResultService {
                         CategorySummaryModel::getCategoryId,
                         java.util.stream.Collectors.reducing(
                                 null,
-                                (a, b) -> new CategorySummaryModel(b.getCategoryId(), (a != null ? a.getIssues() : 0) + b.getIssues(), (a != null && a.isAcceptable()) || b.isAcceptable())
+                                (a, b) -> new CategorySummaryModel(
+                                        b.getCategoryId(),
+                                        (a != null ? a.getIssues() : 0) + b.getIssues(),
+                                        (a != null && a.isAcceptable()) || b.isAcceptable())
                         )
                 ));
 

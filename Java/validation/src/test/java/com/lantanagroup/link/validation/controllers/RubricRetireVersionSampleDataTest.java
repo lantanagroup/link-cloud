@@ -75,7 +75,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     }
 
     private void publish(String rubricId, String semver) {
-        registry.publish(rubricId, semver, "publisher");
+        lifecycle.publish(rubricId, semver, "publisher");
         em.flush();
         em.clear();
     }

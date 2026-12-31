@@ -43,7 +43,9 @@ public class OpenTelemetryConfig {
 
     @Bean
     public OpenTelemetry openTelemetry () {
-        if (this.telemetryConfig == null || this.telemetryConfig.getExporterEndpoint() == null || this.telemetryConfig.getExporterEndpoint().isEmpty()) {
+        if (this.telemetryConfig == null
+                || this.telemetryConfig.getExporterEndpoint() == null
+                || this.telemetryConfig.getExporterEndpoint().isEmpty()) {
             logger.warn("Telemetry configuration is not set. OpenTelemetry will not be initialized.");
             return OpenTelemetry.noop();
         }
@@ -51,18 +53,24 @@ public class OpenTelemetryConfig {
         Resource resource = buildResource(serviceName, this.telemetryConfig.getDeploymentEnvironment());
 
         SdkTracerProvider sdkTracerProvider = SdkTracerProvider.builder()
-                .addSpanProcessor(BatchSpanProcessor.builder(OtlpGrpcSpanExporter.builder().setEndpoint(this.telemetryConfig.getExporterEndpoint()).build()).build())
+                .addSpanProcessor(BatchSpanProcessor.builder(OtlpGrpcSpanExporter.builder()
+                        .setEndpoint(this.telemetryConfig.getExporterEndpoint())
+                        .build()).build())
                 .setResource(resource)
                 .build();
 
         SdkMeterProvider sdkMeterProvider = SdkMeterProvider.builder()
-                .registerMetricReader(PeriodicMetricReader.builder(OtlpGrpcMetricExporter.builder().setEndpoint(this.telemetryConfig.getExporterEndpoint()).build()).build())
+                .registerMetricReader(PeriodicMetricReader.builder(OtlpGrpcMetricExporter.builder()
+                        .setEndpoint(this.telemetryConfig.getExporterEndpoint())
+                        .build()).build())
                 .setResource(resource)
                 .build();
 
     /*
     SdkLoggerProvider sdkLoggerProvider = SdkLoggerProvider.builder()
-            .addLogRecordProcessor(BatchLogRecordProcessor.builder(OtlpGrpcLogRecordExporter.builder().setEndpoint(this.telemetryConfig.getExporterEndpoint()).build()).build())
+            .addLogRecordProcessor(BatchLogRecordProcessor.builder(OtlpGrpcLogRecordExporter.builder()
+                    .setEndpoint(this.telemetryConfig.getExporterEndpoint())
+                    .build()).build())
             .setResource(resource)
             .build();
      */
@@ -71,7 +79,8 @@ public class OpenTelemetryConfig {
                 .setTracerProvider(sdkTracerProvider)
                 .setMeterProvider(sdkMeterProvider)
                 //.setLoggerProvider(sdkLoggerProvider)
-                .setPropagators(ContextPropagators.create(TextMapPropagator.composite(W3CTraceContextPropagator.getInstance())))
+                .setPropagators(ContextPropagators.create(
+                        TextMapPropagator.composite(W3CTraceContextPropagator.getInstance())))
                 .buildAndRegisterGlobal();
 
         RuntimeTelemetry.create(openTelemetrySdk);

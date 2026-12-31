@@ -337,21 +337,25 @@ public class ArtifactService {
         }
     }
 
-    private void addBindingDependencies(StructureDefinition sd, ElementDefinition ed, Map<String, TerminologyDependency> dependencyMap) {
+    private void addBindingDependencies(StructureDefinition sd, ElementDefinition ed,
+                                        Map<String, TerminologyDependency> dependencyMap) {
         if (ed.hasBinding() && ed.getBinding().hasValueSet()) {
-            if (ed.getBinding().getStrength() == Enumerations.BindingStrength.REQUIRED || ed.getBinding().getStrength() == Enumerations.BindingStrength.EXTENSIBLE) {
+            if (ed.getBinding().getStrength() == Enumerations.BindingStrength.REQUIRED
+                    || ed.getBinding().getStrength() == Enumerations.BindingStrength.EXTENSIBLE) {
                 addDependency(ed.getBinding().getValueSet(), sd, ed, dependencyMap);
             }
         }
     }
 
-    private void addFixedPatternDependencies(StructureDefinition sd, ElementDefinition ed, Map<String, TerminologyDependency> dependencyMap) {
+    private void addFixedPatternDependencies(StructureDefinition sd, ElementDefinition ed,
+                                             Map<String, TerminologyDependency> dependencyMap) {
         if (ed.getPath().endsWith(".system") && ed.hasFixed() && ed.getFixed() instanceof UriType uriType) {
             addDependency(uriType.getValue(), sd, ed, dependencyMap);
         }
     }
 
-    private void addDependency(String depString, StructureDefinition sd, ElementDefinition ed, Map<String, TerminologyDependency> dependencyMap) {
+    private void addDependency(String depString, StructureDefinition sd, ElementDefinition ed,
+                               Map<String, TerminologyDependency> dependencyMap) {
         TerminologyDependency dep = dependencyMap.computeIfAbsent(depString, k -> {
             TerminologyDependency d = new TerminologyDependency();
             String url;

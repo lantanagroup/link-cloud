@@ -54,7 +54,8 @@ public class ValidationResultIgnoreService {
         }
 
         if (ignoredCount > 0) {
-            logger.debug("Ignored {} validation result(s) using configured validation-result-ignore rules", ignoredCount);
+            logger.debug("Ignored {} validation result(s) using configured validation-result-ignore rules",
+                    ignoredCount);
         }
 
         return filtered;
@@ -78,7 +79,8 @@ public class ValidationResultIgnoreService {
     private CompiledValidationResultIgnoreRule compileRule(ValidationResultIgnoreRuleConfig config) {
         ValidationResultIgnoreRuleConfig.MatcherConfig matcherConfig = config.getMatcher();
         if (matcherConfig == null) {
-            throw new IllegalStateException("Validation-result-ignore rule '" + StringUtils.defaultIfBlank(config.getId(), "<unnamed>") + "' is missing matcher");
+            throw new IllegalStateException("Validation-result-ignore rule '"
+                    + StringUtils.defaultIfBlank(config.getId(), "<unnamed>") + "' is missing matcher");
         }
 
         return new CompiledValidationResultIgnoreRule(config.getId(), buildMatcher(matcherConfig));

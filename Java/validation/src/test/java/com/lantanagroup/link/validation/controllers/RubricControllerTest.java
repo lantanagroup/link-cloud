@@ -12,6 +12,8 @@ import com.lantanagroup.link.validation.exceptions.RubricVersionConflictExceptio
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricVersionKey;
+import com.lantanagroup.link.validation.services.RubricLifecycleService;
+import com.lantanagroup.link.validation.services.RubricQueryService;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
@@ -23,6 +25,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -57,6 +60,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(RubricController.class)
 @AutoConfigureMockMvc(addFilters = false)
+@Import(RubricRequestReader.class)
 class RubricControllerTest {
 
     @Autowired
@@ -64,6 +68,12 @@ class RubricControllerTest {
 
     @MockBean
     private RubricRegistryService registry;
+
+    @MockBean
+    private RubricLifecycleService lifecycle;
+
+    @MockBean
+    private RubricQueryService queries;
 
     @MockBean
     private RubricSettingsService settings;
@@ -221,7 +231,7 @@ class RubricControllerTest {
             saved.setUpdatedAt(OffsetDateTime.now());
             saved.setUpdatedBy("editor");
             when(registry.register(any(), any(), any())).thenReturn(created(saved));
-            when(registry.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
+            when(queries.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -262,7 +272,7 @@ class RubricControllerTest {
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("null"), 400);
-            verifyNoInteractions(registry);
+            verifyNoInteractions(registry, lifecycle, queries);
         }
 
         @Test
@@ -271,7 +281,7 @@ class RubricControllerTest {
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType("application/yaml")
                     .content("~"), 400);
-            verifyNoInteractions(registry);
+            verifyNoInteractions(registry, lifecycle, queries);
         }
 
         @Test
@@ -602,7 +612,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("draft -> 200 PUBLISHED")
         void publish_valid() throws Exception {
-            when(registry.publish(eq("piqi.core"), eq("1.0.0"), any()))
+            when(lifecycle.publish(eq("piqi.core"), eq("1.0.0"), any()))
                     .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED));
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish"))
                     .andExpect(status().isOk())
@@ -612,7 +622,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("unknown version -> 404 (documented)")
         void publish_notFound() throws Exception {
-            when(registry.publish(any(), any(), any()))
+            when(lifecycle.publish(any(), any(), any()))
                     .thenThrow(new RubricVersionNotFoundException("piqi.core", "9.9.9"));
             expectStatus(post(BASE + "/piqi.core/versions/9.9.9/$publish"), 404);
         }
@@ -620,7 +630,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("already published/retired -> 409 (documented)")
         void publish_wrongState() throws Exception {
-            when(registry.publish(any(), any(), any()))
+            when(lifecycle.publish(any(), any(), any()))
                     .thenThrow(new RubricLifecycleException("piqi.core", "1.0.0",
                             RubricVersionStatus.PUBLISHED, "publish"));
             expectStatus(post(BASE + "/piqi.core/versions/1.0.0/$publish"), 409);
@@ -629,7 +639,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("publish chosen as a database deadlock victim -> 409 asking to retry, not 500")
         void publish_deadlockVictim() throws Exception {
-            when(registry.publish(any(), any(), any())).thenThrow(new CannotAcquireLockException(
+            when(lifecycle.publish(any(), any(), any())).thenThrow(new CannotAcquireLockException(
                     "update rubric_version set status=? where rubric_version_id=?", new RuntimeException("deadlocked")));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish"))
@@ -642,7 +652,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("dry-run enforcement blocks publish -> 409 (documented)")
         void publish_dryRunRequired() throws Exception {
-            when(registry.publish(any(), any(), any()))
+            when(lifecycle.publish(any(), any(), any()))
                     .thenThrow(new RubricDryRunRequiredException("piqi.core", "1.0.0"));
             expectStatus(post(BASE + "/piqi.core/versions/1.0.0/$publish"), 409);
         }
@@ -658,7 +668,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("published -> 200 RETIRED")
         void retire_valid() throws Exception {
-            when(registry.retire(eq("piqi.core"), eq("1.0.0"), any()))
+            when(lifecycle.retire(eq("piqi.core"), eq("1.0.0"), any()))
                     .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.RETIRED));
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire"))
                     .andExpect(status().isOk())
@@ -668,7 +678,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("unknown version -> 404 (documented)")
         void retire_notFound() throws Exception {
-            when(registry.retire(any(), any(), any()))
+            when(lifecycle.retire(any(), any(), any()))
                     .thenThrow(new RubricVersionNotFoundException("piqi.core", "9.9.9"));
             expectStatus(post(BASE + "/piqi.core/versions/9.9.9/$retire"), 404);
         }
@@ -676,7 +686,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("already retired -> 409 (documented)")
         void retire_wrongState() throws Exception {
-            when(registry.retire(any(), any(), any()))
+            when(lifecycle.retire(any(), any(), any()))
                     .thenThrow(new RubricLifecycleException("piqi.core", "1.0.0",
                             RubricVersionStatus.RETIRED, "retire"));
             expectStatus(post(BASE + "/piqi.core/versions/1.0.0/$retire"), 409);
@@ -685,7 +695,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("only published version of the pipeline rubric -> 409 (documented)")
         void retire_pipelineRubricInUse() throws Exception {
-            when(registry.retire(any(), any(), any()))
+            when(lifecycle.retire(any(), any(), any()))
                     .thenThrow(new RubricInUseException("piqi.core", "1.0.0"));
             expectStatus(post(BASE + "/piqi.core/versions/1.0.0/$retire"), 409);
         }
@@ -702,8 +712,8 @@ class RubricControllerTest {
         @DisplayName("list rubrics -> 200 paged envelope")
         void listRubrics() throws Exception {
             Page<Rubric> page = new PageImpl<>(List.of(rubric("piqi.core")), Pageable.ofSize(20), 1);
-            when(registry.searchRubrics(eq(RubricSearch.ANY), any())).thenReturn(page);
-            when(registry.versionsByRubricId(any(), isNull()))
+            when(queries.searchRubrics(eq(RubricSearch.ANY), any())).thenReturn(page);
+            when(queries.versionsByRubricId(any(), isNull()))
                     .thenReturn(Map.of("piqi.core", List.of(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT))));
 
             mockMvc.perform(get(BASE))
@@ -715,8 +725,8 @@ class RubricControllerTest {
         @DisplayName("list rubrics filtered by status -> 200, filter passed through")
         void listRubrics_statusFilter() throws Exception {
             Page<Rubric> page = new PageImpl<>(List.of(rubric("piqi.core")), Pageable.ofSize(20), 1);
-            when(registry.searchRubrics(eq(new RubricSearch(RubricVersionStatus.PUBLISHED, null, null)), any())).thenReturn(page);
-            when(registry.versionsByRubricId(any(), eq(RubricVersionStatus.PUBLISHED)))
+            when(queries.searchRubrics(eq(new RubricSearch(RubricVersionStatus.PUBLISHED, null, null)), any())).thenReturn(page);
+            when(queries.versionsByRubricId(any(), eq(RubricVersionStatus.PUBLISHED)))
                     .thenReturn(Map.of("piqi.core", List.of(version("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED))));
 
             mockMvc.perform(get(BASE + "?status=PUBLISHED"))
@@ -734,9 +744,9 @@ class RubricControllerTest {
         @Test
         @DisplayName("get rubric -> 200")
         void getRubric() throws Exception {
-            when(registry.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
-            when(registry.latestPublishedSemver("piqi.core")).thenReturn(Optional.of("1.0.0"));
-            when(registry.listVersions("piqi.core", null))
+            when(queries.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
+            when(queries.latestPublishedSemver("piqi.core")).thenReturn(Optional.of("1.0.0"));
+            when(queries.listVersions("piqi.core", null))
                     .thenReturn(List.of(version("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED)));
 
             mockMvc.perform(get(BASE + "/piqi.core"))
@@ -747,14 +757,14 @@ class RubricControllerTest {
         @Test
         @DisplayName("get unknown rubric -> 404 (documented)")
         void getRubric_notFound() throws Exception {
-            when(registry.getRubric("nope")).thenThrow(new RubricNotFoundException("nope"));
+            when(queries.getRubric("nope")).thenThrow(new RubricNotFoundException("nope"));
             expectStatus(get(BASE + "/nope"), 404);
         }
 
         @Test
         @DisplayName("list versions (filtered) -> 200")
         void listVersions() throws Exception {
-            when(registry.listVersions(eq("piqi.core"), any()))
+            when(queries.listVersions(eq("piqi.core"), any()))
                     .thenReturn(List.of(version("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED)));
             mockMvc.perform(get(BASE + "/piqi.core/versions").param("status", "PUBLISHED"))
                     .andExpect(status().isOk())
@@ -765,7 +775,7 @@ class RubricControllerTest {
         @DisplayName("list versions reports each version's own state (DRAFT/PUBLISHED/RETIRED)")
         void listVersions_carriesStatusPerVersion() throws Exception {
             // Service returns newest-first, mixed states.
-            when(registry.listVersions(eq("piqi.core"), isNull())).thenReturn(List.of(
+            when(queries.listVersions(eq("piqi.core"), isNull())).thenReturn(List.of(
                     version("piqi.core", "2.0.0", RubricVersionStatus.DRAFT),
                     version("piqi.core", "1.1.0", RubricVersionStatus.PUBLISHED),
                     version("piqi.core", "1.0.0", RubricVersionStatus.RETIRED)
@@ -783,7 +793,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("list versions for unknown rubric -> 404 (documented)")
         void listVersions_notFound() throws Exception {
-            when(registry.listVersions(eq("nope"), isNull()))
+            when(queries.listVersions(eq("nope"), isNull()))
                     .thenThrow(new RubricNotFoundException("nope"));
             expectStatus(get(BASE + "/nope/versions"), 404);
         }
@@ -795,10 +805,10 @@ class RubricControllerTest {
             v.setTitle("Core v1");
             v.setOwner("Team A");
             v.setUpdatedBy("editor");
-            when(registry.getVersion("piqi.core", "1.0.0")).thenReturn(v);
-            when(registry.getRubric("piqi.core")).thenReturn(Rubric.builder()
+            when(queries.getVersion("piqi.core", "1.0.0")).thenReturn(v);
+            when(queries.getRubric("piqi.core")).thenReturn(Rubric.builder()
                     .rubricId("piqi.core").title("Core").owner("Team B").build());
-            when(registry.listVersionKeys("piqi.core")).thenReturn(List.of(
+            when(queries.listVersionKeys("piqi.core")).thenReturn(List.of(
                     new RubricVersionKey("1.1.0", RubricVersionStatus.DRAFT),
                     new RubricVersionKey("1.0.0", RubricVersionStatus.PUBLISHED)));
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0"))
@@ -821,7 +831,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("get unknown version -> 404 (documented)")
         void getVersion_notFound() throws Exception {
-            when(registry.getVersion("piqi.core", "9.9.9"))
+            when(queries.getVersion("piqi.core", "9.9.9"))
                     .thenThrow(new RubricVersionNotFoundException("piqi.core", "9.9.9"));
             expectStatus(get(BASE + "/piqi.core/versions/9.9.9"), 404);
         }
@@ -829,7 +839,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("lifecycle events -> 200")
         void listEvents() throws Exception {
-            when(registry.listLifecycleEvents("piqi.core")).thenReturn(List.of());
+            when(queries.listLifecycleEvents("piqi.core")).thenReturn(List.of());
             mockMvc.perform(get(BASE + "/piqi.core/events"))
                     .andExpect(status().isOk());
         }
@@ -837,7 +847,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("lifecycle events for unknown rubric -> 404 (documented)")
         void listEvents_notFound() throws Exception {
-            when(registry.listLifecycleEvents("nope")).thenThrow(new RubricNotFoundException("nope"));
+            when(queries.listLifecycleEvents("nope")).thenThrow(new RubricNotFoundException("nope"));
             expectStatus(get(BASE + "/nope/events"), 404);
         }
     }

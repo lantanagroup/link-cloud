@@ -2,7 +2,10 @@ package com.lantanagroup.link.validation.services.execution.executors;
 
 import org.hl7.fhir.instance.model.api.IBaseResource;
 
-/** The location a check's finding names: the resource it is about, as {@code Type/id}, or just {@code Type} without an id. */
+/**
+ * The location a check's finding names: the resource it is about, as {@code Type/id}, or just {@code Type} without an
+ * id.
+ */
 final class FindingLocation {
 
     private FindingLocation() {

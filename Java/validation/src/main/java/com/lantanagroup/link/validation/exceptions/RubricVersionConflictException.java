@@ -4,7 +4,12 @@ import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 
 public class RubricVersionConflictException extends RuntimeException {
     public RubricVersionConflictException(String rubricId, String semver) {
-        super("Rubric " + rubricId + " v" + semver + " is already registered with a different definition; bump the version instead");
+        this(rubricId, semver, (Throwable) null);
+    }
+
+    public RubricVersionConflictException(String rubricId, String semver, Throwable cause) {
+        super("Rubric " + rubricId + " v" + semver
+                + " is already registered with a different definition; bump the version instead", cause);
     }
 
     public RubricVersionConflictException(String rubricId, String semver, RubricVersionStatus status) {

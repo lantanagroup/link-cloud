@@ -28,8 +28,12 @@ public class PreQualSummary {
         this.report = new Report();
         this.report.setId(reportSummary.getId());
         this.report.setMeasures(reportSummary.getReportTypes());
-        this.report.setPeriodStart(reportSummary.getReportStartDate() != null ? reportSummary.getReportStartDate().toString() : null);
-        this.report.setPeriodEnd(reportSummary.getReportEndDate() != null ? reportSummary.getReportEndDate().toString() : null);
+        this.report.setPeriodStart(reportSummary.getReportStartDate() != null
+                ? reportSummary.getReportStartDate().toString()
+                : null);
+        this.report.setPeriodEnd(reportSummary.getReportEndDate() != null
+                ? reportSummary.getReportEndDate().toString()
+                : null);
         this.report.setSubmittedTime(reportSummary.getSubmitReportDateTime());
     }
 }

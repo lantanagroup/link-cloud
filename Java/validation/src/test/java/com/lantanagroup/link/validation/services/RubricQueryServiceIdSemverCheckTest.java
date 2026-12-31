@@ -1,11 +1,7 @@
 package com.lantanagroup.link.validation.services;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lantanagroup.link.validation.configs.PipelineRubricConfig;
-import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
-import com.lantanagroup.link.validation.providers.RubricCacheService;
 import com.lantanagroup.link.validation.records.RubricVersionKey;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
@@ -29,20 +25,19 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link RubricRegistryService#checkIdAndSemver}: which queries it runs, and the suggested version in the cases a
+ * {@link RubricQueryService#checkIdAndSemver}: which queries it runs, and the suggested version in the cases a
  * real database is not seeded with. What it answers on real data is covered in the sample-data test.
  */
-class RubricRegistryServiceIdSemverCheckTest {
+class RubricQueryServiceIdSemverCheckTest {
 
     private static final String ID = "piqi.core";
 
     private final RubricRepository rubricRepository = mock(RubricRepository.class);
     private final RubricVersionRepository versionRepository = mock(RubricVersionRepository.class);
 
-    private final RubricRegistryService service = new RubricRegistryService(
+    private final RubricQueryService service = new RubricQueryService(
             rubricRepository, versionRepository, mock(RubricCheckRepository.class),
-            mock(RubricLifecycleEventRepository.class), mock(RubricDefinitionValidator.class), new ObjectMapper(),
-            new RubricDryRunConfig(), mock(RubricCacheService.class), new PipelineRubricConfig());
+            mock(RubricLifecycleEventRepository.class));
 
     private void rubricWith(String... semvers) {
         when(rubricRepository.existsWithLiveVersionById(ID)).thenReturn(true);

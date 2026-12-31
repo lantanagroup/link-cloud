@@ -80,7 +80,8 @@ public class LegacyShadowResultQueryService {
             return objectMapper.readValue(json, new TypeReference<List<String>>() {
             });
         } catch (Exception e) {
-            log.warn("Failed to parse legacy shadow finding category ids for finding {}", LogUtils.sanitize(findingId), e);
+            log.warn("Failed to parse legacy shadow finding category ids for finding {}",
+                    LogUtils.sanitize(findingId), e);
             return List.of();
         }
     }

@@ -33,7 +33,8 @@ final class BundleEntryExclusion {
     private final Map<String, Integer> skipped;
     private final int originalCount;
 
-    private BundleEntryExclusion(Bundle filtered, int[] originalIndex, Map<String, Integer> skipped, int originalCount) {
+    private BundleEntryExclusion(Bundle filtered, int[] originalIndex, Map<String, Integer> skipped,
+                                 int originalCount) {
         this.filtered = filtered;
         this.originalIndex = originalIndex;
         this.skipped = skipped;

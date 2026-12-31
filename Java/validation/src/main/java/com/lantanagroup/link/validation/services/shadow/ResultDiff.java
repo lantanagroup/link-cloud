@@ -38,7 +38,8 @@ public final class ResultDiff {
     private final List<SeverityChange> severityChanged;
     private final List<MatchedPair> matched;
 
-    private ResultDiff(List<Result> added, List<Result> missing, List<SeverityChange> severityChanged, List<MatchedPair> matched) {
+    private ResultDiff(List<Result> added, List<Result> missing, List<SeverityChange> severityChanged,
+                       List<MatchedPair> matched) {
         this.added = added;
         this.missing = missing;
         this.severityChanged = severityChanged;

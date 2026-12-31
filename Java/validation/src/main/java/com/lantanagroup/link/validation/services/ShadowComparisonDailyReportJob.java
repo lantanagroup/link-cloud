@@ -32,7 +32,8 @@ public class ShadowComparisonDailyReportJob {
 
     @Scheduled(cron = "${vaas.bridge.shadow-report.daily-cron:0 15 0 * * *}", zone = "UTC")
     public void run() {
-        OffsetDateTime endOfWindow = OffsetDateTime.now(ZoneOffset.UTC).toLocalDate().atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
+        OffsetDateTime endOfWindow =
+                OffsetDateTime.now(ZoneOffset.UTC).toLocalDate().atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
         OffsetDateTime startOfWindow = endOfWindow.minusDays(1);
         LocalDate reportDate = startOfWindow.toLocalDate();
         try {

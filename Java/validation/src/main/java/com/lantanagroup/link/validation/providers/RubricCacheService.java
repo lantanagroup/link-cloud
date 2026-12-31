@@ -28,7 +28,9 @@ public class RubricCacheService {
 
     private static final Logger logger = LoggerFactory.getLogger(RubricCacheService.class);
 
-    public static final String VERSION_CACHE = "rubricVersionCache";
+    // "2": entries cached under the first name can hold the scoring policy types' old names, which
+    // V20261231__Rename_scoring_policy_types.sql changes in the database only
+    public static final String VERSION_CACHE = "rubricVersionCache2";
     public static final String LATEST_SEMVER_CACHE = "rubricLatestSemverCache";
 
     private final RubricVersionRepository rubricVersionRepository;
@@ -60,7 +62,8 @@ public class RubricCacheService {
 // as oldest instead of failing with an NPE.
         return rubricVersionRepository.findByRubricIdAndStatusAndDeletedFalse(rubricId, RubricVersionStatus.PUBLISHED)
                 .stream()
-                .max(Comparator.comparing(RubricVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .max(Comparator.comparing(
+                        RubricVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .map(RubricVersion::getSemver)
                 .orElse(null);
     }

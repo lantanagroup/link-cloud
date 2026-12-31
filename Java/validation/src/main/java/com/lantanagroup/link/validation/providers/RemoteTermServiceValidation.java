@@ -48,7 +48,9 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         super(theFhirContext);
     }
 
-    public RemoteTermServiceValidation(ValidationCacheService validationCacheService, FhirContext theFhirContext, String theBaseUrl, List<String> whiteListCodeSystemRegex, List<String> whiteListValueSetRegex) {
+    public RemoteTermServiceValidation(ValidationCacheService validationCacheService, FhirContext theFhirContext,
+                                       String theBaseUrl, List<String> whiteListCodeSystemRegex,
+                                       List<String> whiteListValueSetRegex) {
         super(theFhirContext);
         this.validationCacheService = validationCacheService;
         this.myBaseUrl = theBaseUrl;
@@ -61,7 +63,9 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return this.getFhirContext().getVersion().getVersion() + " Remote Terminology Service Validation Support";
     }
 
-    public IValidationSupport.CodeValidationResult validateCode(ValidationSupportContext theValidationSupportContext, ConceptValidationOptions theOptions, String theCodeSystem, String theCode, String theDisplay, String theValueSetUrl) {
+    public IValidationSupport.CodeValidationResult validateCode(ValidationSupportContext theValidationSupportContext,
+            ConceptValidationOptions theOptions, String theCodeSystem, String theCode, String theDisplay,
+            String theValueSetUrl) {
         return validationCacheService.cachedValidateCode(this, theCodeSystem, theCode, theDisplay, theValueSetUrl);
     }
 
@@ -72,7 +76,9 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
      * through to the in-memory support. When the ValueSet carries a canonical URL we route through the same cache as
      * {@link #validateCode}; otherwise we send the ValueSet resource inline.
      */
-    public IValidationSupport.CodeValidationResult validateCodeInValueSet(ValidationSupportContext theValidationSupportContext, ConceptValidationOptions theOptions, String theCodeSystem, String theCode, String theDisplay, IBaseResource theValueSet) {
+    public IValidationSupport.CodeValidationResult validateCodeInValueSet(
+            ValidationSupportContext theValidationSupportContext, ConceptValidationOptions theOptions,
+            String theCodeSystem, String theCode, String theDisplay, IBaseResource theValueSet) {
         String valueSetUrl = theValueSet instanceof org.hl7.fhir.r4.model.ValueSet valueSet ? valueSet.getUrl() : null;
         if (StringUtils.isNotBlank(valueSetUrl)) {
             return validationCacheService.cachedValidateCode(this, theCodeSystem, theCode, theDisplay, valueSetUrl);
@@ -98,8 +104,10 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
     @Nullable
     private IBaseResource fetchCodeSystem(String theSystem, @Nullable SummaryEnum theSummaryParam) {
         IGenericClient client = this.provideClient();
-        Class<? extends IBaseBundle> bundleType = this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
-        IQuery<IBaseBundle> codeSystemQuery = client.search().forResource("CodeSystem").where(CodeSystem.URL.matches().value(theSystem));
+        Class<? extends IBaseBundle> bundleType = this.myCtx.getResourceDefinition("Bundle")
+                .getImplementingClass(IBaseBundle.class);
+        IQuery<IBaseBundle> codeSystemQuery = client.search().forResource("CodeSystem")
+                .where(CodeSystem.URL.matches().value(theSystem));
         if (theSummaryParam != null) {
             codeSystemQuery.summaryMode(theSummaryParam);
         }
@@ -109,22 +117,26 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return !resultsList.isEmpty() ? (IBaseResource)resultsList.get(0) : null;
     }
 
-    public IValidationSupport.LookupCodeResult lookupCode(ValidationSupportContext theValidationSupportContext, @Nonnull LookupCodeRequest theLookupCodeRequest) {
+    public IValidationSupport.LookupCodeResult lookupCode(ValidationSupportContext theValidationSupportContext,
+                                                          @Nonnull LookupCodeRequest theLookupCodeRequest) {
         String code = theLookupCodeRequest.getCode();
         Validate.notBlank(code, "theCode must be provided", new Object[0]);
-        return validationCacheService.cachedLookupCode(this, code, theLookupCodeRequest.getSystem(), theLookupCodeRequest.getDisplayLanguage(), String.join(",", theLookupCodeRequest.getPropertyNames()));
+        return validationCacheService.cachedLookupCode(this, code, theLookupCodeRequest.getSystem(),
+                theLookupCodeRequest.getDisplayLanguage(), String.join(",", theLookupCodeRequest.getPropertyNames()));
     }
 
     /**
      * Remote lookup for {@link #lookupCode}, extracted so the result can be cached at the
      * {@link ValidationCacheService} layer.
      */
-    IValidationSupport.LookupCodeResult invokeLookupCode(String code, String system, String displayLanguage, String propertyNames) {
+    IValidationSupport.LookupCodeResult invokeLookupCode(String code, String system, String displayLanguage,
+                                                         String propertyNames) {
         IGenericClient client = this.provideClient();
         FhirContext fhirContext = client.getFhirContext();
         FhirVersionEnum fhirVersion = fhirContext.getVersion().getVersion();
         if (!fhirVersion.isNewerThan(FhirVersionEnum.R4) && !fhirVersion.isOlderThan(FhirVersionEnum.DSTU3)) {
-            ourLog.debug("Invoking remote lookup on CodeSystem for code system {} and code {} (properties: '{}')", LogUtils.sanitize(system), LogUtils.sanitize(code), LogUtils.sanitize(propertyNames));
+            ourLog.debug("Invoking remote lookup on CodeSystem for code system {} and code {} (properties: '{}')",
+                    LogUtils.sanitize(system), LogUtils.sanitize(code), LogUtils.sanitize(propertyNames));
 
             IBaseParameters params = ParametersUtil.newInstance(fhirContext);
             ParametersUtil.addParameterToParametersString(fhirContext, params, "code", code);
@@ -142,15 +154,20 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
                 }
             }
 
-            Class<? extends IBaseResource> codeSystemClass = this.myCtx.getResourceDefinition("CodeSystem").getImplementingClass();
+            Class<? extends IBaseResource> codeSystemClass = this.myCtx.getResourceDefinition("CodeSystem")
+                    .getImplementingClass();
 
             IBaseParameters outcome;
             try {
-                outcome = (IBaseParameters)((IOperationUnnamed)client.operation().onType(codeSystemClass)).named("$lookup").withParameters(params).useHttpGet().execute();
+                outcome = (IBaseParameters)((IOperationUnnamed)client.operation().onType(codeSystemClass))
+                        .named("$lookup").withParameters(params).useHttpGet().execute();
             } catch (InvalidRequestException | ResourceNotFoundException e) {
-                ourLog.debug("Failed to lookup code {} in system {}: {}", LogUtils.sanitize(code), LogUtils.sanitize(system), LogUtils.sanitize(e.getMessage()));
+                ourLog.debug("Failed to lookup code {} in system {}: {}", LogUtils.sanitize(code),
+                        LogUtils.sanitize(system),
+                        LogUtils.sanitize(e.getMessage()));
                 IValidationSupport.LookupCodeResult result = LookupCodeResult.notFound(system, code);
-                result.setErrorMessage(this.getErrorMessage("unknownCodeInSystem", system, code, client.getServerBase(), e.getMessage()));
+                result.setErrorMessage(this.getErrorMessage(
+                        "unknownCodeInSystem", system, code, client.getServerBase(), e.getMessage()));
                 return result;
             }
 
@@ -161,7 +178,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
             return LookupCodeResult.notFound(system, code);
         } else {
             String var10002 = Msg.code(710);
-            throw new UnsupportedOperationException(var10002 + "Unsupported FHIR version '" + fhirVersion.getFhirVersionString() + "'. Only DSTU3 and R4 are supported.");
+            throw new UnsupportedOperationException(var10002 + "Unsupported FHIR version '"
+                    + fhirVersion.getFhirVersionString() + "'. Only DSTU3 and R4 are supported.");
         }
     }
 
@@ -169,13 +187,15 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return this.getFhirContext().getLocalizer().getMessage(this.getClass(), errorCode, theParams);
     }
 
-    private IValidationSupport.LookupCodeResult generateLookupCodeResult(String theCode, String theSystem, org.hl7.fhir.r4.model.Parameters outcomeR4) {
+    private IValidationSupport.LookupCodeResult generateLookupCodeResult(String theCode, String theSystem,
+                                                                         org.hl7.fhir.r4.model.Parameters outcomeR4) {
         IValidationSupport.LookupCodeResult result = new IValidationSupport.LookupCodeResult();
         result.setSearchedForCode(theCode);
         result.setSearchedForSystem(theSystem);
         result.setFound(true);
 
-        for(org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent parameterComponent : outcomeR4.getParameter()) {
+        for(org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent parameterComponent
+                : outcomeR4.getParameter()) {
             String parameterTypeAsString = Objects.toString(parameterComponent.getValue(), (String)null);
             switch (parameterComponent.getName()) {
                 case "property":
@@ -185,7 +205,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
                     }
                     break;
                 case "designation":
-                    IValidationSupport.ConceptDesignation conceptDesignation = this.createConceptDesignation(parameterComponent);
+                    IValidationSupport.ConceptDesignation conceptDesignation =
+                            this.createConceptDesignation(parameterComponent);
                     result.getDesignations().add(conceptDesignation);
                     break;
                 case "name":
@@ -205,13 +226,16 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return result;
     }
 
-    private static IValidationSupport.BaseConceptProperty createConceptProperty(org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent thePropertyComponent) {
+    private static IValidationSupport.BaseConceptProperty createConceptProperty(
+            org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent thePropertyComponent) {
         org.hl7.fhir.r4.model.Property property = thePropertyComponent.getChildByName("part");
         if (property != null && property.getValues().size() >= 2) {
             List<org.hl7.fhir.r4.model.Base> values = property.getValues();
-            org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent firstPart = (org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent)values.get(0);
+            org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent firstPart =
+                    (org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent)values.get(0);
             String propertyName = (String)((org.hl7.fhir.r4.model.CodeType)firstPart.getValue()).getValue();
-            org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent secondPart = (org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent)values.get(1);
+            org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent secondPart =
+                    (org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent)values.get(1);
             org.hl7.fhir.r4.model.Type value = secondPart.getValue();
             if (value != null) {
                 return createConceptProperty(propertyName, value);
@@ -220,10 +244,12 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
                 if (!"subproperty".equals(groupName)) {
                     return null;
                 } else {
-                    IValidationSupport.GroupConceptProperty groupConceptProperty = new IValidationSupport.GroupConceptProperty(propertyName);
+                    IValidationSupport.GroupConceptProperty groupConceptProperty =
+                            new IValidationSupport.GroupConceptProperty(propertyName);
 
                     for(int i = 1; i < values.size(); ++i) {
-                        org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent nextPart = (org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent)values.get(i);
+                        org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent nextPart =
+                                (org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent)values.get(i);
                         IValidationSupport.BaseConceptProperty subProperty = createConceptProperty(nextPart);
                         if (subProperty != null) {
                             groupConceptProperty.addSubProperty(subProperty);
@@ -238,7 +264,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         }
     }
 
-    private static IValidationSupport.BaseConceptProperty createConceptProperty(String theName, org.hl7.fhir.r4.model.Type theValue) {
+    private static IValidationSupport.BaseConceptProperty createConceptProperty(String theName,
+                                                                                org.hl7.fhir.r4.model.Type theValue) {
         IValidationSupport.BaseConceptProperty conceptProperty;
         switch (theValue.fhirType()) {
             case "string":
@@ -247,7 +274,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
                 break;
             case "Coding":
                 org.hl7.fhir.r4.model.Coding coding = (org.hl7.fhir.r4.model.Coding)theValue;
-                conceptProperty = new IValidationSupport.CodingConceptProperty(theName, coding.getSystem(), coding.getCode(), coding.getDisplay());
+                conceptProperty = new IValidationSupport.CodingConceptProperty(theName, coding.getSystem(),
+                        coding.getCode(), coding.getDisplay());
                 break;
             default:
                 conceptProperty = new IValidationSupport.StringConceptProperty(theName, theValue.toString());
@@ -256,10 +284,12 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return conceptProperty;
     }
 
-    private IValidationSupport.ConceptDesignation createConceptDesignation(org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent theParameterComponent) {
+    private IValidationSupport.ConceptDesignation createConceptDesignation(
+            org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent theParameterComponent) {
         IValidationSupport.ConceptDesignation conceptDesignation = new IValidationSupport.ConceptDesignation();
 
-        for(org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent designationComponent : theParameterComponent.getPart()) {
+        for(org.hl7.fhir.r4.model.Parameters.ParametersParameterComponent designationComponent
+                : theParameterComponent.getPart()) {
             org.hl7.fhir.r4.model.Type designationComponentValue = designationComponent.getValue();
             if (designationComponentValue != null) {
                 switch (designationComponent.getName()) {
@@ -318,8 +348,10 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
     @Nullable
     private IBaseResource fetchValueSet(String theValueSetUrl, SummaryEnum theSummaryParam) {
         IGenericClient client = this.provideClient();
-        Class<? extends IBaseBundle> bundleType = this.myCtx.getResourceDefinition("Bundle").getImplementingClass(IBaseBundle.class);
-        IQuery<IBaseBundle> valueSetQuery = client.search().forResource("ValueSet").where(CodeSystem.URL.matches().value(theValueSetUrl));
+        Class<? extends IBaseBundle> bundleType = this.myCtx.getResourceDefinition("Bundle")
+                .getImplementingClass(IBaseBundle.class);
+        IQuery<IBaseBundle> valueSetQuery = client.search().forResource("ValueSet")
+                .where(CodeSystem.URL.matches().value(theValueSetUrl));
         if (theSummaryParam != null) {
             valueSetQuery.summaryMode(theSummaryParam);
         }
@@ -381,7 +413,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         IGenericClient client = this.provideClient();
         FhirContext fhirContext = client.getFhirContext();
         IBaseParameters params = RemoteTerminologyUtil.buildTranslateInputParameters(fhirContext, theRequest);
-        IBaseParameters outcome = (IBaseParameters)((IOperationUnnamed)client.operation().onType("ConceptMap")).named("$translate").withParameters(params).execute();
+        IBaseParameters outcome = (IBaseParameters)((IOperationUnnamed)client.operation().onType("ConceptMap"))
+                .named("$translate").withParameters(params).execute();
         return RemoteTerminologyUtil.translateOutcomeToResults(fhirContext, outcome);
     }
 
@@ -399,28 +432,35 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return this.myBaseUrl;
     }
 
-    protected IValidationSupport.CodeValidationResult invokeRemoteValidateCode(String theCodeSystem, String theCode, String theDisplay, String theValueSetUrl, IBaseResource theValueSet) {
+    protected IValidationSupport.CodeValidationResult invokeRemoteValidateCode(String theCodeSystem, String theCode,
+                                                                               String theDisplay, String theValueSetUrl,
+                                                                               IBaseResource theValueSet) {
         if (StringUtils.isBlank(theCode)) {
             return null;
         } else {
             IGenericClient client = this.provideClient();
-            IBaseParameters input = this.buildValidateCodeInputParameters(theCodeSystem, theCode, theDisplay, theValueSetUrl, theValueSet);
+            IBaseParameters input = this.buildValidateCodeInputParameters(theCodeSystem, theCode, theDisplay,
+                    theValueSetUrl, theValueSet);
             String resourceType = "ValueSet";
             if (theValueSet == null && theValueSetUrl == null) {
                 resourceType = "CodeSystem";
-                ourLog.debug("Invoking remote validate-code on CodeSystem for code system {} and code {}", LogUtils.sanitize(theCodeSystem), LogUtils.sanitize(theCode));
+                ourLog.debug("Invoking remote validate-code on CodeSystem for code system {} and code {}",
+                        LogUtils.sanitize(theCodeSystem), LogUtils.sanitize(theCode));
             } else {
-                ourLog.debug("Invoking remote validate-code on ValueSet for value set {} and code {}", LogUtils.sanitize(theValueSetUrl), LogUtils.sanitize(theCode));
+                ourLog.debug("Invoking remote validate-code on ValueSet for value set {} and code {}",
+                        LogUtils.sanitize(theValueSetUrl), LogUtils.sanitize(theCode));
             }
 
             IBaseParameters output;
             try {
-                output = (IBaseParameters)((IOperationUnnamed)client.operation().onType(resourceType)).named("validate-code").withParameters(input).execute();
+                output = (IBaseParameters)((IOperationUnnamed)client.operation().onType(resourceType))
+                        .named("validate-code").withParameters(input).execute();
             } catch (InvalidRequestException | ResourceNotFoundException ex) {
                 ourLog.error("{}", LogUtils.sanitize(((BaseServerResponseException)ex).getMessage()), ex);
                 IValidationSupport.CodeValidationResult result = new IValidationSupport.CodeValidationResult();
                 result.setSeverity(IssueSeverity.ERROR);
-                String errorMessage = this.buildErrorMessage(theCodeSystem, theCode, theValueSetUrl, theValueSet, client.getServerBase(), ((BaseServerResponseException)ex).getMessage());
+                String errorMessage = this.buildErrorMessage(theCodeSystem, theCode, theValueSetUrl, theValueSet,
+                        client.getServerBase(), ((BaseServerResponseException)ex).getMessage());
                 result.setMessage(errorMessage);
                 return result;
             }
@@ -438,7 +478,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
 
             if (isInactiveIssue(output)) {
                 codeResult.setSeverity(IssueSeverity.WARNING);
-                codeResult.setMessage(String.format("The concept '%s' has a status of inactive and its use should be reviewed.", theCode));
+                codeResult.setMessage(String.format(
+                        "The concept '%s' has a status of inactive and its use should be reviewed.", theCode));
             }
 
             return codeResult;
@@ -493,7 +534,8 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
      * @return the parsed validation result, or {@code null} if the response contained no usable 'result' value
      */
     protected IValidationSupport.CodeValidationResult getCodeResult(IBaseParameters output, String theCode) {
-        List<String> resultValues = ParametersUtil.getNamedParameterValuesAsString(this.getFhirContext(), output, "result");
+        List<String> resultValues =
+                ParametersUtil.getNamedParameterValuesAsString(this.getFhirContext(), output, "result");
         if (resultValues.isEmpty() || StringUtils.isBlank((CharSequence)resultValues.get(0))) {
             return null;
         }
@@ -504,13 +546,15 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         if (success) {
             retVal.setSeverity(retVal.getSeverity() != null ? retVal.getSeverity() : IssueSeverity.INFORMATION);
             retVal.setCode(theCode);
-            List<String> displayValues = ParametersUtil.getNamedParameterValuesAsString(this.getFhirContext(), output, "display");
+            List<String> displayValues =
+                    ParametersUtil.getNamedParameterValuesAsString(this.getFhirContext(), output, "display");
             if (!displayValues.isEmpty()) {
                 retVal.setDisplay((String)displayValues.get(0));
             }
         } else {
             retVal.setSeverity(IssueSeverity.ERROR);
-            List<String> messageValues = ParametersUtil.getNamedParameterValuesAsString(this.getFhirContext(), output, "message");
+            List<String> messageValues =
+                    ParametersUtil.getNamedParameterValuesAsString(this.getFhirContext(), output, "message");
             if (!messageValues.isEmpty()) {
                 retVal.setMessage((String)messageValues.get(0));
             }
@@ -519,11 +563,16 @@ public class RemoteTermServiceValidation extends BaseValidationSupport implement
         return retVal;
     }
 
-    private String buildErrorMessage(String theCodeSystem, String theCode, String theValueSetUrl, IBaseResource theValueSet, String theServerUrl, String theServerMessage) {
-        return theValueSetUrl == null && theValueSet == null ? this.getErrorMessage("unknownCodeInSystem", theCodeSystem, theCode, theServerUrl, theServerMessage) : this.getErrorMessage("unknownCodeInValueSet", theCodeSystem, theCode, theValueSetUrl, theServerUrl, theServerMessage);
+    private String buildErrorMessage(String theCodeSystem, String theCode, String theValueSetUrl,
+                                     IBaseResource theValueSet, String theServerUrl, String theServerMessage) {
+        return theValueSetUrl == null && theValueSet == null
+                ? this.getErrorMessage("unknownCodeInSystem", theCodeSystem, theCode, theServerUrl, theServerMessage)
+                : this.getErrorMessage("unknownCodeInValueSet", theCodeSystem, theCode, theValueSetUrl, theServerUrl,
+                        theServerMessage);
     }
 
-    protected IBaseParameters buildValidateCodeInputParameters(String theCodeSystem, String theCode, String theDisplay, String theValueSetUrl, IBaseResource theValueSet) {
+    protected IBaseParameters buildValidateCodeInputParameters(String theCodeSystem, String theCode, String theDisplay,
+                                                               String theValueSetUrl, IBaseResource theValueSet) {
         IBaseParameters params = ParametersUtil.newInstance(this.getFhirContext());
         if (theValueSet == null && theValueSetUrl == null) {
             ParametersUtil.addParameterToParametersUri(this.getFhirContext(), params, "url", theCodeSystem);

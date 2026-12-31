@@ -179,14 +179,15 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
                 }
             }
             if (bridgeEnabled) {
-                RubricEngineResult engineResult = evaluateViaRubricEngine(correlationId, facilityId, patientId, reportId, bundle);
+                RubricEngineResult engineResult = evaluateViaRubricEngine(
+                        correlationId, facilityId, patientId, reportId, bundle);
                 results = engineResult.results();
                 rubricStatus = engineResult.status();
                 requestId = engineResult.requestId();
                 rubricEnvelope = engineResult.envelope();
                 rubricChecks = engineResult.checks();
             } else {
-                results = validate(correlationId, facilityId, patientId, reportId, bundle);
+                results = validate(facilityId, patientId, reportId, bundle);
             }
             appendPreQualOperationOutcome(bundle, results, rubricEnvelope, rubricChecks, payloadUri, patientId);
             // passed is the same gate ValidationComplete already publishes. messageCount counts every
@@ -403,21 +404,23 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         try {
             model = reportClient.getSubmissionModel(facilityId, patientId, reportId);
         } catch (Exception ex) {
-            _logger.error("Unexpected error while retrieving submission model from report service: {}", ex.getMessage(), ex);
+            _logger.error("Unexpected error while retrieving submission model from report service: {}",
+                    LogUtils.sanitize(ex.getMessage()), ex);
             throw ex;
         }
 
         return model.getBundle();
     }
 
-    private List<Result> validate(String correlationId, String facilityId, String patientId, String reportId, Bundle bundle) {
+    private List<Result> validate(String facilityId, String patientId, String reportId, Bundle bundle) {
         List<Result> results;
 
         Attributes attributes;
 
         try (Timer timer = Timer.start()) {
             results = validationService.validate(bundle, facilityId, reportId);
-            _logger.debug("Validation completed with {} results in {} seconds", results.size(), String.format("%.2f", timer.getSeconds()));
+            _logger.debug("Validation completed with {} results in {} seconds",
+                    results.size(), String.format("%.2f", timer.getSeconds()));
             Attributes durationAttributes = Attributes.builder()
                     .put(DiagnosticNames.FACILITY_ID, facilityId)
                     .build();
@@ -552,15 +555,24 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         Headers.copyMetricsMode(inboundHeaders, headers);
         try {
             // Use .get() to make the send synchronous and wait for broker confirmation
-            validationCompleteTemplate.send(new ProducerRecord<>(Topics.VALIDATION_COMPLETE, null, facilityId, value, headers)).get();
+            validationCompleteTemplate.send(
+                    new ProducerRecord<>(Topics.VALIDATION_COMPLETE, null, facilityId, value, headers)).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw validationCompleteNotSent(patientId, reportId, e);
         } catch (Exception e) {
-            _logger.error("Failed to send ValidationComplete record for patient {} in report {}",
-                    LogUtils.sanitize(patientId), LogUtils.sanitize(reportId), e);
-            // Throwing the exception ensures AsyncListener's catch block handles it
-            // (e.g., sending the source record to the Error topic)
-            throw new RuntimeException("Failed to produce ValidationComplete message", e);
+            throw validationCompleteNotSent(patientId, reportId, e);
         }
     }
+
+    // Throwing it ensures AsyncListener's catch block handles the failure (e.g., sending the source record to the
+    // Error topic)
+    private RuntimeException validationCompleteNotSent(String patientId, String reportId, Exception cause) {
+        _logger.error("Failed to send ValidationComplete record for patient {} in report {}",
+                LogUtils.sanitize(patientId), LogUtils.sanitize(reportId), cause);
+        return new RuntimeException("Failed to produce ValidationComplete message", cause);
+    }
+
     /**
      * Determines the ValidationComplete validity gate. On the bridge path, the rubric status is used:
      * ACCEPTABLE, ACCEPTABLE_WITH_INFORMATION, ACCEPTABLE_WITH_WARNINGS, and INCONCLUSIVE pass; UNACCEPTABLE

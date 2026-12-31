@@ -125,8 +125,8 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
             }
 
             shadowComparator.compareAndLog(event.getCorrelationId(), event.getRequestId(), event.getFacilityId(),
-                    event.getPatientId(), event.getReportId(), rubricId, event.isRanNewEngine(), legacyValid, rubricValid,
-                    legacyUncategorized, legacyResults, newResults);
+                    event.getPatientId(), event.getReportId(), rubricId, event.isRanNewEngine(), legacyValid,
+                    rubricValid, legacyUncategorized, legacyResults, newResults);
         } catch (Exception e) {
             _logger.warn("Shadow comparison failed for report {}; skipping",
                     LogUtils.sanitize(event.getReportId()), e);
@@ -180,7 +180,8 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
         return results;
     }
 
-    private ValidationResultEnvelope runModernValidation(String correlationId, String facilityId, String patientId, String reportId, Bundle bundle) {
+    private ValidationResultEnvelope runModernValidation(String correlationId, String facilityId, String patientId,
+                                                         String reportId, Bundle bundle) {
         SubjectDto subject = SubjectDto.builder()
                 .facilityId(facilityId)
                 .patientId(patientId)

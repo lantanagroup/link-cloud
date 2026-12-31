@@ -334,9 +334,9 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(versions(searchOk("{\"status\":[\"DRAFT\"],\"size\":100}"), SEMVER_ORDER))
                 .doesNotContain("1.10.0:DRAFT");
         // the GET /rubrics list reads through these two (this harness has no Pageable resolver for the endpoint itself)
-        assertThat(registry.searchRubrics(new RubricSearch(null, SEMVER_ORDER, null), PageRequest.of(0, 100)))
+        assertThat(queries.searchRubrics(new RubricSearch(null, SEMVER_ORDER, null), PageRequest.of(0, 100)))
                 .extracting(Rubric::getRubricId).containsExactly(SEMVER_ORDER);
-        assertThat(registry.versionsByRubricId(List.of(SEMVER_ORDER), null).get(SEMVER_ORDER))
+        assertThat(queries.versionsByRubricId(List.of(SEMVER_ORDER), null).get(SEMVER_ORDER))
                 .extracting(RubricVersion::getSemver).containsExactly("2.0.0", "1.9.0", "1.2.0");
         JsonNode ids = searchRubricIds(SEMVER_ORDER);
         assertThat(ids.get(0).get("versions")).extracting(v -> v.get("semver").asText()).containsExactly("2.0.0", "1.9.0", "1.2.0");
@@ -373,9 +373,9 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(getStatus("/" + CURRENCY_ONLY + "/versions")).isEqualTo(404);
         assertThat(getStatus("/" + CURRENCY_ONLY + "/events")).isEqualTo(404);
         assertThat(ids(searchOk("{\"size\":100}"))).doesNotContain(CURRENCY_ONLY);
-        assertThat(registry.searchRubrics(RubricSearch.ANY, PageRequest.of(0, 100)))
+        assertThat(queries.searchRubrics(RubricSearch.ANY, PageRequest.of(0, 100)))
                 .extracting(Rubric::getRubricId).doesNotContain(CURRENCY_ONLY);
-        assertThat(registry.listRubrics(null, PageRequest.of(0, 100)))
+        assertThat(queries.listRubrics(null, PageRequest.of(0, 100)))
                 .extracting(Rubric::getRubricId).doesNotContain(CURRENCY_ONLY);
         assertThat(searchRubricIds(CURRENCY_ONLY)).isEmpty();
         JsonNode check = getOk("/" + CURRENCY_ONLY + "/versions/1.0.0/$validate-id-semver");

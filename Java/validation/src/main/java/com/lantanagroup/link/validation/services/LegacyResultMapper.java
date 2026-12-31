@@ -27,7 +27,8 @@ public class LegacyResultMapper {
         this.categoryRepository = categoryRepository;
     }
 
-    public BridgeOutcome toResults(ValidationResultEnvelope envelope, String facilityId, String patientId, String reportId) {
+    public BridgeOutcome toResults(ValidationResultEnvelope envelope, String facilityId, String patientId,
+                                   String reportId) {
         // The envelope's top-level status is set by ResultEnvelopeAssembler to score.getInterpretation(),
         // so read it directly rather than dereferencing getScore() (which can be null on hand-built
         // envelopes). A null status is fine — the consumer falls back to the category rollup.

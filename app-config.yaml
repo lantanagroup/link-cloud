@@ -1307,6 +1307,10 @@ services:
       description: "Maximum rubric-definition upload size in bytes (256 KiB). Enforced for both Content-Length and streamed bodies; does not limit the FHIR payload sent for rubric validation."
       required: false
       defaultValue: "262144"
+    - key: "link.rubric.test-checks.parallelism"
+      description: "Threads POST $test-checks validates a bundle's entries and looks codes up on, shared by the tests running at once. A pool of its own, so trying checks never takes a thread from the reporting pipeline. Values below 1 are treated as 1."
+      required: false
+      defaultValue: "4"
     - key: "link.rubric.dry-run.required-for-publish"
       description: "Whether publishing a rubric version requires a completed dry run with status ACCEPTABLE or ACCEPTABLE_WITH_WARNINGS."
       required: false
@@ -1331,6 +1335,18 @@ services:
       description: "Seconds idle non-core rubric-check threads remain alive before being reclaimed. Must be non-negative."
       required: false
       defaultValue: "60"
+    - key: "vaas.checks.conformance-parallelism"
+      description: "Threads the rubric engine's FHIR validators spread a bundle's entries over, in a pool of their own rather than the JVM's common pool. Shared by every FHIR_CONFORMANCE validation running at once. Values below 1 are treated as 1."
+      required: false
+      defaultValue: "4"
+    - key: "vaas.checks.hapi-speedups"
+      description: "Lets the rubric engine's FHIR validation threads use the speed-ups added to HAPI at startup. false runs HAPI's own code, which is slower and gives the same results. Read at startup."
+      required: false
+      defaultValue: "true"
+    - key: "vaas.checks.terminology-parallelism"
+      description: "How many codes one TERMINOLOGY or VALUESET rubric check looks up at the same time, and the size of the pool all of them share. Values below 1 are treated as 1; 1 looks codes up one after another."
+      required: false
+      defaultValue: "4"
     # The bridge and shadow comparison both need the configured rubric registered
     # and PUBLISHED in each environment before either path evaluates it.
     - key: "vaas.bridge.enabled"

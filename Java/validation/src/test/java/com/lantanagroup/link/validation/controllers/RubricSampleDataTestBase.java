@@ -19,6 +19,8 @@ import com.lantanagroup.link.validation.repositories.RubricRepository;
 import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
 import com.lantanagroup.link.validation.services.ApplicableContextValidator;
 import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
+import com.lantanagroup.link.validation.services.RubricLifecycleService;
+import com.lantanagroup.link.validation.services.RubricQueryService;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.ScoringPolicyValidator;
@@ -99,6 +101,8 @@ abstract class RubricSampleDataTestBase {
 
     MockMvc mvc;
     RubricRegistryService registry;
+    RubricLifecycleService lifecycle;
+    RubricQueryService queries;
     // the dry-run gate on publish, off (the code default; application.yml turns it on); a test turns it on with setRequiredForPublish(true)
     RubricDryRunConfig dryRunConfig;
     // the rubric the pipeline validates against; a test names one and enables it to see retire refuse its last version
@@ -166,12 +170,15 @@ abstract class RubricSampleDataTestBase {
         dryRunConfig = new RubricDryRunConfig();
         pipelineConfig = new PipelineRubricConfig();
         registry = new RubricRegistryService(rubricRepository, versionRepository, checkRepository, eventRepository,
-                definitionValidator, mapper, dryRunConfig, mock(RubricCacheService.class),
-                pipelineConfig);
+                definitionValidator, mapper, mock(RubricCacheService.class));
+        lifecycle = new RubricLifecycleService(rubricRepository, versionRepository, checkRepository, eventRepository,
+                dryRunConfig, mock(RubricCacheService.class), pipelineConfig);
+        queries = new RubricQueryService(rubricRepository, versionRepository, checkRepository, eventRepository);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        RubricController controller = new RubricController(registry, null, null, null, mapper, (Validator) validator, 262144,
-                RubricSampleService.DEFAULT_MAX_BYTES, 200);
+        RubricController controller = new RubricController(registry, lifecycle, queries, null, null, null,
+                new RubricRequestReader(mapper, (Validator) validator, 262144, RubricSampleService.DEFAULT_MAX_BYTES, 200),
+                mapper);
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new StringHttpMessageConverter(StandardCharsets.UTF_8),
@@ -204,20 +211,20 @@ abstract class RubricSampleDataTestBase {
 
         // condition: 1.0.0 PUBLISHED, 1.1.0 abandoned draft (RETIRED from DRAFT, as drafts were retired before only
         // published versions could be)
-        registry.publish(CONDITION, "1.0.0", "publisher");
+        lifecycle.publish(CONDITION, "1.0.0", "publisher");
         save(CONDITION, json(variant(SAMPLE_TREE.get(CONDITION), "1.1.0", "Condition next", "team-b", null)),
                 MediaType.APPLICATION_JSON, "loader");
         retireDraftAsBefore(CONDITION, "1.1.0", "retirer");
 
         // encounter: its only version PUBLISHED
-        registry.publish(ENCOUNTER, "1.1.0", "publisher");
+        lifecycle.publish(ENCOUNTER, "1.1.0", "publisher");
 
         // vitals: 2.0.0 PUBLISHED, 1.0.0 PUBLISHED then RETIRED, 2.1.0 DRAFT limited to CONFORMANCE
-        registry.publish(VITALS, "2.0.0", "publisher");
+        lifecycle.publish(VITALS, "2.0.0", "publisher");
         save(VITALS, json(variant(SAMPLE_TREE.get(VITALS), "1.0.0", "Vitals Legacy", "team-a", null)),
                 MediaType.APPLICATION_JSON, "loader");
-        registry.publish(VITALS, "1.0.0", "publisher");
-        registry.retire(VITALS, "1.0.0", "retirer");
+        lifecycle.publish(VITALS, "1.0.0", "publisher");
+        lifecycle.retire(VITALS, "1.0.0", "retirer");
         save(VITALS, json(variant(SAMPLE_TREE.get(VITALS), "2.1.0", "Vitals Next", "Team C", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
 
@@ -226,12 +233,12 @@ abstract class RubricSampleDataTestBase {
                 MediaType.APPLICATION_JSON, "loader");
         save(CONTRACT_EXAMPLE, json(synthetic(CONTRACT_EXAMPLE, "1.0.0", "Vitals Check", "Team A", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
-        registry.publish(CONTRACT_EXAMPLE, "1.0.0", "publisher");
+        lifecycle.publish(CONTRACT_EXAMPLE, "1.0.0", "publisher");
 
         // the contract's AND-on-the-same-version example: PUBLISHED declares TERMINOLOGY, the DRAFT declares CONFORMANCE
         save(SPLIT_DIMS, json(synthetic(SPLIT_DIMS, "1.0.0", "Split Dims", "split-owner", "TERMINOLOGY")),
                 MediaType.APPLICATION_JSON, "loader");
-        registry.publish(SPLIT_DIMS, "1.0.0", "publisher");
+        lifecycle.publish(SPLIT_DIMS, "1.0.0", "publisher");
         save(SPLIT_DIMS, json(synthetic(SPLIT_DIMS, "1.1.0", "Split Dims", "split-owner", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
 

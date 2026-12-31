@@ -72,7 +72,8 @@ public class PreQualOperationOutcomeBuilder {
             }
             for (Category category : categories) {
                 if (category.isSubmit()) {
-                    byIssueKey.computeIfAbsent(new IssueKey(category.getId(), result.getProfile()), key -> new ArrayList<>())
+                    byIssueKey.computeIfAbsent(
+                                    new IssueKey(category.getId(), result.getProfile()), key -> new ArrayList<>())
                             .add(result);
                 }
             }

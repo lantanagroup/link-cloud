@@ -78,7 +78,8 @@ public class ShadowComparisonQueryService {
             return objectMapper.readValue(json, new TypeReference<List<ShadowSeverityChangeDto>>() {
             });
         } catch (Exception e) {
-            log.warn("Failed to parse shadow severity-changed json for comparison {}", LogUtils.sanitize(comparisonId), e);
+            log.warn("Failed to parse shadow severity-changed json for comparison {}",
+                    LogUtils.sanitize(comparisonId), e);
             return List.of();
         }
     }

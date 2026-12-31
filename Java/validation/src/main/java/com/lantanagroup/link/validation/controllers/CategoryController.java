@@ -51,7 +51,8 @@ public class CategoryController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, formatReason("No ID provided", index));
         }
         if ("uncategorized".equalsIgnoreCase(category.getId())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, formatReason("'uncategorized' is a reserved ID and cannot be used", index));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    formatReason("'uncategorized' is a reserved ID and cannot be used", index));
         }
         if (StringUtils.isEmpty(category.getTitle())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, formatReason("No title provided", index));
@@ -73,7 +74,7 @@ public class CategoryController {
             matcher.isMatch(new Result());
         } catch (Exception e) {
             String reason = String.format("Failed to evaluate matcher (%s)", e.getMessage());
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, formatReason(reason, index));
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, formatReason(reason, index), e);
         }
     }
 
@@ -144,7 +145,8 @@ public class CategoryController {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Category not found"));
     }
 
-    @Operation(summary = "Gets the latest rule for a category", description = "Returns the rule that has the most recent `timestamp`.")
+    @Operation(summary = "Gets the latest rule for a category",
+            description = "Returns the rule that has the most recent `timestamp`.")
     @GetMapping("/{id}/rule")
     public CategoryRule getLatestCategoryRule(@PathVariable String id) {
         CategoryRule categoryRule = getCategory(id).getLatestRule();
@@ -154,7 +156,8 @@ public class CategoryController {
         return categoryRule;
     }
 
-    @Operation(summary = "Gets all historical rules for a category", description = "The rule with the most recent timestamp is the considered the \"latest\" rule.")
+    @Operation(summary = "Gets all historical rules for a category",
+            description = "The rule with the most recent timestamp is the considered the \"latest\" rule.")
     @GetMapping("/{id}/rule/history")
     public List<CategoryRule> getCategoryRules(@PathVariable String id) {
         return getCategory(id).getRules().stream()
@@ -166,7 +169,8 @@ public class CategoryController {
     @PutMapping("/{id}")
     public void saveCategory(@PathVariable String id, @RequestBody Category category) {
         if ("uncategorized".equalsIgnoreCase(id)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'uncategorized' is a reserved ID and cannot be used");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "'uncategorized' is a reserved ID and cannot be used");
         }
         validateCategory(category, null);
         if (!StringUtils.equals(category.getId(), id)) {
@@ -175,11 +179,13 @@ public class CategoryController {
         categoryRepository.save(category);
     }
 
-    @Operation(summary = "Creates a rule for a category", description = "Creating a rule for a category automatically makes it the `latest` rule.")
+    @Operation(summary = "Creates a rule for a category",
+            description = "Creating a rule for a category automatically makes it the `latest` rule.")
     @PutMapping("/{id}/rule")
     public void saveCategoryRule(@PathVariable String id, @RequestBody Matcher matcher) {
         if ("uncategorized".equalsIgnoreCase(id)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "'uncategorized' is a reserved ID and cannot be modified");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "'uncategorized' is a reserved ID and cannot be modified");
         }
         Category category = getCategory(id);
         CategoryRule categoryRule = new CategoryRule();
@@ -200,9 +206,13 @@ public class CategoryController {
     @Operation(
             summary = "Deletes a category rule",
             parameters = {
-                    @Parameter(name = "ruleId", description = "The internal auto-incrementing id of the category's rule. This id can be found in the results of \"Gets the latest rule for a category\"")
+                    @Parameter(name = "ruleId",
+                            description = "The internal auto-incrementing id of the category's rule. "
+                            + "This id can be found in the results of \"Gets the latest rule for a category\"")
             },
-            description = "This should primarily be used to delete a rule that was entered in error. The `ruleId` may be the latest or it could be a historical rule. The primary use-case is to delete the latest, which was entered in error."
+            description = "This should primarily be used to delete a rule that was entered in error. "
+                    + "The `ruleId` may be the latest or it could be a historical rule. "
+                    + "The primary use-case is to delete the latest, which was entered in error."
     )
     @DeleteMapping("/{ruleId}")
     public void deleteCategoryRule(@PathVariable long ruleId) {

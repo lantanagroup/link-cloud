@@ -86,12 +86,16 @@ public class ValidationController {
                 .toList();
     }
 
-    private List<?> getCategorizeResponse(boolean summarize, List<Result> results) {
+    private static void markUncategorized(List<Result> results) {
         for (Result result : results) {
             if (result.getCategories().isEmpty()) {
                 result.setCategories(List.of(Category.UNCATEGORIZED));
             }
         }
+    }
+
+    private List<?> getCategorizeResponse(boolean summarize, List<Result> results) {
+        markUncategorized(results);
         return summarize
                 ? summarize(results, result -> result.getCategories().stream().map(Category::getTitle))
                 : results;
@@ -112,7 +116,7 @@ public class ValidationController {
         } catch (Exception e) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    String.format("Failed to parse resource: %s", e.getMessage()));
+                    String.format("Failed to parse resource: %s", e.getMessage()), e);
         }
 
         List<Result> results = validationService.validate(resource);
@@ -157,26 +161,15 @@ public class ValidationController {
             @PathVariable String reportId,
             @RequestParam(name = "severity", defaultValue = "INFORMATION") OperationOutcome.IssueSeverity severity)
     {
-        if(facilityId == null || facilityId.isBlank()) {
+        if (StringUtils.isBlank(facilityId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Facility ID is required");
         }
 
-        if(reportId == null || reportId.isBlank()) {
+        if (StringUtils.isBlank(reportId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report ID is required");
         }
 
-        // The report is built from saved findings, which a retention cleanup deletes, so the schedule comes
-        // through the guard: 409 once the clinical data is going or gone, 503 when Report cannot be asked. A
-        // soft-deleted report is looked up too, since it can be in a cleanup like any other.
-        ReportScheduleModel reportSummary;
-        try {
-            reportSummary = retentionGuard.getScheduleWithClinicalData(reportId);
-        } catch (ResponseStatusException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            _logger.error("Unexpected error while retrieving report schedule summary model from report service: {}", ex.getMessage(), ex);
-            throw ex;
-        }
+        ReportScheduleModel reportSummary = getReportSummary(reportId);
 
         //get the results for the specified facility and report
         var results = resultRepository.findAllByFacilityIdAndReportId(facilityId, reportId).stream()
@@ -184,18 +177,15 @@ public class ValidationController {
                 .toList();
 
         if (results.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No results found for the specified facility and report id");
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                    "No results found for the specified facility and report id");
         }
 
         // categorize the results
         categorizationService.categorize(results);
 
         // mark uncategorized results
-        for (Result result : results) {
-            if (result.getCategories().isEmpty()) {
-                result.setCategories(List.of(Category.UNCATEGORIZED));
-            }
-        }
+        markUncategorized(results);
 
         // create pre-qual summary
         PreQualSummary summary = new PreQualSummary(reportSummary);
@@ -223,6 +213,21 @@ public class ValidationController {
         }
     }
 
+    // The report is built from saved findings, which a retention cleanup deletes, so the schedule comes
+    // through the guard: 409 once the clinical data is going or gone, 503 when Report cannot be asked. A
+    // soft-deleted report is looked up too, since it can be in a cleanup like any other.
+    private ReportScheduleModel getReportSummary(String reportId) {
+        try {
+            return retentionGuard.getScheduleWithClinicalData(reportId);
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            _logger.error("Unexpected error while retrieving report schedule summary model from report service: {}",
+                    LogUtils.sanitize(ex.getMessage()), ex);
+            throw ex;
+        }
+    }
+
     @Operation(summary = "Perform rubric validation synchronously against a FHIR payload (v2)")
     @PostMapping("/v2/rubrics/{rubricId}/$rubric-validate")
     public ResponseEntity<ApiResponse<ValidationResultEnvelope>> evaluate(
@@ -230,7 +235,8 @@ public class ValidationController {
             @RequestParam(name = "version", required = false) String version,
             @RequestHeader(name = "X-Correlation-Id", required = false) String correlationId,
             @Valid @RequestBody EvaluateRequestDto request) {
-        ValidationResultEnvelope result = rubricExecutionService.evaluate(rubricId, version, request, true, correlationId);
+        ValidationResultEnvelope result = rubricExecutionService.evaluate(
+                rubricId, version, request, true, correlationId);
         return ResponseEntity.ok(ApiResponse.ok("Rubric validation completed", result));
     }
 
@@ -244,7 +250,8 @@ public class ValidationController {
             @PathVariable String semver,
             @RequestHeader(name = "X-Correlation-Id", required = false) String correlationId,
             @Valid @RequestBody EvaluateRequestDto request) {
-        ValidationResultEnvelope result = rubricExecutionService.evaluate(rubricId, semver, request, false, correlationId);
+        ValidationResultEnvelope result = rubricExecutionService.evaluate(
+                rubricId, semver, request, false, correlationId);
         return ResponseEntity.ok(ApiResponse.ok("Dry-run completed", result));
     }
 }

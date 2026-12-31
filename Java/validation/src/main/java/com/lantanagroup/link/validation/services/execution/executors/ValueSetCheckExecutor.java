@@ -7,6 +7,7 @@ import ca.uhn.fhir.context.support.ValidationSupportContext;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
@@ -21,6 +22,7 @@ import com.lantanagroup.link.validation.services.execution.CodeLookupWarmer.Code
 import com.lantanagroup.link.validation.services.execution.UnresolvedBindingClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.hl7.fhir.common.hapi.validation.support.ValidationSupportChain;
 import org.hl7.fhir.instance.model.api.IBase;
 import org.hl7.fhir.instance.model.api.IBaseResource;
@@ -40,7 +42,7 @@ import java.util.stream.Collectors;
 /**
  * VALUESET carries two modes in the same check type. Direct mode (path + valueSet) does the
  * original FHIRPath-then-membership check. Combinator mode (parameters.checks + matchMode) instead
- * combines several child checks ΓÇö of any type, VALUESET included ΓÇö into a single logical OR
+ * combines several child checks — of any type, VALUESET included — into a single logical OR
  * (matchMode ANY) or AND (matchMode ALL), dispatching each child back through the same
  * {@link CheckExecutorRegistry}. This is how "or"/"and" across checks (e.g. a VALUESET branch that
  * may be unresolvable, OR'd with a literal-code FHIRPATH workaround) becomes expressible in a
@@ -58,11 +60,32 @@ public class ValueSetCheckExecutor implements CheckExecutor {
     private final ObjectProvider<CheckExecutorRegistry> registryProvider;
     private final CodeLookupWarmer codeLookupWarmer;
 
+    /** A direct mode check, with its parameters read. */
+    private record Membership(RubricCheck check, String path, String valueSet, String fallbackSystem,
+                              Severity severity) {
+    }
+
     /** What the path selected from one resource. */
     private record Selected(IBaseResource resource, List<String[]> codes) {
     }
 
+    /** What the validation support chain is asked with, and the lookups that already failed for it. */
+    private record Lookups(ValidationSupportContext supportContext, ConceptValidationOptions options,
+                           CodeLookupWarmer.Failures failures) {
+    }
+
+    /** What a direct mode check found so far; the counts are only logged. */
+    private static final class Tally {
+        private final List<RawFinding> findings = new ArrayList<>();
+        private int checked;
+        private int notMember;
+        private int notEvaluated;
+        private int skipped;
+    }
+
     private enum MatchMode { ANY, ALL }
+
+    private enum BranchOutcome { PASSED, FAILED, INCONCLUSIVE }
 
     @Override
     public CheckType supports() {
@@ -73,132 +96,155 @@ public class ValueSetCheckExecutor implements CheckExecutor {
     public List<RawFinding> execute(RubricCheck check, ExecutionContext context) {
         JsonNode params = parseParams(check);
         if (params == null) {
-            log.warn("VALUESET check {} missing parameters", check.getCheckLocalId());
+            log.warn("VALUESET check {} missing parameters", LogUtils.sanitize(check.getCheckLocalId()));
             return List.of();
         }
         JsonNode checksNode = params.path("checks");
         if (checksNode.isArray() && !checksNode.isEmpty()) {
             return executeCombinator(check, context, params, checksNode);
         }
+        return executeDirect(check, context, params);
+    }
 
+    private List<RawFinding> executeDirect(RubricCheck check, ExecutionContext context, JsonNode params) {
         String path = params.path("path").asText(null);
         String valueSet = params.path("valueSet").asText(null);
-        String fallbackSystem = params.path("system").asText(null);
-        if (path == null || path.isBlank() || valueSet == null || valueSet.isBlank()) {
-            log.warn("VALUESET check {} requires both 'path' and 'valueSet'", check.getCheckLocalId());
+        if (StringUtils.isBlank(path) || StringUtils.isBlank(valueSet)) {
+            log.warn("VALUESET check {} requires both 'path' and 'valueSet'",
+                    LogUtils.sanitize(check.getCheckLocalId()));
             return List.of();
         }
-
-        Severity severity = check.getSeverityOverride() != null ? check.getSeverityOverride() : Severity.ERROR;
-        ValidationSupportContext supportContext = new ValidationSupportContext(validationSupportChain);
-        ConceptValidationOptions options = new ConceptValidationOptions().setInferSystem(true);
+        Membership membership = new Membership(check, path, valueSet, params.path("system").asText(null),
+                check.getSeverityOverride() != null ? check.getSeverityOverride() : Severity.ERROR);
 
         List<IBaseResource> targets = targets(context, path);
-
-        log.debug("VALUESET check '{}': evaluating FHIRPath '{}' on {} resource(s), then checking membership in value set {} via the ValidationSupportChain",
+        SanitizedLog.debug(log, "VALUESET check '{}': evaluating FHIRPath '{}' on {} resource(s), then checking "
+                        + "membership in value set {} via the ValidationSupportChain",
                 check.getCheckLocalId(), path, targets.size(), valueSet);
 
-        int checked = 0;
-        int notMember = 0;
-        int notEvaluated = 0;
-        int skipped = 0;
-        List<RawFinding> findings = new ArrayList<>();
         List<Selected> selected = new ArrayList<>();
-        Set<CodeLookup> lookups = new LinkedHashSet<>();
+        Set<CodeLookup> distinctLookups = new LinkedHashSet<>();
         for (IBaseResource resource : targets) {
-            List<IBase> nodes;
-            try {
-                nodes = fhirPath.evaluate(resource, path, IBase.class);
-            } catch (Exception e) {
-                log.debug("VALUESET path '{}' did not evaluate on {}: {}", path, resource.fhirType(), e.getMessage());
-                continue;
-            }
-            if (!nodes.isEmpty()) {
-                log.debug("VALUESET check '{}': FHIRPath '{}' matched {} node(s) on {}",
-                        check.getCheckLocalId(), path, nodes.size(), resource.fhirType());
-            }
-            List<String[]> codes = new ArrayList<>();
-            for (IBase node : nodes) {
-                for (String[] sc : extractCodes(node, fallbackSystem)) {
-                    if (sc[1] == null || sc[1].isBlank()) continue;
-                    codes.add(sc);
-                    lookups.add(new CodeLookup(sc[0], sc[1], null, valueSet));
-                }
-            }
+            List<String[]> codes = selectCodes(membership, resource);
+            codes.forEach(code -> distinctLookups.add(new CodeLookup(code[0], code[1], null, valueSet)));
             selected.add(new Selected(resource, codes));
         }
-        CodeLookupWarmer.Failures failures = codeLookupWarmer.warm(lookups, options);
+
+        ConceptValidationOptions options = new ConceptValidationOptions().setInferSystem(true);
+        Lookups lookups = new Lookups(new ValidationSupportContext(validationSupportChain), options,
+                codeLookupWarmer.warm(distinctLookups, options));
+        Tally tally = new Tally();
         for (Selected selection : selected) {
-            IBaseResource resource = selection.resource();
-            for (String[] sc : selection.codes()) {
-                String system = sc[0];
-                String code = sc[1];
-                checked++;
-                IValidationSupport.CodeValidationResult result;
-                try {
-                    // Membership is a question about system and code; the display is not sent. Given a display,
-                    // $validate-code asks whether the code *and* the display are valid, and a terminology server
-                    // answers result=false for a member code whose display differs from its own (FHIR R4), which
-                    // this check would report as "not in value set". HAPI's own default is the same:
-                    // ConceptValidationOptions doesn't validate displays unless asked.
-                    failures.throwOnce(new CodeLookup(system, code, null, valueSet));
-                    result = validationSupportChain.validateCode(supportContext, options, system, code, null, valueSet);
-                } catch (Exception e) {
-                    log.debug("VALUESET check '{}': validateCode threw for {}|{} in {} — skipping this code: {}",
-                            check.getCheckLocalId(), system, code, valueSet, e.getMessage());
-                    skipped++;
-                    continue;
-                }
-                if (result == null) {
-                    log.debug("VALUESET check '{}': no validation support could answer for code {}|{} against {} — SKIPPED (counts as pass)",
-                            check.getCheckLocalId(), system, code, valueSet);
-                    skipped++;
-                    continue;
-                }
-                if (result.isOk()) {
-                    log.debug("VALUESET check '{}': code {}|{} -> IS a member of {}",
-                            check.getCheckLocalId(), system, code, valueSet);
-                } else if (UnresolvedBindingClassifier.isUnresolvable(result) && !validationSupportChain.isCodeSystemSupported(supportContext, system)) {
-                    // The value set (or the code system behind it) could not be resolved, so
-                    // membership was never actually tested (HAPI issue coding NOT_FOUND, or a
-                    // resolution-failure message). Emit a "not evaluated" finding (INCONCLUSIVE,
-                    // ignored by scoring) instead of a false membership error.
-                    notEvaluated++;
-                    log.debug("VALUESET check '{}': value set {} could not be resolved for code {}|{} -> NOT EVALUATED{}",
-                            check.getCheckLocalId(), valueSet, system, code,
-                            result.getMessage() != null ? " (" + result.getMessage() + ")" : "");
-                    findings.add(RawFinding.builder()
-                            .checkLocalId(check.getCheckLocalId())
-                            .dimension(check.getDimension())
-                            .severity(Severity.INFORMATION)
-                            .notEvaluated(true)
-                            .code("binding-not-evaluated")
-                            .message(String.format("Value set %s could not be resolved; membership of code '%s'%s was not evaluated",
-                                    valueSet, code, system != null ? " (" + system + ")" : ""))
-                            .location(FindingLocation.of(resource))
-                            .expression(path)
-                            .build());
-                } else {
-                    notMember++;
-                    log.debug("VALUESET check '{}': code {}|{} -> NOT a member of {}{}",
-                            check.getCheckLocalId(), system, code, valueSet,
-                            result.getMessage() != null ? " (" + result.getMessage() + ")" : "");
-                    findings.add(RawFinding.builder()
-                            .checkLocalId(check.getCheckLocalId())
-                            .dimension(check.getDimension())
-                            .severity(severity)
-                            .code("valueset-membership-failed")
-                            .message(String.format("Code '%s'%s is not in value set %s",
-                                    code, system != null ? " (" + system + ")" : "", valueSet))
-                            .location(FindingLocation.of(resource))
-                            .expression(path)
-                            .build());
-                }
+            for (String[] code : selection.codes()) {
+                checkMembership(membership, selection.resource(), code[0], code[1], lookups, tally);
             }
         }
-        log.debug("VALUESET check '{}' done: {} code(s) checked against {}, {} not-a-member, {} not-evaluated, {} skipped -> {} finding(s)",
-                check.getCheckLocalId(), checked, valueSet, notMember, notEvaluated, skipped, findings.size());
-        return findings;
+        SanitizedLog.debug(log, "VALUESET check '{}' done: {} code(s) checked against {}, {} not-a-member, "
+                        + "{} not-evaluated, {} skipped -> {} finding(s)",
+                check.getCheckLocalId(), tally.checked, valueSet, tally.notMember, tally.notEvaluated, tally.skipped,
+                tally.findings.size());
+        return tally.findings;
+    }
+
+    /** The codes the path selects from the resource, as extractCodes gives them; those without a code are left out. */
+    private List<String[]> selectCodes(Membership membership, IBaseResource resource) {
+        String path = membership.path();
+        List<IBase> nodes;
+        try {
+            nodes = fhirPath.evaluate(resource, path, IBase.class);
+        } catch (Exception e) {
+            SanitizedLog.debug(log, "VALUESET path '{}' did not evaluate on {}: {}",
+                    path, resource.fhirType(), e.getMessage());
+            return List.of();
+        }
+        if (!nodes.isEmpty()) {
+            SanitizedLog.debug(log, "VALUESET check '{}': FHIRPath '{}' matched {} node(s) on {}",
+                    membership.check().getCheckLocalId(), path, nodes.size(), resource.fhirType());
+        }
+        return nodes.stream()
+                .flatMap(node -> extractCodes(node, membership.fallbackSystem()).stream())
+                .filter(code -> StringUtils.isNotBlank(code[1]))
+                .toList();
+    }
+
+    private void checkMembership(Membership membership, IBaseResource resource, String system, String code,
+                                 Lookups lookups, Tally tally) {
+        String checkId = membership.check().getCheckLocalId();
+        String valueSet = membership.valueSet();
+        tally.checked++;
+        IValidationSupport.CodeValidationResult result = validateCode(membership, system, code, lookups);
+        if (result == null) {
+            tally.skipped++;
+        } else if (result.isOk()) {
+            SanitizedLog.debug(log, "VALUESET check '{}': code {}|{} -> IS a member of {}",
+                    checkId, system, code, valueSet);
+        } else if (UnresolvedBindingClassifier.isUnresolvable(result)
+                && !validationSupportChain.isCodeSystemSupported(lookups.supportContext(), system)) {
+            // The value set (or the code system behind it) could not be resolved, so
+            // membership was never actually tested (HAPI issue coding NOT_FOUND, or a
+            // resolution-failure message). Emit a "not evaluated" finding (INCONCLUSIVE,
+            // ignored by scoring) instead of a false membership error.
+            tally.notEvaluated++;
+            SanitizedLog.debug(log, "VALUESET check '{}': value set {} could not be resolved for code {}|{} "
+                            + "-> NOT EVALUATED{}",
+                    checkId, valueSet, system, code, inBrackets(result.getMessage()));
+            tally.findings.add(membershipFinding(membership, resource)
+                    .severity(Severity.INFORMATION)
+                    .notEvaluated(true)
+                    .code("binding-not-evaluated")
+                    .message(String.format(
+                            "Value set %s could not be resolved; membership of code '%s'%s was not evaluated",
+                            valueSet, code, inBrackets(system)))
+                    .build());
+        } else {
+            tally.notMember++;
+            SanitizedLog.debug(log, "VALUESET check '{}': code {}|{} -> NOT a member of {}{}",
+                    checkId, system, code, valueSet, inBrackets(result.getMessage()));
+            tally.findings.add(membershipFinding(membership, resource)
+                    .severity(membership.severity())
+                    .code("valueset-membership-failed")
+                    .message(String.format("Code '%s'%s is not in value set %s", code, inBrackets(system), valueSet))
+                    .build());
+        }
+    }
+
+    /** The chain's answer, or null when it has none or failed: the code is then skipped, which counts as a pass. */
+    private IValidationSupport.CodeValidationResult validateCode(Membership membership, String system, String code,
+                                                                 Lookups lookups) {
+        String checkId = membership.check().getCheckLocalId();
+        String valueSet = membership.valueSet();
+        try {
+            // Membership is a question about system and code; the display is not sent. Given a display,
+            // $validate-code asks whether the code *and* the display are valid, and a terminology server
+            // answers result=false for a member code whose display differs from its own (FHIR R4), which
+            // this check would report as "not in value set". HAPI's own default is the same:
+            // ConceptValidationOptions doesn't validate displays unless asked.
+            lookups.failures().throwOnce(new CodeLookup(system, code, null, valueSet));
+            IValidationSupport.CodeValidationResult result = validationSupportChain.validateCode(
+                    lookups.supportContext(), lookups.options(), system, code, null, valueSet);
+            if (result == null) {
+                SanitizedLog.debug(log, "VALUESET check '{}': no validation support could answer for code {}|{} "
+                        + "against {} — SKIPPED (counts as pass)", checkId, system, code, valueSet);
+            }
+            return result;
+        } catch (Exception e) {
+            SanitizedLog.debug(log, "VALUESET check '{}': validateCode threw for {}|{} in {} "
+                            + "— skipping this code: {}",
+                    checkId, system, code, valueSet, e.getMessage());
+            return null;
+        }
+    }
+
+    private static RawFinding.RawFindingBuilder membershipFinding(Membership membership, IBaseResource resource) {
+        return RawFinding.builder()
+                .checkLocalId(membership.check().getCheckLocalId())
+                .dimension(membership.check().getDimension())
+                .location(FindingLocation.of(resource))
+                .expression(membership.path());
+    }
+
+    private static String inBrackets(String text) {
+        return text != null ? " (" + text + ")" : "";
     }
 
     /**
@@ -239,12 +285,14 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         try {
             return CheckParameters.parse(objectMapper, check.getParametersJson());
         } catch (Exception e) {
-            log.warn("VALUESET check {} has invalid parameters JSON: {}", check.getCheckLocalId(), e.getMessage());
+            log.warn("VALUESET check {} has invalid parameters JSON: {}",
+                    LogUtils.sanitize(check.getCheckLocalId()), LogUtils.sanitize(e.getMessage()));
             return null;
         }
     }
 
-    private List<RawFinding> executeCombinator(RubricCheck check, ExecutionContext context, JsonNode params, JsonNode checksNode) {
+    private List<RawFinding> executeCombinator(RubricCheck check, ExecutionContext context, JsonNode params,
+                                               JsonNode checksNode) {
         MatchMode matchMode = parseMatchMode(params, check);
         String failureMessage = params.path("failureMessage").asText(
                 "None of the branches were satisfied for check " + check.getCheckLocalId());
@@ -252,60 +300,23 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         Severity severity = check.getSeverityOverride() != null ? check.getSeverityOverride() : Severity.ERROR;
 
         CheckExecutorRegistry registry = registryProvider.getObject();
-
         List<RawFinding> reasons = new ArrayList<>();
-        boolean anyPassed = false;
         boolean anyInconclusive = false;
-
         for (JsonNode childNode : checksNode) {
-            RubricCheck synthetic = toSyntheticCheck(check, childNode);
-            if (synthetic == null) {
+            RubricCheck branch = toSyntheticCheck(check, childNode);
+            if (branch == null) {
                 continue;
             }
-
-            List<RawFinding> childFindings;
-            try {
-                childFindings = registry.get(synthetic.getType()).execute(synthetic, context);
-            } catch (Exception e) {
-                log.error("VALUESET (combinator) check '{}': child '{}' failed during execution",
-                        check.getCheckLocalId(), synthetic.getCheckLocalId(), e);
-                anyInconclusive = true;
-                continue;
+            BranchOutcome outcome = runBranch(check, branch, context, registry, reasons);
+            if (outcome == BranchOutcome.PASSED && matchMode == MatchMode.ANY) {
+                return List.of(); // short-circuit: one satisfied branch is enough for ANY
             }
-
-            if (childFindings.isEmpty()) {
-                log.debug("VALUESET (combinator) check '{}': branch '{}' passed", check.getCheckLocalId(), synthetic.getCheckLocalId());
-                anyPassed = true;
-                if (matchMode == MatchMode.ANY) {
-                    break; // short-circuit: one satisfied branch is enough for ANY
-                }
-                continue;
-            }
-
-            if (childFindings.stream().allMatch(RawFinding::isNotEvaluated)) {
-                log.debug("VALUESET (combinator) check '{}': branch '{}' could not be evaluated", check.getCheckLocalId(), synthetic.getCheckLocalId());
-                anyInconclusive = true;
-                continue;
-            }
-
-            log.debug("VALUESET (combinator) check '{}': branch '{}' failed", check.getCheckLocalId(), synthetic.getCheckLocalId());
-            reasons.addAll(childFindings);
+            anyInconclusive |= outcome == BranchOutcome.INCONCLUSIVE;
         }
 
-        if (matchMode == MatchMode.ANY && anyPassed) {
-            return List.of();
+        if (reasons.isEmpty()) {
+            return anyInconclusive ? List.of(notEvaluatedFinding(check, matchMode)) : List.of();
         }
-        if (matchMode == MatchMode.ALL && reasons.isEmpty()) {
-            return anyInconclusive
-                    ? List.of(notEvaluatedFinding(check, "Not every VALUESET (ALL) branch could be evaluated (unresolved value sets or execution errors)"))
-                    : List.of();
-        }
-        if (matchMode == MatchMode.ANY && reasons.isEmpty()) {
-            return anyInconclusive
-                    ? List.of(notEvaluatedFinding(check, "No VALUESET (ANY) branch could be evaluated (unresolved value sets or execution errors)"))
-                    : List.of();
-        }
-
         return List.of(RawFinding.builder()
                 .checkLocalId(check.getCheckLocalId())
                 .dimension(check.getDimension())
@@ -317,14 +328,44 @@ public class ValueSetCheckExecutor implements CheckExecutor {
                 .build());
     }
 
-    private RawFinding notEvaluatedFinding(RubricCheck check, String message) {
+    /** Runs one branch, adding what it found to the reasons when it failed. */
+    private BranchOutcome runBranch(RubricCheck check, RubricCheck branch, ExecutionContext context,
+                                    CheckExecutorRegistry registry, List<RawFinding> reasons) {
+        String checkId = check.getCheckLocalId();
+        String branchId = branch.getCheckLocalId();
+        List<RawFinding> found;
+        try {
+            found = registry.get(branch.getType()).execute(branch, context);
+        } catch (Exception e) {
+            log.error("VALUESET (combinator) check '{}': child '{}' failed during execution",
+                    LogUtils.sanitize(checkId), LogUtils.sanitize(branchId), e);
+            return BranchOutcome.INCONCLUSIVE;
+        }
+        if (found.isEmpty()) {
+            SanitizedLog.debug(log, "VALUESET (combinator) check '{}': branch '{}' passed", checkId, branchId);
+            return BranchOutcome.PASSED;
+        }
+        if (found.stream().allMatch(RawFinding::isNotEvaluated)) {
+            SanitizedLog.debug(log, "VALUESET (combinator) check '{}': branch '{}' could not be evaluated",
+                    checkId, branchId);
+            return BranchOutcome.INCONCLUSIVE;
+        }
+        SanitizedLog.debug(log, "VALUESET (combinator) check '{}': branch '{}' failed", checkId, branchId);
+        reasons.addAll(found);
+        return BranchOutcome.FAILED;
+    }
+
+    private RawFinding notEvaluatedFinding(RubricCheck check, MatchMode matchMode) {
+        String branches = matchMode == MatchMode.ALL
+                ? "Not every VALUESET (ALL) branch"
+                : "No VALUESET (ANY) branch";
         return RawFinding.builder()
                 .checkLocalId(check.getCheckLocalId())
                 .dimension(check.getDimension())
                 .severity(Severity.INFORMATION)
                 .notEvaluated(true)
                 .code("valueset-combinator-not-evaluated")
-                .message(message)
+                .message(branches + " could be evaluated (unresolved value sets or execution errors)")
                 .build();
     }
 
@@ -342,7 +383,8 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         try {
             return MatchMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            log.warn("VALUESET (combinator) check {} has invalid matchMode '{}', defaulting to ANY", check.getCheckLocalId(), raw);
+            log.warn("VALUESET (combinator) check {} has invalid matchMode '{}', defaulting to ANY",
+                    LogUtils.sanitize(check.getCheckLocalId()), LogUtils.sanitize(raw));
             return MatchMode.ANY;
         }
     }
@@ -354,14 +396,16 @@ public class ValueSetCheckExecutor implements CheckExecutor {
     private RubricCheck toSyntheticCheck(RubricCheck parent, JsonNode childNode) {
         String typeText = childNode.path("type").asText(null);
         if (typeText == null || typeText.isBlank()) {
-            log.warn("VALUESET (combinator) check {}: child check missing 'type', skipping", parent.getCheckLocalId());
+            log.warn("VALUESET (combinator) check {}: child check missing 'type', skipping",
+                    LogUtils.sanitize(parent.getCheckLocalId()));
             return null;
         }
         CheckType childType;
         try {
             childType = CheckType.valueOf(typeText.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            log.warn("VALUESET (combinator) check {}: child has unknown type '{}', skipping", parent.getCheckLocalId(), typeText);
+            log.warn("VALUESET (combinator) check {}: child has unknown type '{}', skipping",
+                    LogUtils.sanitize(parent.getCheckLocalId()), LogUtils.sanitize(typeText));
             return null;
         }
 
@@ -374,17 +418,18 @@ public class ValueSetCheckExecutor implements CheckExecutor {
                 dimension = PiqiDimension.valueOf(childNode.get("dimension").asText().trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 log.warn("VALUESET (combinator) check {}: child '{}' has unknown dimension override, using parent's",
-                        parent.getCheckLocalId(), checkLocalId);
+                        LogUtils.sanitize(parent.getCheckLocalId()), LogUtils.sanitize(checkLocalId));
             }
         }
 
         Severity severityOverride = parent.getSeverityOverride();
         if (childNode.hasNonNull("severityOverride")) {
             try {
-                severityOverride = Severity.valueOf(childNode.get("severityOverride").asText().trim().toUpperCase(Locale.ROOT));
+                severityOverride = Severity.valueOf(
+                        childNode.get("severityOverride").asText().trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 log.warn("VALUESET (combinator) check {}: child '{}' has unknown severityOverride, using parent's",
-                        parent.getCheckLocalId(), checkLocalId);
+                        LogUtils.sanitize(parent.getCheckLocalId()), LogUtils.sanitize(checkLocalId));
             }
         }
 
@@ -393,7 +438,8 @@ public class ValueSetCheckExecutor implements CheckExecutor {
             try {
                 parametersJson = objectMapper.writeValueAsString(childNode.get("parameters"));
             } catch (Exception e) {
-                log.warn("VALUESET (combinator) check {}: child '{}' has unwritable parameters", parent.getCheckLocalId(), checkLocalId, e);
+                log.warn("VALUESET (combinator) check {}: child '{}' has unwritable parameters",
+                        LogUtils.sanitize(parent.getCheckLocalId()), LogUtils.sanitize(checkLocalId), e);
             }
         }
 

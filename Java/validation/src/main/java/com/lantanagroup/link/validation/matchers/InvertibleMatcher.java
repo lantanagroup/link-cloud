@@ -8,7 +8,8 @@ import lombok.Setter;
 @Getter
 @Setter
 public abstract class InvertibleMatcher implements Matcher {
-    @Schema(description = "If true, the rule is considered a match when it does NOT match the input (logical negation).")
+    @Schema(description = "If true, the rule is considered a match when it does NOT match the input "
+            + "(logical negation).")
     private boolean inverted;
 
     @Override

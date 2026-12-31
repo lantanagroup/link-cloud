@@ -23,7 +23,8 @@ public final class ValidationProgressHeartbeat implements AutoCloseable {
     private final long startedNanos = System.nanoTime();
     private final ScheduledExecutorService scheduler;
 
-    private ValidationProgressHeartbeat(Logger logger, String detail, String facilityId, String reportId, long intervalMs) {
+    private ValidationProgressHeartbeat(Logger logger, String detail, String facilityId, String reportId,
+                                        long intervalMs) {
         this.logger = logger;
         this.detail = detail;
         this.facilityId = facilityId;
@@ -45,7 +46,8 @@ public final class ValidationProgressHeartbeat implements AutoCloseable {
         return start(logger, detail, facilityId, reportId, DEFAULT_INTERVAL_MS);
     }
 
-    static ValidationProgressHeartbeat start(Logger logger, String detail, String facilityId, String reportId, long intervalMs) {
+    static ValidationProgressHeartbeat start(Logger logger, String detail, String facilityId, String reportId,
+                                             long intervalMs) {
         return new ValidationProgressHeartbeat(logger, detail, facilityId, reportId, intervalMs);
     }
 

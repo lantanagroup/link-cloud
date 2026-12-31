@@ -54,7 +54,7 @@ class RubricCacheServiceTest {
     static class CacheTestConfig {
         @Bean
         CacheManager cacheManager() {
-            return new ConcurrentMapCacheManager("rubricVersionCache", "rubricLatestSemverCache");
+            return new ConcurrentMapCacheManager(RubricCacheService.VERSION_CACHE, RubricCacheService.LATEST_SEMVER_CACHE);
         }
 
         @Bean

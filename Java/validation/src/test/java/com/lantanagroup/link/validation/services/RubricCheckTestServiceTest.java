@@ -29,6 +29,7 @@ import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
 import com.lantanagroup.link.validation.services.categoryoverride.CategoryOverrideEngine;
 import com.lantanagroup.link.validation.services.categoryoverride.CategorySequenceProvider;
 import com.lantanagroup.link.validation.services.execution.BundleReferenceResolver;
+import com.lantanagroup.link.validation.services.execution.TestChecksRoutingExecutor;
 import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry;
 import com.lantanagroup.link.validation.services.execution.executors.CompletenessCheckExecutor;
 import com.lantanagroup.link.validation.services.execution.executors.CurrencyCheckExecutor;
@@ -54,6 +55,8 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -683,6 +686,31 @@ class RubricCheckTestServiceTest {
             } finally {
                 release.countDown();
                 service.shutdown();
+            }
+        }
+
+        @Test
+        @DisplayName("runs on a thread whose further work goes to the tests' own pool, not the pipeline's")
+        void staysOffThePipelinesPools() {
+            ExecutorService pipeline = Executors.newSingleThreadExecutor(r -> new Thread(r, "pipeline"));
+            ExecutorService tests = Executors.newSingleThreadExecutor(r -> new Thread(r, "tests"));
+            TestChecksRoutingExecutor routed = new TestChecksRoutingExecutor(pipeline, tests);
+            AtomicReference<String> usedBy = new AtomicReference<>();
+            RubricSampleService samples = mock(RubricSampleService.class);
+            when(samples.get()).thenAnswer(i -> {
+                usedBy.set(routed.submit(() -> Thread.currentThread().getName()).get());
+                return new RubricSampleService.Sample(SAMPLE, "sha");
+            });
+            RubricCheckTestService service = new RubricCheckTestService(
+                    definitionValidator, executionService, samples, INPUT_READER, envelopeAssembler, objectMapper, 1, 30);
+            try {
+                service.test(List.of(fhirPath("chk-a", "Patient.gender.exists()")), POLICY, null, null);
+
+                assertThat(usedBy.get()).isEqualTo("tests");
+            } finally {
+                service.shutdown();
+                pipeline.shutdownNow();
+                tests.shutdownNow();
             }
         }
 

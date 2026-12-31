@@ -33,13 +33,18 @@ public class CategoryIssueController {
                     + "an empty page is never mistaken for a report with no findings.")
     @ApiResponse(responseCode = "200", description = "A page of findings, including empty records with paging metadata")
     @ApiResponse(responseCode = "400", description = "Invalid paging parameters",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
-    @ApiResponse(responseCode = "409", description = "The report's clinical data is pending deletion or has been removed",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409",
+            description = "The report's clinical data is pending deletion or has been removed",
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "503", description = "The report's retention status could not be checked",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "500", description = "Unexpected failure returned as Problem Details",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @GetMapping("/{facilityId}/reports/{reportId}/categories/{categoryId}/issues")
     public CategoryIssuePage getIssues(@PathVariable String facilityId, @PathVariable String reportId,
             @PathVariable String categoryId,

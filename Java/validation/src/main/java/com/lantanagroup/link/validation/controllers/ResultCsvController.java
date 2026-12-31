@@ -37,11 +37,14 @@ public class ResultCsvController {
                     + "A report whose clinical data is pending deletion or has been removed is refused.")
     @ApiResponse(responseCode = "200", description = "UTF-8 CSV attachment")
     @ApiResponse(responseCode = "400", description = "Invalid report UUID; Problem Details")
-    @ApiResponse(responseCode = "409", description = "The report's clinical data is pending deletion or has been removed; Problem Details")
+    @ApiResponse(responseCode = "409",
+            description = "The report's clinical data is pending deletion or has been removed; Problem Details")
     @ApiResponse(responseCode = "500", description = "Failure before streaming starts; Problem Details")
-    @ApiResponse(responseCode = "503", description = "The report's retention status could not be checked; Problem Details")
+    @ApiResponse(responseCode = "503",
+            description = "The report's retention status could not be checked; Problem Details")
     @GetMapping(value = "/{reportId}/results.csv", produces = "text/csv")
-    public void download(@PathVariable String facilityId, @PathVariable UUID reportId, HttpServletResponse response) throws IOException {
+    public void download(@PathVariable String facilityId, @PathVariable UUID reportId, HttpServletResponse response)
+            throws IOException {
         String id = reportId.toString();
         // Before any header is set: once streaming starts, a refusal can no longer be a Problem Details response.
         reportRetentionGuard.requireClinicalData(id);
@@ -52,7 +55,8 @@ public class ResultCsvController {
         response.setHeader("Cache-Control", "no-store");
         // Synchronous streaming avoids MVC async timeouts and unbounded async worker queues.
         // Avoid PrintWriter, which swallows client-disconnect IOExceptions.
-        var writer = new BufferedWriter(new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8), 65536);
+        var writer =
+                new BufferedWriter(new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8), 65536);
         export.write(facilityId, id, upperBound, writer);
         writer.flush();
     }

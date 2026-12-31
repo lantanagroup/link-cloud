@@ -37,13 +37,14 @@ public class DecimalYamlFactory extends YAMLFactory {
 
     @Override
     protected YAMLParser _createParser(Reader reader, IOContext context) {
-        return new DecimalYamlParser(context, _parserFeatures, _yamlParserFeatures, _loaderOptions, _objectCodec, reader);
+        return new DecimalYamlParser(context, _parserFeatures, _yamlParserFeatures, _loaderOptions, _objectCodec,
+                reader);
     }
 
     private static final class DecimalYamlParser extends YAMLParser {
 
-        private DecimalYamlParser(IOContext context, int parserFeatures, int formatFeatures, LoaderOptions loaderOptions,
-                                  ObjectCodec codec, Reader reader) {
+        private DecimalYamlParser(IOContext context, int parserFeatures, int formatFeatures,
+                                  LoaderOptions loaderOptions, ObjectCodec codec, Reader reader) {
             super(context, parserFeatures, formatFeatures, loaderOptions, codec, reader);
         }
 

@@ -479,13 +479,15 @@ public class Result {
             case I18nConstants.TYPE_SPECIFIC_CHECKS_DT_DECIMAL_RANGE:
                 return OperationOutcome.IssueType.VALUE;
             default:
-                if (messageId.contains("#")) {          // i.e. http://hl7.org/fhir/us/davinci-deqm/StructureDefinition/indv-measurereport-deqm#deqm-0
+                // i.e. http://hl7.org/fhir/us/davinci-deqm/StructureDefinition/indv-measurereport-deqm#deqm-0
+                if (messageId.contains("#")) {
                     return OperationOutcome.IssueType.INVARIANT;
                 }
 
                 // Once per id per process: a single resource can produce thousands of findings with the same id.
                 if (UNKNOWN_MESSAGE_IDS_LOGGED.add(messageId)) {
-                    logger.warn("Unknown message ID: {} (its findings get issue type NULL; logged once per id)", messageId);
+                    logger.warn("Unknown message ID: {} (its findings get issue type NULL; logged once per id)",
+                            messageId);
                 }
                 return OperationOutcome.IssueType.NULL;
         }

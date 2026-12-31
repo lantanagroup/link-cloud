@@ -41,7 +41,10 @@ public class BlobStorageService {
         return client.exists() ? client.downloadContent() : null;
     }
 
-    /** Uploads a block blob, overwriting any existing content -- for small generated artifacts (reports), not NDJSON. */
+    /**
+     * Uploads a block blob, overwriting any existing content -- for small generated artifacts (reports), not
+     * NDJSON.
+     */
     public void upload(String blobName, BinaryData data) {
         containerClient.getBlobClient(blobName).upload(data, true);
     }

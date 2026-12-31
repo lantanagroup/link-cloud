@@ -36,11 +36,14 @@ public class CategoryCountController {
     @ApiResponse(responseCode = "200", description = "The report's counts; the list is empty when no category matches")
     @ApiResponse(responseCode = "404", description = "The report has no stored counts, for example because it was "
             + "validated before counts were stored",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "400", description = "Invalid submit filter",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "500", description = "Unexpected failure returned as Problem Details",
-            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+            content = @Content(mediaType = "application/problem+json",
+                    schema = @Schema(implementation = ProblemDetail.class)))
     @GetMapping("/{facilityId}/reports/{reportId}/category-counts")
     public ReportCategoryCountsModel getReportCategoryCounts(
             @PathVariable String facilityId,

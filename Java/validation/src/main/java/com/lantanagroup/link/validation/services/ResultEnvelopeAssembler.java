@@ -49,7 +49,8 @@ public class ResultEnvelopeAssembler {
                 : Math.round(checkDurationsMs.values().stream().filter(Objects::nonNull)
                         .mapToDouble(Double::doubleValue).sum() * 100) / 100.0;
 
-        Scored scored = score(ScoringPolicyDto.from(version.getScoringPolicyJson(), objectMapper), evaluated, checkResults);
+        Scored scored =
+                score(ScoringPolicyDto.from(version.getScoringPolicyJson(), objectMapper), evaluated, checkResults);
         ScoringPolicyDto scoringPolicy = scored.policy();
         ScoreCardDto score = scored.score();
         SummaryDto summary = scored.summary();

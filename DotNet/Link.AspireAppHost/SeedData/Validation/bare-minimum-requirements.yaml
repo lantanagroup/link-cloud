@@ -10,13 +10,13 @@
 # Observations of that category, except the two category-required checks, which apply to every Observation.
 id: bare-minimum-requirements
 semver: 1.1.0
-title: ACH Monthly Bare-Minimum Requirements
+description: ACH Monthly Bare-Minimum Requirements
 owner: lcg
 dimensions:
 - CONFORMANCE
 - TERMINOLOGY
 scoringPolicy:
-  type: piqi-dimension-scorecard
+  type: piqi-dimension-status
   rollup: worst-of
 checks:
 - id: diagnosticreport-category-required

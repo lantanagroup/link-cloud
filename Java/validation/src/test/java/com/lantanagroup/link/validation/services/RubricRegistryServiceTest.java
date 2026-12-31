@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import java.sql.SQLException;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -56,7 +58,17 @@ class RubricRegistryServiceTest {
     private RubricRegistryService service() {
         return new RubricRegistryService(
                 rubricRepository, versionRepository, checkRepository, eventRepository,
-                definitionValidator, new ObjectMapper(), dryRunConfig, cacheService, pipelineRubricConfig);
+                definitionValidator, new ObjectMapper(), cacheService);
+    }
+
+    private RubricLifecycleService lifecycle() {
+        return new RubricLifecycleService(
+                rubricRepository, versionRepository, checkRepository, eventRepository,
+                dryRunConfig, cacheService, pipelineRubricConfig);
+    }
+
+    private RubricQueryService queries() {
+        return new RubricQueryService(rubricRepository, versionRepository, checkRepository, eventRepository);
     }
 
     private RubricVersion draftVersion() {
@@ -84,20 +96,41 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("losing a concurrent registration race -> 409 conflict, not a raw integrity violation")
     void concurrentRegistrationTranslatesToConflict() {
-        // pre-check sees no existing version, but the insert loses the race on uq_rv_rubric_semver
+        // pre-check sees no existing version, but the insert loses the race on uq_rv_rubric_semver_live (2601), or on
+        // the rubric's primary key when both were its first (2627)
+        for (int duplicateKey : new int[]{2601, 2627}) {
+            DataIntegrityViolationException lostRace = insertFailsWith(duplicateKey);
+
+            assertThatThrownBy(() -> service().registerVersion(minimalPayload(), "qa"))
+                    .isInstanceOf(RubricVersionConflictException.class)
+                    .hasCause(lostRace);
+        }
+    }
+
+    @Test
+    @DisplayName("an insert refused for another reason is not reported as a version conflict")
+    void otherIntegrityViolationIsNotAConflict() {
+        DataIntegrityViolationException nullColumn = insertFailsWith(515);
+
+        assertThatThrownBy(() -> service().registerVersion(minimalPayload(), "qa")).isSameAs(nullColumn);
+    }
+
+    private DataIntegrityViolationException insertFailsWith(int sqlServerError) {
         when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).thenReturn(Optional.empty());
         when(rubricRepository.findById("piqi.core")).thenReturn(Optional.empty());
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(versionRepository.saveAndFlush(any()))
-                .thenThrow(new DataIntegrityViolationException("uq_rv_rubric_semver violated"));
+        DataIntegrityViolationException failure = new DataIntegrityViolationException("could not execute statement",
+                new SQLException("insert refused", "23000", sqlServerError));
+        // doThrow: a second when(...) would call the stub that already throws
+        doThrow(failure).when(versionRepository).saveAndFlush(any());
+        return failure;
+    }
 
-        RubricVersionPayloadDto payload = RubricVersionPayloadDto.builder()
+    private static RubricVersionPayloadDto minimalPayload() {
+        return RubricVersionPayloadDto.builder()
                 .id("piqi.core")
                 .semver("1.0.0")
                 .build();
-
-        assertThatThrownBy(() -> service().registerVersion(payload, "qa"))
-                .isInstanceOf(RubricVersionConflictException.class);
     }
 
     private RubricVersionPayloadDto payloadWithCheck(String checkLocalId) {
@@ -312,7 +345,7 @@ class RubricRegistryServiceTest {
     void publish_dryRunNotRequired() {
         stubVersion(draftVersion());
 
-        RubricVersion published = service().publish("piqi.core", "1.0.0", "qa");
+        RubricVersion published = lifecycle().publish("piqi.core", "1.0.0", "qa");
 
         assertThat(published.getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
         verify(eventRepository).save(any());
@@ -324,7 +357,7 @@ class RubricRegistryServiceTest {
         dryRunConfig.setRequiredForPublish(true);
         stubVersion(draftVersion());
 
-        assertThatThrownBy(() -> service().publish("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().publish("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricDryRunRequiredException.class)
                 .hasMessageContaining("no dry run has been completed");
     }
@@ -341,7 +374,7 @@ class RubricRegistryServiceTest {
         version.setDryRunStatus(status);
         stubVersion(version);
 
-        RubricVersion published = service().publish("piqi.core", "1.0.0", "qa");
+        RubricVersion published = lifecycle().publish("piqi.core", "1.0.0", "qa");
 
         assertThat(published.getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
         verify(eventRepository).save(any());
@@ -355,7 +388,7 @@ class RubricRegistryServiceTest {
         version.setStatus(RubricVersionStatus.PUBLISHED);
         stubVersion(version);
 
-        assertThatThrownBy(() -> service().publish("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().publish("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class);
     }
 
@@ -369,7 +402,7 @@ class RubricRegistryServiceTest {
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED)));
         when(versionRepository.publishIfStatus(any(), any(), any(), any(), any(), any())).thenReturn(0);
 
-        assertThatThrownBy(() -> service().publish("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().publish("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class);
         verify(eventRepository, never()).save(any());
         verify(cacheService, never()).evictVersion(any(), any());
@@ -387,7 +420,7 @@ class RubricRegistryServiceTest {
                 .thenReturn(Optional.of(replaced));
         when(versionRepository.publishIfStatus(any(), any(), any(), any(), any(), any())).thenReturn(0);
 
-        assertThatThrownBy(() -> service().publish("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().publish("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class)
                 .hasMessageContaining("changed while it was being published");
         verify(versionRepository).publishIfStatus(any(), any(), org.mockito.ArgumentMatchers.eq("abc123"), any(), any(), any());
@@ -405,7 +438,7 @@ class RubricRegistryServiceTest {
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.0.0", RubricVersionStatus.RETIRED)));
         when(versionRepository.retireIfPublished(any(), any(), any(), any(), any())).thenReturn(0);
 
-        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class);
         verify(eventRepository, never()).save(any());
         verify(cacheService, never()).evictVersion(any(), any());
@@ -418,7 +451,7 @@ class RubricRegistryServiceTest {
         published.setStatus(RubricVersionStatus.PUBLISHED);
         stubVersion(published);
 
-        service().retire("piqi.core", "1.0.0", "qa");
+        lifecycle().retire("piqi.core", "1.0.0", "qa");
 
         verify(versionRepository).retireIfPublished(any(),
                 org.mockito.ArgumentMatchers.eq(RubricVersionStatus.PUBLISHED),
@@ -430,7 +463,7 @@ class RubricRegistryServiceTest {
     void publish_usesAtomicGuardedUpdate() {
         stubVersion(draftVersion());
 
-        service().publish("piqi.core", "1.0.0", "qa");
+        lifecycle().publish("piqi.core", "1.0.0", "qa");
 
         verify(versionRepository).publishIfStatus(any(),
                 org.mockito.ArgumentMatchers.eq(RubricVersionStatus.DRAFT), org.mockito.ArgumentMatchers.eq("abc123"),
@@ -443,7 +476,7 @@ class RubricRegistryServiceTest {
     void retire_draftRefused() {
         stubVersion(draftVersion());
 
-        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class)
                 .hasMessage("Cannot retire piqi.core v1.0.0: status is DRAFT; only a PUBLISHED version can be retired, "
                         + "delete a draft instead");
@@ -459,7 +492,7 @@ class RubricRegistryServiceTest {
         version.setStatus(RubricVersionStatus.PUBLISHED);
         stubVersion(version);
 
-        service().retire("piqi.core", "1.0.0", "qa");
+        lifecycle().retire("piqi.core", "1.0.0", "qa");
 
         verify(cacheService).evictVersion("piqi.core", "1.0.0");
     }
@@ -471,7 +504,7 @@ class RubricRegistryServiceTest {
         version.setStatus(RubricVersionStatus.RETIRED);
         stubVersion(version);
 
-        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class);
         verify(cacheService, never()).evictVersion(any(), any());
     }
@@ -481,7 +514,7 @@ class RubricRegistryServiceTest {
     void publish_evictsCache() {
         stubVersion(draftVersion());
 
-        service().publish("piqi.core", "1.0.0", "qa");
+        lifecycle().publish("piqi.core", "1.0.0", "qa");
 
         verify(cacheService).evictVersion("piqi.core", "1.0.0");
     }
@@ -505,7 +538,7 @@ class RubricRegistryServiceTest {
         version.setStatus(RubricVersionStatus.PUBLISHED);
         stubVersion(version);
 
-        RubricVersion retired = service().retire("piqi.core", "1.0.0", "qa");
+        RubricVersion retired = lifecycle().retire("piqi.core", "1.0.0", "qa");
 
         assertThat(retired.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
     }
@@ -517,7 +550,7 @@ class RubricRegistryServiceTest {
         version.setStatus(RubricVersionStatus.RETIRED);
         stubVersion(version);
 
-        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class);
         verify(eventRepository, never()).save(any());
     }
@@ -539,7 +572,7 @@ class RubricRegistryServiceTest {
     void retire_lastPublishedPipelineVersionRefused() {
         publishedPipelineVersion(0);
 
-        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricInUseException.class)
                 .hasMessageContaining("piqi.core v1.0.0");
         verify(rubricRepository).lockById("piqi.core");
@@ -553,7 +586,7 @@ class RubricRegistryServiceTest {
     void retire_pipelineVersionWithAnotherPublishedAllowed() {
         publishedPipelineVersion(1);
 
-        RubricVersion retired = service().retire("piqi.core", "1.0.0", "qa");
+        RubricVersion retired = lifecycle().retire("piqi.core", "1.0.0", "qa");
 
         assertThat(retired.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
         verify(rubricRepository).lockById("piqi.core");
@@ -565,7 +598,7 @@ class RubricRegistryServiceTest {
         publishedPipelineVersion(0);
         pipelineRubricConfig.setEnabled(false);
 
-        RubricVersion retired = service().retire("piqi.core", "1.0.0", "qa");
+        RubricVersion retired = lifecycle().retire("piqi.core", "1.0.0", "qa");
 
         assertThat(retired.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
         verify(rubricRepository, never()).lockById(any());
@@ -577,7 +610,7 @@ class RubricRegistryServiceTest {
         publishedPipelineVersion(0);
         pipelineRubricConfig.setRubricId("measure-report-submission-v1");
 
-        RubricVersion retired = service().retire("piqi.core", "1.0.0", "qa");
+        RubricVersion retired = lifecycle().retire("piqi.core", "1.0.0", "qa");
 
         assertThat(retired.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
         verify(rubricRepository, never()).lockById(any());
@@ -590,7 +623,7 @@ class RubricRegistryServiceTest {
         pipelineRubricConfig.setRubricId("piqi.core");
         stubVersion(draftVersion());
 
-        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+        assertThatThrownBy(() -> lifecycle().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class)
                 .hasMessageContaining("status is DRAFT");
         verify(versionRepository, never()).countByRubricIdAndStatusAndRubricVersionIdNot(any(), any(), any());
@@ -615,7 +648,7 @@ class RubricRegistryServiceTest {
                 new org.springframework.data.domain.PageImpl<>(List.of(Rubric.builder().rubricId("piqi.core").title("t").build()));
         when(rubricRepository.findWithLiveVersion(pageable)).thenReturn(page);
 
-        assertThat(service().listRubrics(null, pageable)).isSameAs(page);
+        assertThat(queries().listRubrics(null, pageable)).isSameAs(page);
         verify(rubricRepository, never()).findByVersionStatus(any(), any());
     }
 
@@ -627,7 +660,7 @@ class RubricRegistryServiceTest {
                 new org.springframework.data.domain.PageImpl<>(List.of(Rubric.builder().rubricId("piqi.core").title("t").build()));
         when(rubricRepository.findByVersionStatus(RubricVersionStatus.PUBLISHED, pageable)).thenReturn(page);
 
-        assertThat(service().listRubrics(RubricVersionStatus.PUBLISHED, pageable)).isSameAs(page);
+        assertThat(queries().listRubrics(RubricVersionStatus.PUBLISHED, pageable)).isSameAs(page);
         verify(rubricRepository, never()).findAll(pageable);
     }
 
@@ -639,7 +672,7 @@ class RubricRegistryServiceTest {
                 versionOf("piqi.core", "1.10.0", RubricVersionStatus.PUBLISHED),
                 versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
 
-        var grouped = service().versionsByRubricId(List.of("piqi.core"), null);
+        var grouped = queries().versionsByRubricId(List.of("piqi.core"), null);
 
         // semantic semver ordering: 1.10.0 is newer than 1.2.0
         assertThat(grouped.get("piqi.core")).extracting(RubricVersion::getSemver)
@@ -653,7 +686,7 @@ class RubricRegistryServiceTest {
         when(versionRepository.findSummariesByRubricIdInAndStatus(List.of("piqi.core"), RubricVersionStatus.PUBLISHED))
                 .thenReturn(List.of(versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
 
-        var grouped = service().versionsByRubricId(List.of("piqi.core"), RubricVersionStatus.PUBLISHED);
+        var grouped = queries().versionsByRubricId(List.of("piqi.core"), RubricVersionStatus.PUBLISHED);
 
         assertThat(grouped.get("piqi.core")).hasSize(1);
         assertThat(grouped.get("piqi.core").get(0).getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
@@ -663,7 +696,7 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("versionsByRubricId with no rubric ids -> empty map, no query at all")
     void versionsByRubricId_emptyIds() {
-        assertThat(service().versionsByRubricId(List.of(), RubricVersionStatus.PUBLISHED)).isEmpty();
+        assertThat(queries().versionsByRubricId(List.of(), RubricVersionStatus.PUBLISHED)).isEmpty();
         verify(versionRepository, never()).findSummariesByRubricIdIn(any());
         verify(versionRepository, never()).findSummariesByRubricIdInAndStatus(any(), any());
     }
@@ -698,7 +731,7 @@ class RubricRegistryServiceTest {
         when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.2.0"))
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
 
-        RubricVersion result = service().getVersion("piqi.core", "01.2.0");
+        RubricVersion result = queries().getVersion("piqi.core", "01.2.0");
 
         assertThat(result.getSemver()).isEqualTo("1.2.0");
         verify(versionRepository).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.2.0");

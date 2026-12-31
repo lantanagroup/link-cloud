@@ -37,7 +37,9 @@ public final class BoundedErrors extends AbstractList<String> {
                 : start(text, VALUE_START) + "... [" + text.length() + " characters]";
     }
 
-    /** The message, without its middle when it is longer than {@link #MAX_LENGTH}: its start and end say what is wrong. */
+    /**
+     * The message, without its middle when it is longer than {@link #MAX_LENGTH}: its start and end say what is wrong.
+     */
     public static String shorten(String message) {
         if (message == null || message.length() <= MAX_LENGTH) {
             return message;

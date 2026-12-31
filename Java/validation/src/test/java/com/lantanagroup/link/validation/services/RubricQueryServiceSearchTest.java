@@ -1,15 +1,11 @@
 package com.lantanagroup.link.validation.services;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.lantanagroup.link.validation.configs.PipelineRubricConfig;
-import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
 import com.lantanagroup.link.validation.entities.Rubric;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
-import com.lantanagroup.link.validation.providers.RubricCacheService;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
@@ -41,19 +37,18 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * {@link RubricRegistryService#search}: which query a search request runs, how it is sorted and paged, and the
+ * {@link RubricQueryService#search}: which query a search request runs, how it is sorted and paged, and the
  * versions each rubric on the page is listed with. What the queries return is covered against a real database in
  * the sample-data tests; here the repositories are mocks.
  */
-class RubricRegistryServiceSearchTest {
+class RubricQueryServiceSearchTest {
 
     private final RubricRepository rubricRepository = mock(RubricRepository.class);
     private final RubricVersionRepository versionRepository = mock(RubricVersionRepository.class);
 
-    private final RubricRegistryService service = spy(new RubricRegistryService(
+    private final RubricQueryService service = spy(new RubricQueryService(
             rubricRepository, versionRepository, mock(RubricCheckRepository.class),
-            mock(RubricLifecycleEventRepository.class), mock(RubricDefinitionValidator.class), new ObjectMapper(),
-            new RubricDryRunConfig(), mock(RubricCacheService.class), new PipelineRubricConfig()));
+            mock(RubricLifecycleEventRepository.class)));
 
     private static Rubric rubric(String rubricId) {
         return Rubric.builder().rubricId(rubricId).title(rubricId).build();

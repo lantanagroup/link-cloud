@@ -23,7 +23,8 @@ public class ResultSummaryController {
         this.resultService = resultService;
     }
 
-    @Operation(summary = "Counts results for a facility and report at or above a minimum severity, without result bodies")
+    @Operation(summary = "Counts results for a facility and report at or above a minimum severity, "
+            + "without result bodies")
     @GetMapping("/{facilityId}/{reportId}")
     public ResultSummaryModel summarizeReportResults(
             @PathVariable String facilityId,

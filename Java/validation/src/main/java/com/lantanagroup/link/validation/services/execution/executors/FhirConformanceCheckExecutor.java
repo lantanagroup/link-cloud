@@ -7,6 +7,7 @@ import ca.uhn.fhir.validation.ValidationOptions;
 import ca.uhn.fhir.validation.ValidationResult;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.Severity;
@@ -51,7 +52,8 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
                     profileNodes.forEach(p -> profiles.add(p.asText()));
                 }
             } catch (IOException e) {
-                log.warn("Failed to parse FHIR_CONFORMANCE parameters for check {}: {}", check.getCheckLocalId(), e.getMessage());
+                log.warn("Failed to parse FHIR_CONFORMANCE parameters for check {}: {}",
+                        LogUtils.sanitize(check.getCheckLocalId()), LogUtils.sanitize(e.getMessage()));
             }
         }
 
@@ -62,7 +64,8 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
                 List.copyOf(profiles),
                 () -> validate(context, profiles));
         List<SingleValidationMessage> messages = result.getMessages();
-        log.debug("HAPI validation (rubric engine) returned {} messages for check {}", messages.size(), check.getCheckLocalId());
+        SanitizedLog.debug(log, "HAPI validation (rubric engine) returned {} messages for check {}",
+                messages.size(), check.getCheckLocalId());
 
         Set<String> unresolvedLocations = new HashSet<>();
         for (SingleValidationMessage msg : messages) {

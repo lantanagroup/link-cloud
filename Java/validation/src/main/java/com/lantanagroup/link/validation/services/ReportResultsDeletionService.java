@@ -69,7 +69,8 @@ public class ReportResultsDeletionService {
                     "DELETE FROM result WHERE id IN (SELECT TOP (:batchSize) id FROM result"
                             + " WHERE facility_id = :facilityId AND report_id = :reportId ORDER BY id)")),
             new Step("patient_category_count",
-                    "DELETE FROM patient_category_count WHERE id IN (SELECT TOP (:batchSize) id FROM patient_category_count"
+                    "DELETE FROM patient_category_count WHERE id IN (SELECT TOP (:batchSize) id"
+                            + " FROM patient_category_count"
                             + " WHERE facility_id = :facilityId AND report_id = :reportId)"),
             // A result can have any number of findings, so findings are deleted in batches of their own first.
             // Rubric results are matched on the report id alone. The REST endpoint can save one with a report id
@@ -90,16 +91,18 @@ public class ReportResultsDeletionService {
                             + " FROM legacy_shadow_result WHERE facility_id = :facilityId AND report_id = :reportId)"),
             new Step("shadow_comparison_result",
                     "DELETE FROM shadow_comparison_result WHERE id IN (SELECT TOP (:batchSize) id"
-                            + " FROM shadow_comparison_result WHERE facility_id = :facilityId AND report_id = :reportId)"));
+                            + " FROM shadow_comparison_result"
+                            + " WHERE facility_id = :facilityId AND report_id = :reportId)"));
 
     // The status row goes last: while it exists the report still reads as one whose counts were written.
     private static final List<Step> STORED_COUNTS = List.of(
             new Step("report_category_count",
-                    "DELETE FROM report_category_count WHERE id IN (SELECT TOP (:batchSize) id FROM report_category_count"
-                            + " WHERE facility_id = :facilityId AND report_id = :reportId)"),
+                    "DELETE FROM report_category_count WHERE id IN (SELECT TOP (:batchSize) id"
+                            + " FROM report_category_count WHERE facility_id = :facilityId AND report_id = :reportId)"),
             new Step("report_category_count_status",
                     "DELETE FROM report_category_count_status WHERE id IN (SELECT TOP (:batchSize) id"
-                            + " FROM report_category_count_status WHERE facility_id = :facilityId AND report_id = :reportId)"));
+                            + " FROM report_category_count_status"
+                            + " WHERE facility_id = :facilityId AND report_id = :reportId)"));
 
     private final NamedParameterJdbcTemplate jdbc;
     private final TransactionTemplate transactionTemplate;

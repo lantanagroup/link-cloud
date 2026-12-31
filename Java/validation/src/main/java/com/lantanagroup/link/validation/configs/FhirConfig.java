@@ -12,6 +12,7 @@ import com.lantanagroup.link.validation.services.ValidationService;
 import com.lantanagroup.link.validation.hapi.AnalysisCachingWorkerContext;
 import com.lantanagroup.link.validation.hapi.HapiFastPath;
 import com.lantanagroup.link.validation.hapi.HapiSpeedups;
+import com.lantanagroup.link.validation.services.execution.TestChecksRoutingExecutor;
 import com.lantanagroup.link.validation.services.execution.ThreadLocalFhirPath;
 import org.hl7.fhir.common.hapi.validation.support.CachingValidationSupport;
 import org.hl7.fhir.common.hapi.validation.support.SnapshotGeneratingValidationSupport;
@@ -76,7 +77,8 @@ public class FhirConfig {
     @Bean
     public IFhirPath fhirPath(FhirContext fhirContext,
                               ValidationSupportChain validationSupportChain,
-                              com.lantanagroup.link.validation.services.execution.BundleReferenceResolver bundleReferenceResolver) {
+                              com.lantanagroup.link.validation.services.execution.BundleReferenceResolver
+                                      bundleReferenceResolver) {
         // Must happen before ThreadLocalFhirPath is constructed: its constructor eagerly builds one
         // engine via fhirContext.newFhirPath(), which reads whatever validation support is attached
         // to fhirContext at that moment. Without this, memberOf() and other terminology-aware FHIRPath
@@ -107,7 +109,9 @@ public class FhirConfig {
         );
 
         ValidationService.loadTerminologyValidationSupport(fhirContext, linkConfig, chain, validationCacheService);
-        logger.info("Rubric-engine validation support chain composed to match legacy: DefaultProfile -> Artifacts(IG packages) -> SnapshotGenerating -> [RemoteTerminology] -> CommonCodeSystems -> InMemoryTerminology");
+        logger.info("Rubric-engine validation support chain composed to match legacy: DefaultProfile "
+                + "-> Artifacts(IG packages) -> SnapshotGenerating -> [RemoteTerminology] -> CommonCodeSystems "
+                + "-> InMemoryTerminology");
         return chain;
     }
 
@@ -191,38 +195,56 @@ public class FhirConfig {
      * pool, which has one thread fewer than the CPU count (a single thread on a 2-vCPU pod) and is shared with every
      * parallel stream in the process, while these tasks block on remote terminology calls. The callers are
      * check-pool threads, never threads of this pool, so a validation waiting on its entries cannot deadlock it.
+     * A validation $test-checks asks for uses {@link #testChecksExecutor} instead.
      */
     @Bean(name = "conformanceValidationExecutor", destroyMethod = "shutdown")
     public ExecutorService conformanceValidationExecutor(
             @Value("${vaas.checks.conformance-parallelism:4}") int conformanceParallelism,
-            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups) {
-        int parallelism = Math.max(1, conformanceParallelism);
-        AtomicInteger threadIndex = new AtomicInteger();
-        logger.info("Rubric conformance validation runs on {} dedicated thread(s)", parallelism);
+            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups,
+            @Qualifier("testChecksExecutor") ExecutorService testChecksExecutor) {
+        logger.info("Rubric conformance validation runs on {} dedicated thread(s)",
+                Math.max(1, conformanceParallelism));
         logHapiSpeedups(hapiSpeedups);
-        return Executors.newFixedThreadPool(parallelism, runnable -> {
-            // Only these threads use the speed-ups, so the legacy engine keeps HAPI's own behaviour.
+        // Only these threads and those of $test-checks use the speed-ups, so the legacy engine keeps HAPI's own
+        // behaviour.
+        return new TestChecksRoutingExecutor(
+                daemonPool(conformanceParallelism, "rubric-conformance-", hapiSpeedups), testChecksExecutor);
+    }
+
+    /**
+     * Threads the TERMINOLOGY and VALUESET checks look codes up on. Not shared with the conformance validation, whose
+     * entries can keep every thread of its pool busy for seconds. A lookup $test-checks asks for uses
+     * {@link #testChecksExecutor} instead.
+     */
+    @Bean(name = "terminologyLookupExecutor", destroyMethod = "shutdown")
+    public ExecutorService terminologyLookupExecutor(
+            @Value("${vaas.checks.terminology-parallelism:4}") int terminologyParallelism,
+            @Qualifier("testChecksExecutor") ExecutorService testChecksExecutor) {
+        return new TestChecksRoutingExecutor(
+                daemonPool(terminologyParallelism, "rubric-terminology-", false), testChecksExecutor);
+    }
+
+    /**
+     * Threads $test-checks validates a bundle's entries and looks codes up on, all its tests together, so that none
+     * of them takes a thread the Kafka pipeline's evaluations use. One pool serves both: a lookup never waits for a
+     * thread of it, as the calling thread does the lookups itself when none is free (CodeLookupWarmer).
+     */
+    @Bean(name = "testChecksExecutor", destroyMethod = "shutdown")
+    public ExecutorService testChecksExecutor(
+            @Value("${link.rubric.test-checks.parallelism:2}") int testChecksParallelism,
+            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups) {
+        return daemonPool(testChecksParallelism, "rubric-test-checks-work-", hapiSpeedups);
+    }
+
+    private static ExecutorService daemonPool(int threads, String namePrefix, boolean hapiSpeedups) {
+        AtomicInteger threadIndex = new AtomicInteger();
+        return Executors.newFixedThreadPool(Math.max(1, threads), runnable -> {
             Thread thread = new Thread(() -> {
                 if (hapiSpeedups) {
                     HapiFastPath.enableOnThisThread();
                 }
                 runnable.run();
-            }, "rubric-conformance-" + threadIndex.incrementAndGet());
-            thread.setDaemon(true);
-            return thread;
-        });
-    }
-
-    /**
-     * Threads the TERMINOLOGY and VALUESET checks look codes up on. Not shared with the conformance validation, whose
-     * entries can keep every thread of its pool busy for seconds.
-     */
-    @Bean(name = "terminologyLookupExecutor", destroyMethod = "shutdown")
-    public ExecutorService terminologyLookupExecutor(
-            @Value("${vaas.checks.terminology-parallelism:4}") int terminologyParallelism) {
-        AtomicInteger threadIndex = new AtomicInteger();
-        return Executors.newFixedThreadPool(Math.max(1, terminologyParallelism), runnable -> {
-            Thread thread = new Thread(runnable, "rubric-terminology-" + threadIndex.incrementAndGet());
+            }, namePrefix + threadIndex.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         });

@@ -20,7 +20,8 @@ public class ResultCsvExportService {
     }
 
     public Long upperBound(String facilityId, String reportId) {
-        return jdbc.queryForObject("SELECT MAX(id) FROM result WHERE facility_id = ? AND report_id = ?", Long.class, facilityId, reportId);
+        return jdbc.queryForObject("SELECT MAX(id) FROM result WHERE facility_id = ? AND report_id = ?", Long.class,
+                facilityId, reportId);
     }
 
     public void write(String facilityId, String reportId, Long upperBound, Writer writer) throws IOException {
@@ -50,7 +51,9 @@ public class ResultCsvExportService {
                               AND cc.report_id = r.report_id AND cc.category_id = r.check_id
                         ORDER BY r.id, c.id
                         """, (RowCallbackHandler) row -> {
-                    if (Thread.currentThread().isInterrupted()) throw new UncheckedIOException(new IOException("Export interrupted"));
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new UncheckedIOException(new IOException("Export interrupted"));
+                    }
                     try {
                         for (int column = 1; column <= COLUMN_COUNT; column++) {
                             if (column > 1) batch.write(',');

@@ -103,7 +103,8 @@ public class RubricExecutionService {
      * parsed again. The resource is read, not changed.
      */
     public ValidationResultEnvelope evaluate(
-            String rubricId, String semver, SubjectDto subject, IBaseResource resource, boolean persist, String correlationId) {
+            String rubricId, String semver, SubjectDto subject, IBaseResource resource, boolean persist,
+            String correlationId) {
         OffsetDateTime requestedAt = DateTimeUtils.now();
         return evaluate(rubricId, semver, subject, null, resource, null, persist, correlationId, requestedAt);
     }
@@ -125,7 +126,8 @@ public class RubricExecutionService {
         RubricVersionResolver.ResolvedRubric resolved = versionResolver.resolve(rubricId, semver, persist);
         RubricVersion version = resolved.version();
         List<RubricCheck> checks = resolved.checks();
-        log.debug("Resolved rubric {} v{} ({})", version.getRubricId(), version.getSemver(), version.getRubricVersionId());
+        log.debug("Resolved rubric {} v{} ({})", version.getRubricId(), version.getSemver(),
+                version.getRubricVersionId());
 
         ExecutionContext ctx = newContext(subject, requestContext, resource, rawPayload, correlationId, requestedAt);
 
@@ -156,7 +158,8 @@ public class RubricExecutionService {
             }
             // the one INFO line per evaluation; each check's own summary is DEBUG, as there are about a
             // hundred of them per patient
-            log.info("Rubric {} v{} evaluated for facility {} patient {} report {}: {}, {} check(s), {} finding(s), in {} ms",
+            log.info("Rubric {} v{} evaluated for facility {} patient {} report {}: {}, {} check(s), "
+                            + "{} finding(s), in {} ms",
                     LogUtils.sanitize(version.getRubricId()), LogUtils.sanitize(version.getSemver()),
                     LogUtils.sanitize(subject != null ? subject.getFacilityId() : null),
                     LogUtils.sanitize(subject != null ? subject.getPatientId() : null),
@@ -188,7 +191,9 @@ public class RubricExecutionService {
                     .dimension(run.check().getDimension())
                     .status(run.status())
                     // weight and executionError are only used by numeric scoring
-                    .weight(run.check().getWeight() != null ? run.check().getWeight() : NumericScoreAggregator.DEFAULT_WEIGHT)
+                    .weight(run.check().getWeight() != null
+                            ? run.check().getWeight()
+                            : NumericScoreAggregator.DEFAULT_WEIGHT)
                     .executionError(run.findings().stream()
                             .anyMatch(f -> CHECK_EXECUTION_ERROR.equals(f.raw().getCode())))
                     .build());

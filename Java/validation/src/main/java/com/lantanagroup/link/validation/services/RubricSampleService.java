@@ -115,7 +115,8 @@ public class RubricSampleService {
     RubricSampleService(ObjectMapper objectMapper, String samplePath, long maxBytes, Resource bundled) {
         if (maxBytes <= 0) {
             // a limit of zero or less would refuse every sample; that is a mistake in the setting, not a choice
-            throw new IllegalArgumentException("link.rubric.sample-max-bytes must be greater than 0, but is " + maxBytes);
+            throw new IllegalArgumentException("link.rubric.sample-max-bytes must be greater than 0, but is "
+                    + maxBytes);
         }
         this.maxBytes = maxBytes;
         this.loaded = load(objectMapper, samplePath, bundled);
@@ -193,8 +194,9 @@ public class RubricSampleService {
     }
 
     private Loaded oversized(String source, long size) {
-        logger.warn("Rubric sample from {} is {} bytes, more than the limit of {} bytes (link.rubric.sample-max-bytes); "
-                + "the sample endpoint will refuse to send it", LogUtils.sanitize(source), size, maxBytes);
+        logger.warn("Rubric sample from {} is {} bytes, more than the limit of {} bytes "
+                + "(link.rubric.sample-max-bytes); the sample endpoint will refuse to send it",
+                LogUtils.sanitize(source), size, maxBytes);
         return Loaded.oversized(size);
     }
 

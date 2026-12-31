@@ -15,7 +15,6 @@ import com.lantanagroup.link.validation.repositories.RubricRepository;
 import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
 import com.lantanagroup.link.validation.services.ApplicableContextValidator;
 import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
-import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.ScoringPolicyValidator;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import jakarta.persistence.EntityManager;

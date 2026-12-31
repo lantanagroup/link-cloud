@@ -191,6 +191,10 @@ link:
     # Also the largest request POST $test-checks takes, as it can carry a FHIR resource of its own to test against;
     # every other rubric route keeps max-payload-bytes.
     sample-max-bytes: 10485760
+    test-checks:
+      # Threads POST $test-checks validates a bundle's entries and looks codes up on, shared by the tests running at
+      # once. Its own pool, so trying checks never takes a thread from the reporting pipeline.
+      parallelism: 4
     dry-run:
       required-for-publish: true
   validation-result-ignore-rules:

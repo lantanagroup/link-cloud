@@ -24,6 +24,7 @@ import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.models.ScoringPolicyDto;
 import com.lantanagroup.link.validation.services.execution.CheckRun;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
+import com.lantanagroup.link.validation.services.execution.TestChecksRoutingExecutor;
 import com.lantanagroup.link.validation.exceptions.RubricCheckTestBusyException;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -55,8 +56,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * <p>The checks are held to the same rules as the checks of a rubric ({@link RubricDefinitionValidator#validateChecks})
  * and run by the same code as every evaluation ({@link RubricExecutionService#runChecks}), category override
  * included, so a check does here what it would do in a rubric. The checks that ran are then scored with the scoring
- * policy sent, as an evaluation scores a rubric's ({@link ResultEnvelopeAssembler#score}). Each check's outcome comes from the status scoring
- * gives it, except that a check that failed while running is an error.
+ * policy sent, as an evaluation scores a rubric's ({@link ResultEnvelopeAssembler#score}). Each check's outcome comes
+ * from the status scoring gives it, except that a check that failed while running is an error.
  *
  * <p>A VALUESET check in combinator mode runs its child checks itself and reports one combined result. To show each
  * child's own result, the children are also run one by one, every child, including those the combined check did
@@ -81,7 +82,9 @@ public class RubricCheckTestService {
     private final ResultEnvelopeAssembler envelopeAssembler;
     private final ObjectMapper objectMapper;
     // Tests of checks run here and nowhere else: never on the request thread, never on the check pool the Kafka
-    // pipeline uses. No queue: when every thread is busy a test is refused at once (503) rather than waiting.
+    // pipeline uses. Its threads are marked, so the work a check spreads over more threads stays off the pipeline's
+    // pools too (TestChecksRoutingExecutor). No queue: when every thread is busy a test is refused at once (503)
+    // rather than waiting.
     private final ThreadPoolExecutor testPool;
     private final long timeoutSeconds;
 
@@ -128,7 +131,10 @@ public class RubricCheckTestService {
         AtomicInteger threadNumber = new AtomicInteger();
         this.testPool = new ThreadPoolExecutor(maxConcurrent, maxConcurrent, 0L, TimeUnit.MILLISECONDS,
                 new SynchronousQueue<>(), runnable -> {
-                    Thread thread = new Thread(runnable, "rubric-test-checks-" + threadNumber.incrementAndGet());
+                    Thread thread = new Thread(() -> {
+                        TestChecksRoutingExecutor.markTestChecksThread();
+                        runnable.run();
+                    }, "rubric-test-checks-" + threadNumber.incrementAndGet());
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());

@@ -52,25 +52,31 @@ public class RubricVersionResolver {
     }
 
     public ResolvedRubric resolve(String rubricId, String semver, boolean publishedOnly) {
-        if (semver != null && !semver.isBlank()) {
-            // "01.2.0" and "1.2.0" are the same registered version — canonicalize here too so the
-            // 404/409 messages below echo the canonical form (the cache normalizes the key itself)
-            semver = Semver.normalize(semver);
-            RubricVersionSnapshot snapshot = cacheService.getVersion(rubricId, semver);
-            if (snapshot == null) {
-                throw new RubricVersionNotFoundException(rubricId, semver);
-            }
-            if (publishedOnly && snapshot.getStatus() != RubricVersionStatus.PUBLISHED) {
-                // Fetch first so a non-PUBLISHED version returns 409 instead of a misleading 404.
-                throw new RubricLifecycleException(rubricId, semver, snapshot.getStatus(), "evaluate");
-            }
-            return resolved(snapshot);
-        }
+        // no semver requested → newest PUBLISHED version
+        return semver == null || semver.isBlank()
+                ? resolveLatest(rubricId)
+                : resolveVersion(rubricId, semver, publishedOnly);
+    }
 
-        // no semver requested → newest PUBLISHED version, via the cached latest pointer
+    private ResolvedRubric resolveVersion(String rubricId, String requestedSemver, boolean publishedOnly) {
+        // "01.2.0" and "1.2.0" are the same registered version — canonicalize here too so the
+        // 404/409 messages below echo the canonical form (the cache normalizes the key itself)
+        String semver = Semver.normalize(requestedSemver);
+        RubricVersionSnapshot snapshot = cacheService.getVersion(rubricId, semver);
+        if (snapshot == null) {
+            throw new RubricVersionNotFoundException(rubricId, semver);
+        }
+        if (publishedOnly && !isPublished(snapshot)) {
+            // Fetch first so a non-PUBLISHED version returns 409 instead of a misleading 404.
+            throw new RubricLifecycleException(rubricId, semver, snapshot.getStatus(), "evaluate");
+        }
+        return resolved(snapshot);
+    }
+
+    private ResolvedRubric resolveLatest(String rubricId) {
         String latest = cacheService.getLatestPublishedSemver(rubricId);
-        RubricVersionSnapshot snapshot = (latest == null) ? null : cacheService.getVersion(rubricId, latest);
-        if (snapshot == null || snapshot.getStatus() != RubricVersionStatus.PUBLISHED) {
+        RubricVersionSnapshot snapshot = versionOrNull(rubricId, latest);
+        if (!isPublished(snapshot)) {
             // stale cache (swallowed evict, or a race with retire/publish) — drop it and
             // recompute from the DB. Latest must never serve a retired version.
             if (snapshot != null) {
@@ -78,13 +84,20 @@ public class RubricVersionResolver {
             } else {
                 cacheService.evictLatestPointer(rubricId);
             }
-            latest = cacheService.getLatestPublishedSemver(rubricId);
-            snapshot = (latest == null) ? null : cacheService.getVersion(rubricId, latest);
+            snapshot = versionOrNull(rubricId, cacheService.getLatestPublishedSemver(rubricId));
         }
-        if (snapshot == null || snapshot.getStatus() != RubricVersionStatus.PUBLISHED) {
+        if (!isPublished(snapshot)) {
             // same invariant as before caching: this branch only ever returns PUBLISHED
             throw new RubricVersionNotFoundException(rubricId, "latest-published");
         }
         return resolved(snapshot);
+    }
+
+    private RubricVersionSnapshot versionOrNull(String rubricId, String semver) {
+        return semver == null ? null : cacheService.getVersion(rubricId, semver);
+    }
+
+    private static boolean isPublished(RubricVersionSnapshot snapshot) {
+        return snapshot != null && snapshot.getStatus() == RubricVersionStatus.PUBLISHED;
     }
 }

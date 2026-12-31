@@ -779,7 +779,7 @@ class RubricManagementRepositoriesJpaTest {
         persistEvent("piqi.core", RubricLifecycleAction.REGISTERED);
         persistEvent("other", RubricLifecycleAction.REGISTERED);
 
-        // the order RubricRegistryService.deleteDraft uses; any other violates a foreign key
+        // the order RubricLifecycleService.deleteDraft uses; any other violates a foreign key
         checkRepository.deleteByRubricVersionId(draft.getRubricVersionId());
         versionRepository.deleteIfStatus(draft.getRubricVersionId(), RubricVersionStatus.DRAFT);
         assertThat(lifecycleEventRepository.deleteByRubricId("piqi.core")).isEqualTo(1);
