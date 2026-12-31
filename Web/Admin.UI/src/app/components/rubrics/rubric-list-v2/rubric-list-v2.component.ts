@@ -3,6 +3,7 @@ import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEnca
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { MatTooltip } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, of, Subscription, switchMap, timer } from 'rxjs';
 
@@ -178,7 +179,7 @@ export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
 @Component({
   selector: 'app-rubric-list-v2',
   imports: [
-    ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
+    ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent, MatTooltip,
     NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent, StatusBadgeComponent
   ],
   templateUrl: './rubric-list-v2.component.html',
@@ -199,6 +200,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   protected readonly text = RUBRIC_V2_TEXT.list;
   protected readonly alertText = RUBRIC_V2_TEXT.settingsAlert;
   protected readonly none = RUBRIC_V2_TEXT.none;
+  protected readonly noDescription = RUBRIC_V2_TEXT.noDescription;
   listColumns: ListColumn[] = [];
   defaultColumns: string[] = [];
   /** The always-shown column that leads each row (the rubric) and the one that ends it (its actions), as the service lists them. */

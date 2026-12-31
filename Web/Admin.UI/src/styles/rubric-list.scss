@@ -95,6 +95,7 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 
 .rubric-list__container { max-width: 1480px; margin: 0 auto; padding: 0 32px; }
 
+.rubric-list .rubric-list__heading { margin: 0 0 14px; font-family: $heading-font; font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }
 .rubric-list__head { display: flex; align-items: stretch; gap: 12px; margin-bottom: 14px; }
 .rubric-list__kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .rubric-list__actions { flex: none; display: flex; align-items: center; gap: 8px; }
@@ -182,6 +183,8 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
   display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid $tint-line; background: $tint;
   font-size: 12px; font-weight: 600; line-height: 1.5; color: $primary-dark;
 }
+// a version's description on hover: up to 600 characters over several lines
+.rubric-list__tooltip.mat-mdc-tooltip .mat-mdc-tooltip-surface { max-width: 360px; white-space: pre-line; text-align: left; }
 .rubric-list__versions-toggle {
   margin-left: 8px; padding: 0; border: none; background: none; color: $primary; font-size: 13.5px; font-weight: 600;
   text-decoration: underline; text-underline-offset: 2px;
@@ -297,7 +300,7 @@ a.rubric-list__row-main {
 
 .new-rubric-panel__field {
   margin-bottom: 14px;
-  label { display: block; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; color: $ink-soft; }
+  label, .new-rubric-panel__label { display: block; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; color: $ink-soft; }
 }
 .new-rubric-panel__error { margin-top: 3px; font-size: 12.5px; font-weight: 600; color: $error; }
 
@@ -318,6 +321,7 @@ a.rubric-list__row-main {
   padding-right: 32px; appearance: none; cursor: pointer;
   background: $panel url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6e85' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
 }
+.new-rubric-panel__description { margin: 0; font-size: 15px; color: $ink-soft; white-space: pre-line; overflow-wrap: anywhere; }
 .new-rubric-panel__hint { margin-top: 4px; font-size: 12.5px; color: $ink-mute; }
 // the rubric list under "Rubric to copy" (mat-autocomplete, drawn in the overlay): looks like the filter and ⋯ menus
 .new-rubric-panel__sources.mat-mdc-autocomplete-panel {
