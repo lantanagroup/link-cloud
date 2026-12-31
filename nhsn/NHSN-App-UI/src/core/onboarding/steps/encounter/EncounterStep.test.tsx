@@ -304,6 +304,36 @@ describe('EncounterStep', () => {
     expect(screen.queryByText('Code system already added')).toBeNull();
   });
 
+  it('shows no error on a new row, even after Show me, until a field in it is left', async () => {
+    const user = userEvent.setup();
+    renderStep({codeSystems: [SYSTEM], mappings: [{system: SYSTEM, code: 'IP'}]});
+    const codes = () => screen.getAllByRole('textbox', {name: /^Encounter\.type code, mapping/}) as HTMLInputElement[];
+    const invalidRows = () => document.querySelectorAll('tbody tr.nhsn-link__ds-table-row--invalid');
+
+    await user.click(screen.getByRole('button', {name: 'Show me'}));
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+    await waitFor(() => expect(document.activeElement).toBe(codes()[1]));
+
+    expect(invalidRows()).toHaveLength(1);
+    expect(screen.queryByText('Enter the Encounter.type code.')).toBeNull();
+    await user.tab();
+
+    expect(screen.getByText('Enter the Encounter.type code.')).toBeTruthy();
+    expect(invalidRows()).toHaveLength(2);
+  });
+
+  it('shows no error on a new row where a removed row was visited', async () => {
+    const user = userEvent.setup();
+    renderStep({...READY, mappings: [...READY.mappings!, {system: SYSTEM, code: 'OP'}]});
+
+    await user.click(screen.getByRole('combobox', {name: /CPT or SNOMED code, mapping 2/}));
+    await user.tab();
+    await user.click(screen.getByRole('button', {name: 'Remove mapping 2'}));
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+
+    expect(screen.queryByText(/Missing CPT or SNOMED code/)).toBeNull();
+  });
+
   it('opens the reference table, browse only', async () => {
     const user = userEvent.setup();
     renderStep(READY);

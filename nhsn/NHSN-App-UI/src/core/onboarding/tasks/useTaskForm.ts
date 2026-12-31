@@ -76,6 +76,7 @@ export interface TaskForm<K extends AutoSavedTaskKey> {
   leave: () => Promise<boolean>;
   showIssues: () => void;
   keepShownErrors: () => void;
+  forget: (path: string) => void;
   /** Back to the last saved values. */
   discard: () => void;
 }
@@ -232,6 +233,13 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     setAttempted(false);
   });
 
+  const forget = useStableCallback((path: string) => {
+    setShown(previous => ({
+      ...previous,
+      touched: previous.touched.filter(visited => visited !== path && !visited.startsWith(`${path}.`))
+    }));
+  });
+
   const discard = useStableCallback(() => {
     setValues(autosave.discard());
     setShown(NOTHING_SHOWN);
@@ -254,6 +262,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     leave,
     showIssues,
     keepShownErrors,
+    forget,
     discard
   };
 }
