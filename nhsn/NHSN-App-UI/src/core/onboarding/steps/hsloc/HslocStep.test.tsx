@@ -81,7 +81,7 @@ describe('HslocStep', () => {
     expect(
       (
         screen.getByRole('textbox', {
-          name: 'Your (local) Code, mapping 1'
+          name: 'Your Code, mapping 1'
         }) as HTMLInputElement
       ).value
     ).toBe('W1');
@@ -104,7 +104,7 @@ describe('HslocStep', () => {
   it('heads the table with the worksheet columns and Remove', () => {
     renderStep([mapping(1)]);
     const headers = screen.getAllByRole('columnheader').map(header => header.textContent?.trim());
-    expect(headers).toEqual(['Your (local) Code', 'Location.identifier system', 'Location.identifier value', 'HSLOC Code', 'Remove']);
+    expect(headers).toEqual(['Your Code', 'Location.identifier system', 'Location.identifier value', 'HSLOC Code', 'Remove']);
   });
 
   it('pages the mappings with the design pager and adds a row on the last page', async () => {
@@ -121,17 +121,17 @@ describe('HslocStep', () => {
     expect(
       (
         screen.getByRole('textbox', {
-          name: `Your (local) Code, mapping ${MAPPING_TABLE_PAGE_SIZE + 1}`
+          name: `Your Code, mapping ${MAPPING_TABLE_PAGE_SIZE + 1}`
         }) as HTMLInputElement
       ).value
     ).toBe(`W${MAPPING_TABLE_PAGE_SIZE + 1}`);
-    expect(screen.queryByRole('textbox', {name: 'Your (local) Code, mapping 1'})).toBeNull();
+    expect(screen.queryByRole('textbox', {name: 'Your Code, mapping 1'})).toBeNull();
 
     await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
     expect(
       (
         screen.getByRole('textbox', {
-          name: `Your (local) Code, mapping ${MAPPING_TABLE_PAGE_SIZE + 3}`
+          name: `Your Code, mapping ${MAPPING_TABLE_PAGE_SIZE + 3}`
         }) as HTMLInputElement
       ).value
     ).toBe('');
@@ -141,11 +141,11 @@ describe('HslocStep', () => {
     const user = userEvent.setup();
     renderStep([]);
 
-    expect(screen.queryByRole('textbox', {name: 'Your (local) Code, mapping 1'})).toBeNull();
+    expect(screen.queryByRole('textbox', {name: 'Your Code, mapping 1'})).toBeNull();
     expect(screen.getByText('No mappings yet. Select Add Mapping to start.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
-    await user.type(screen.getByRole('textbox', {name: 'Your (local) Code, mapping 1'}), '3W');
+    await user.type(screen.getByRole('textbox', {name: 'Your Code, mapping 1'}), '3W');
 
     expect(screen.queryByRole('button', {name: 'Remove mapping 1 (3W)'})).toBeNull();
   });
@@ -327,7 +327,7 @@ describe('HslocStep', () => {
     await user.click(await screen.findByRole('button', {name: 'Undo'}));
 
     expect(
-      [1, 2, 3].map(n => (screen.getByRole('textbox', {name: `Your (local) Code, mapping ${n}`}) as HTMLInputElement).value)
+      [1, 2, 3].map(n => (screen.getByRole('textbox', {name: `Your Code, mapping ${n}`}) as HTMLInputElement).value)
     ).toEqual(['W1', 'W2', 'W3']);
   });
 
@@ -338,7 +338,7 @@ describe('HslocStep', () => {
     await user.click(screen.getByRole('button', {name: 'Remove mapping 1 (W1)'}));
     await user.click(await screen.findByRole('button', {name: 'Undo'}));
 
-    expect((screen.getByRole('textbox', {name: 'Your (local) Code, mapping 1'}) as HTMLInputElement).value).toBe('W1');
+    expect((screen.getByRole('textbox', {name: 'Your Code, mapping 1'}) as HTMLInputElement).value).toBe('W1');
   });
 
   it('removes a row', async () => {
@@ -350,11 +350,11 @@ describe('HslocStep', () => {
     expect(
       (
         screen.getByRole('textbox', {
-          name: 'Your (local) Code, mapping 1'
+          name: 'Your Code, mapping 1'
         }) as HTMLInputElement
       ).value
     ).toBe('W2');
-    expect(screen.queryByRole('textbox', {name: 'Your (local) Code, mapping 2'})).toBeNull();
+    expect(screen.queryByRole('textbox', {name: 'Your Code, mapping 2'})).toBeNull();
   });
 
   it('goes back to the server task from the footer', async () => {
