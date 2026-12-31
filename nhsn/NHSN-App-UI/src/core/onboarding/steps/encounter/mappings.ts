@@ -57,7 +57,7 @@ export function groupsOf(values: EncounterTaskValues): EncounterGroup[] {
   return groups;
 }
 
-/** The groups, and a copy of the rows with each one's owner written on it. */
+/** Fixes each row's owner before a change, since matching by address afterwards could move it. */
 function owned(values: EncounterTaskValues): {groups: EncounterGroup[]; mappings: EncounterTaskRow[]} {
   const groups = groupsOf(values);
   const mappings = [...(values.mappings ?? [])];

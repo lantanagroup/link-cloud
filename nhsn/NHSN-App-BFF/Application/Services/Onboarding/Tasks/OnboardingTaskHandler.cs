@@ -78,7 +78,7 @@ public abstract class OnboardingTaskHandler<TValues> : IOnboardingTaskHandler
     protected static IReadOnlyList<string> CanonicalSet(IEnumerable<string?>? values) =>
         DistinctInOrder(values).Order(StringComparer.Ordinal).ToList();
 
-    // Trimmed and distinct (ignoring case), each where it first appears - for lists the screen shows in order.
+    // For lists the screen shows in the order entered, so sorting would move them.
     protected static IReadOnlyList<string> DistinctInOrder(IEnumerable<string?>? values) =>
         (values ?? [])
             .Select(value => value?.Trim())
