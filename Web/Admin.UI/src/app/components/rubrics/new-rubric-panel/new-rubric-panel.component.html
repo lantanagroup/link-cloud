@@ -24,7 +24,7 @@
         <label for="new-rubric-copy-version">{{ text.version }}</label>
         <select id="new-rubric-copy-version" class="new-rubric-panel__input" [disabled]="!copySource" [(ngModel)]="copyVersion">
           <option value="">{{ text.chooseVersion }}</option>
-          @for (version of copySource?.versions ?? []; track version) { <option [value]="version">v{{ version }}</option> }
+          @for (version of copySource?.versions ?? []; track version.semver) { <option [value]="version.semver">v{{ version.semver }}</option> }
         </select>
       </div>
       @if (copyError) { <div class="new-rubric-panel__error" role="alert">{{ copyError }}</div> }

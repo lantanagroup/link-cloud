@@ -30,7 +30,7 @@ function check(overrides: Partial<IRubricCheck> = {}): IRubricCheck {
 
 function definition(overrides: Partial<IRubricDefinition> = {}): IRubricDefinition {
   return {
-    id: 'piqi.core', semver: '1.0.0', title: 'PIQI Core', owner: 'lcg',
+    id: 'piqi.core', semver: '1.0.0', description: 'PIQI Core', owner: 'lcg',
     dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
     scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [check()], ...overrides
@@ -126,13 +126,13 @@ describe('rubric draft', () => {
   describe('cleanDefinition', () => {
     it('trims text and leaves out what is empty', () => {
       const cleaned = cleanDefinition(definition({
-        id: ' piqi.core ', semver: ' 1.0.0 ', title: '  ', owner: '',
+        id: ' piqi.core ', semver: ' 1.0.0 ', description: '  ', owner: '',
         applicableContext: { fhirResources: [], workflowTags: [' ', ''] }
       }));
 
       expect(cleaned.id).toBe('piqi.core');
       expect(cleaned.semver).toBe('1.0.0');
-      expect('title' in cleaned).toBeFalse();
+      expect('description' in cleaned).toBeFalse();
       expect('owner' in cleaned).toBeFalse();
       // the service refuses an empty list where it accepts none at all
       expect('applicableContext' in cleaned).toBeFalse();
@@ -220,7 +220,7 @@ describe('rubric draft', () => {
     });
 
     it('does not change the definition it was given', () => {
-      const original = definition({ title: '  spaced  ' });
+      const original = definition({ description: '  spaced  ' });
       const snapshot = cloneDefinition(original);
 
       cleanDefinition(original);
@@ -236,7 +236,7 @@ describe('rubric draft', () => {
       const normalized = normalizeDefinition(partial);
 
       expect(normalized).toEqual({
-        id: 'piqi.core', semver: '1.2.0', title: '', owner: '', dimensions: [], scoringPolicy: { type: '' }, checks: []
+        id: 'piqi.core', semver: '1.2.0', description: '', owner: '', dimensions: [], scoringPolicy: { type: '' }, checks: []
       });
       expect(() => findIssues(normalized)).not.toThrow();
       expect(() => cleanDefinition(normalized)).not.toThrow();
@@ -245,7 +245,7 @@ describe('rubric draft', () => {
 
     it('reads null the same as missing, down to the checks and what they combine', () => {
       const nulls = {
-        id: null, semver: null, title: null, owner: null, dimensions: null, scoringPolicy: null, applicableContext: null,
+        id: null, semver: null, description: null, owner: null, dimensions: null, scoringPolicy: null, applicableContext: null,
         checks: [
           null,
           { id: null, type: 'FHIR_CONFORMANCE', dimension: null, severityOverride: null, enabled: null, parameters: { profiles: null } },
@@ -288,7 +288,7 @@ describe('rubric draft', () => {
 
   describe('sameDefinition', () => {
     it('ignores differences that would not be saved', () => {
-      expect(sameDefinition(definition(), definition({ title: ' PIQI Core ', applicableContext: { fhirResources: [] } }))).toBeTrue();
+      expect(sameDefinition(definition(), definition({ description: ' PIQI Core ', applicableContext: { fhirResources: [] } }))).toBeTrue();
     });
 
     it('sees a changed setting, and a changed order of checks', () => {
@@ -378,11 +378,11 @@ describe('rubric draft', () => {
       expect(fields(definition({ semver: '01.0.0' }))).withContext('the service would strip the zero').toEqual(['|semver']);
     });
 
-    it('checks the lengths of the title and the owner against the service\'s limits', () => {
-      const limits = { titleMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings;
-      const long = definition({ title: 't'.repeat(601), owner: 'o'.repeat(129) });
-      expect(fields(long, limits)).toEqual(['|title', '|owner']);
-      expect(fields(definition({ title: 't'.repeat(600), owner: 'o'.repeat(128) }), limits)).toEqual([]);
+    it('checks the lengths of the description and the owner against the service\'s limits', () => {
+      const limits = { descriptionMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings;
+      const long = definition({ description: 't'.repeat(601), owner: 'o'.repeat(129) });
+      expect(fields(long, limits)).toEqual(['|description', '|owner']);
+      expect(fields(definition({ description: 't'.repeat(600), owner: 'o'.repeat(128) }), limits)).toEqual([]);
       expect(fields(long)).withContext('without settings the service judges the lengths on save').toEqual([]);
     });
 

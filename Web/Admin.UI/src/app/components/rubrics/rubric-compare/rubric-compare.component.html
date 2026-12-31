@@ -5,7 +5,7 @@
         Configuration &gt; <a routerLink="/rubrics">Validation Rubrics</a>
         &gt; <a [routerLink]="['/rubrics', rubricId]">{{ rubricId }}</a>
       </div>
-      <h2 class="rubric-banner-heading">Compare versions · {{ rubric?.title || rubricId }}</h2>
+      <h2 class="rubric-banner-heading">Compare versions · {{ rubric?.description || rubricId }}</h2>
     </div>
   </div>
 

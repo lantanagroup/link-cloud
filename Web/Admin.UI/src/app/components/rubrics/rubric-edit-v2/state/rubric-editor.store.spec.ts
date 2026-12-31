@@ -67,12 +67,12 @@ describe('RubricEditorStore', () => {
     tick(300);
     const loadId = store.loadId();
     store.importDefinition({
-      id: 'other', semver: '9.0.0', title: 'Imported', dimensions: ['COMPLETENESS'],
+      id: 'other', semver: '9.0.0', description: 'Imported', dimensions: ['COMPLETENESS'],
       scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' }, checks: []
     });
     expect(store.draft()?.id).toBe('piqi.patient');
     expect(store.draft()?.semver).toBe('1.2.0');
-    expect(store.draft()?.title).toBe('Imported');
+    expect(store.draft()?.description).toBe('Imported');
     expect(store.checks()).toEqual([]);
     expect(store.dirty()).toBeTrue();
     expect(store.loadId()).toBe(loadId + 1);
@@ -92,7 +92,7 @@ describe('RubricEditorStore', () => {
     expect(store.readOnly()).toBeTrue();
   }));
 
-  it('shows the rubric id as the heading, with or without a title', fakeAsync(() => {
+  it('shows the rubric id as the heading, with or without a description', fakeAsync(() => {
     store.load('piqi.labs', '0.1.0');
     tick(300);
     expect(store.heading()).toBe('piqi.labs');
@@ -123,7 +123,7 @@ describe('RubricEditorStore', () => {
     expect(store.canPublish()).toBeFalse();
     expect(store.dirty()).toBeFalse();
     const before = store.draft();
-    store.setDraft({ ...before!, title: 'Changed' });
+    store.setDraft({ ...before!, description: 'Changed' });
     expect(store.draft()).toBe(before);
 
     store.retrySettings();
@@ -187,19 +187,19 @@ describe('RubricEditorStore', () => {
     const saved = store.draft()!;
     expect(store.dirty()).toBeFalse();
 
-    store.setDraft({ ...saved, title: 'Patient basics' });
+    store.setDraft({ ...saved, description: 'Patient basics' });
     expect(store.dirty()).toBeTrue();
     expect(store.heading()).toBe('piqi.patient');
 
-    store.setDraft({ ...saved, title: 'Patient demographics' });
+    store.setDraft({ ...saved, description: 'Patient demographics' });
     expect(store.dirty()).toBeFalse();
   }));
 
   it('ignores edits to a published version', fakeAsync(() => {
     store.load('piqi.patient', '1.1.0');
     tick(300);
-    store.setDraft({ ...store.draft()!, title: 'Changed' });
-    expect(store.draft()!.title).toBe('Patient demographics');
+    store.setDraft({ ...store.draft()!, description: 'Changed' });
+    expect(store.draft()!.description).toBe('Patient demographics');
     expect(store.dirty()).toBeFalse();
   }));
 

@@ -102,7 +102,7 @@ test.describe('creating a rubric', () => {
     await expect(page.getByRole('heading', { name: 'New rubric' })).toBeVisible();
 
     await page.getByLabel('Rubric id').fill('lab.results');
-    await page.getByLabel('Title').fill('Lab results');
+    await page.getByLabel('Description').fill('Lab results');
     await page.getByLabel('Owner').fill('lcg');
     await page.getByLabel('Completeness').check();
 
@@ -129,7 +129,7 @@ test.describe('creating a rubric', () => {
     expect(saved[0].body).toEqual({
       id: 'lab.results',
       semver: '1.0.0',
-      title: 'Lab results',
+      description: 'Lab results',
       owner: 'lcg',
       dimensions: ['CONFORMANCE', 'COMPLETENESS'],
       scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
@@ -142,7 +142,7 @@ test.describe('creating a rubric', () => {
 
   test('a blank rubric is not saved: the problems are listed and nothing is sent', async ({ page, api }) => {
     await page.goto('/rubrics/-/new');
-    await page.getByLabel('Title').fill('Something'); // so there is something to save
+    await page.getByLabel('Description').fill('Something'); // so there is something to save
 
     await page.getByRole('button', { name: 'Save draft' }).click();
 
@@ -468,7 +468,7 @@ test.describe('leaving the editor', () => {
 
 test.describe('importing a rubric', () => {
   const YAML = 'id: lab.results\nsemver: 1.0.0\ndimensions:\n  - CONFORMANCE\n';
-  const imported = { ...publishedDefinition, id: 'lab.results', semver: '1.0.0', title: 'Lab results' };
+  const imported = { ...publishedDefinition, id: 'lab.results', semver: '1.0.0', description: 'Lab results' };
 
   test('pasted YAML is reviewed, then imported as a draft and opened', async ({ page, api }) => {
     const reviewed = capture(api, `POST ${RUBRICS}/$validate`, validationResult({ definition: imported, checksum: 'new', rubricExists: false }));

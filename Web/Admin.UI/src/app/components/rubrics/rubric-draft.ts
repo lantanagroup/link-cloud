@@ -132,7 +132,7 @@ export function newDefinition(): IRubricDefinition {
   return {
     id: '',
     semver: FIRST_SEMVER,
-    title: '',
+    description: '',
     owner: '',
     dimensions: ['CONFORMANCE'],
     scoringPolicy: { type: SCORING_TYPES.dimensionStatus, rollup: 'worst-of' },
@@ -159,7 +159,7 @@ export function normalizeDefinition(definition: IRubricDefinition): IRubricDefin
     ...(source as object),
     id: textOf(source.id),
     semver: textOf(source.semver),
-    title: textOf(source.title),
+    description: textOf(source.description),
     owner: textOf(source.owner),
     dimensions: listOf(source.dimensions).filter(isText) as RubricDimension[],
     scoringPolicy: { type: textOf(policy['type']) },
@@ -239,8 +239,8 @@ export function cleanDefinition(definition: IRubricDefinition): IRubricDefinitio
     scoringPolicy: { type: definition.scoringPolicy.type },
     checks: definition.checks.map((check, index) => cleanCheck(check, index + 1))
   };
-  if (definition.title?.trim()) {
-    cleaned.title = definition.title.trim();
+  if (definition.description?.trim()) {
+    cleaned.description = definition.description.trim();
   }
   if (definition.owner?.trim()) {
     cleaned.owner = definition.owner.trim();
@@ -576,10 +576,10 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
   }
 
   // the service's limits, from its settings; without them the service judges the lengths on save
-  const maxTitle = settings?.titleMaxLength;
+  const maxDescription = settings?.descriptionMaxLength;
   const maxOwner = settings?.ownerMaxLength;
-  if (maxTitle && (definition.title?.trim().length ?? 0) > maxTitle) {
-    issues.push(issue('title', text.tooLong(maxTitle), 'title'));
+  if (maxDescription && (definition.description?.trim().length ?? 0) > maxDescription) {
+    issues.push(issue('description', text.tooLong(maxDescription), 'description'));
   }
   if (maxOwner && (definition.owner?.trim().length ?? 0) > maxOwner) {
     issues.push(issue('owner', text.tooLong(maxOwner), 'owner'));
@@ -829,7 +829,7 @@ function findParameterIssues(
 // ------------------------------------------------------------------------------------------------
 // The service's own problems
 
-const DETAIL_FIELDS = ['id', 'semver', 'title', 'owner', 'dimensions'];
+const DETAIL_FIELDS = ['id', 'semver', 'description', 'owner', 'dimensions'];
 /** The code some of the service's errors start with, such as `NUMERIC_FIELD_NOT_ALLOWED: `. */
 export const SERVICE_ERROR_CODE = /^[A-Z][A-Z0-9_]+: /;
 

@@ -613,7 +613,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     const semvers = (rubric.versions ?? []).map(existing => existing.semver);
     const created = await firstValueFrom(openNewVersion(this.dialog, {
       rubricId: rubric.rubricId,
-      // named by its id, as the editor names it: the title is a description, up to 600 characters over several lines
+      // named by its id, as the editor names it: a description runs up to 600 characters over several lines
       name: rubric.rubricId,
       fromSemver: version.semver,
       suggestedSemver: nextVersion(semvers.length ? semvers : [version.semver]),

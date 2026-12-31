@@ -8,7 +8,7 @@ import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants'
 export type SaveConflictChoice = 'reload' | 'overwrite' | 'cancel';
 
 export interface SaveConflictData {
-  /** The rubric's title, or its id when it has none. */
+  /** The rubric's description, or its id when it has none. */
   name: string;
   semver: string;
 }

@@ -118,7 +118,7 @@ export class NewRubricPanelComponent {
   /** Picks the rubric to copy, and its only version when it has just one. */
   chooseSource(source: IRubricCopySource | null): void {
     this.copySource = source;
-    this.copyVersion = source?.versions.length === 1 ? source.versions[0] : '';
+    this.copyVersion = source?.versions.length === 1 ? source.versions[0].semver : '';
   }
 
   /** Loads the chosen version and opens it, unsaved, in the new-rubric editor with the id left blank to fill in. */

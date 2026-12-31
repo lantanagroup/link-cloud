@@ -15,7 +15,7 @@
       <div class="rubric-list-filter rubric-list-filter--search">
         <label for="rubricSearch">Search</label>
         <input id="rubricSearch" type="search" [(ngModel)]="search" (input)="onSearchTyped()"
-          (keydown.enter)="applyFilters()" placeholder="Id, title or owner" autocomplete="off">
+          (keydown.enter)="applyFilters()" placeholder="Id, description or owner" autocomplete="off">
       </div>
       <div class="rubric-list-filter">
         <label for="rubricStatusFilter">Status</label>
@@ -73,7 +73,7 @@
             <th mat-header-cell *matHeaderCellDef mat-sort-header>Rubric</th>
             <td mat-cell *matCellDef="let row">
               <a class="rubric-link" [routerLink]="['/rubrics', row.rubric.rubricId]">
-                {{ row.rubric.title || row.rubric.rubricId }}
+                {{ row.rubric.description || row.rubric.rubricId }}
               </a>
               <div class="rubric-mono rubric-muted">{{ row.rubric.rubricId }}</div>
               @if (row.pipelineUse) {

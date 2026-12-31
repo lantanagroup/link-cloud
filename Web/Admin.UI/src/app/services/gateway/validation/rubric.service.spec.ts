@@ -146,10 +146,10 @@ describe('RubricService', () => {
 
     service.searchCopySources(' test ').subscribe(result => received = result);
     http.expectOne(`${BASE}/$search-rubric-ids?search=test&page=0&size=20`).flush(envelope({
-      content: [{ rubricId: 'test-test', versions: ['1.0.0'] }], page: 0, size: 20, totalElements: 1, totalPages: 1
+      content: [{ rubricId: 'test-test', versions: [{ semver: '1.0.0', description: 'Test' }] }], page: 0, size: 20, totalElements: 1, totalPages: 1
     }));
 
-    expect(received).toEqual([{ rubricId: 'test-test', versions: ['1.0.0'] }]);
+    expect(received).toEqual([{ rubricId: 'test-test', versions: [{ semver: '1.0.0', description: 'Test' }] }]);
   });
 
   describe('getSettings', () => {

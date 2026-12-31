@@ -8,7 +8,7 @@ import { defaultComparison, RubricCompareComponent } from './rubric-compare.comp
 
 const rubric: IRubricDetail = {
   rubricId: 'piqi.core',
-  title: 'PIQI Core',
+  description: 'PIQI Core',
   latestPublishedSemver: '1.1.0',
   versions: [
     { rubricVersionId: 3, rubricId: 'piqi.core', semver: '1.2.0', status: 'DRAFT', checksum: 'c' },
@@ -18,7 +18,7 @@ const rubric: IRubricDetail = {
 };
 
 const published: IRubricDefinition = {
-  id: 'piqi.core', semver: '1.1.0', title: 'PIQI Core', dimensions: ['CONFORMANCE'],
+  id: 'piqi.core', semver: '1.1.0', description: 'PIQI Core', dimensions: ['CONFORMANCE'],
   scoringPolicy: { type: 'piqi-pass-fail' },
   checks: [
     { id: 'name', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'Patient.name.exists()' } },
@@ -27,7 +27,7 @@ const published: IRubricDefinition = {
 };
 
 const draft: IRubricDefinition = {
-  ...published, semver: '1.2.0', title: 'PIQI Core, revised',
+  ...published, semver: '1.2.0', description: 'PIQI Core, revised',
   checks: [
     { id: 'name', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'WARNING', parameters: { expression: 'Patient.name.exists()' } },
     { id: 'birthdate', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'Patient.birthDate.exists()' } }

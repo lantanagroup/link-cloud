@@ -20,7 +20,7 @@ const version: IRubricVersionDetail = {
   definition: {
     id: 'piqi.core',
     semver: '1.1.0',
-    title: 'PIQI Core',
+    description: 'PIQI Core',
     dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
     scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [

@@ -32,7 +32,7 @@ export interface RubricCheckChange {
 }
 
 export interface RubricComparison {
-  /** The rubric's own settings that differ: title, owner, dimensions, scoring, where it applies. */
+  /** The rubric's own settings that differ: description, owner, dimensions, scoring, where it applies. */
   settings: RubricChange[];
   /** Checks only the newer side has, in the order they run. */
   added: IRubricCheck[];
@@ -105,7 +105,7 @@ function compareCheck(before: IRubricCheck, after: IRubricCheck): RubricChange[]
 /** What differs going from `before` to `after`. The rubric id and the version number are not compared. */
 export function compareDefinitions(before: IRubricDefinition, after: IRubricDefinition): RubricComparison {
   const settings: RubricChange[] = [
-    ...change(FIELD.title, before.title ?? '', after.title ?? ''),
+    ...change(FIELD.description, before.description ?? '', after.description ?? ''),
     ...change(FIELD.owner, before.owner ?? '', after.owner ?? ''),
     ...change(FIELD.dimensions, list(before.dimensions?.map(dimensionLabel)), list(after.dimensions?.map(dimensionLabel))),
     ...change(FIELD.scoring, scoringLabel(before.scoringPolicy), scoringLabel(after.scoringPolicy)),

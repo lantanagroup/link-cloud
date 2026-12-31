@@ -55,7 +55,7 @@ test.describe('rubric list', () => {
 
     const draftOnly = page.getByRole('row', { name: /Cross-Measure Patient/ });
     await expect(draftOnly.getByRole('link', { name: '0.3.0' })).toBeVisible();
-    await expect(draftOnly.getByRole('link')).toHaveCount(2); // its title and its draft; nothing published
+    await expect(draftOnly.getByRole('link')).toHaveCount(2); // its name and its draft; nothing published
   });
 
   test('the first load asks for the first page, sorted by rubric id, with no filters', async ({ page, api }) => {

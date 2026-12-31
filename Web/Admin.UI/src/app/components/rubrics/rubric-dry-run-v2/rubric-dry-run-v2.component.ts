@@ -214,7 +214,7 @@ export class RubricDryRunV2Component {
     const definition = this.given();
     return definition ? withNumericDefaults(definition, this.settings()) : definition;
   });
-  /** The rubric's name on screen: its id. The title is a description now, up to 600 characters over several lines. */
+  /** The rubric's name on screen: its id. A description runs up to 600 characters over several lines. */
   protected readonly title = computed(() => this.rubricId());
   protected readonly policy = computed(() => this.definition()?.scoringPolicy);
   protected readonly numeric = computed(() => isNumericScoring(this.policy()?.type));

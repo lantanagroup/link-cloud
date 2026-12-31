@@ -8,13 +8,13 @@ import { compareDefinitions } from '../rubric-compare';
 import { displayChanges, listTokens, RubricCompareV2Component } from './rubric-compare-v2.component';
 
 const rubric: IRubricDetail = {
-  rubricId: 'r', title: 'Rubric', versions: [
+  rubricId: 'r', description: 'Rubric', versions: [
     { rubricVersionId: 2, rubricId: 'r', semver: '1.0.1', status: 'DRAFT', checksum: 'b' },
     { rubricVersionId: 1, rubricId: 'r', semver: '1.0.0', status: 'PUBLISHED', checksum: 'a' }
   ]
 };
 const older: IRubricDefinition = {
-  id: 'r', semver: '1.0.0', title: 'Rubric', dimensions: ['CONFORMANCE'],
+  id: 'r', semver: '1.0.0', description: 'Rubric', dimensions: ['CONFORMANCE'],
   scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 },
   checks: [
     { id: 'same', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'a' } },
@@ -37,7 +37,7 @@ describe('compare v2', () => {
   });
 
   it('relabels the changes and puts them in display order', () => {
-    const changes = [{ label: 'Scoring', before: 'a', after: 'b' }, { label: 'Resource types', before: '', after: 'Patient' }, { label: 'Title', before: 'x', after: 'y' }];
+    const changes = [{ label: 'Scoring', before: 'a', after: 'b' }, { label: 'Resource types', before: '', after: 'Patient' }, { label: 'Description', before: 'x', after: 'y' }];
     expect(displayChanges(changes, ['Description', 'Applies to', 'Scored by']).map(c => c.label)).toEqual(['Description', 'Applies to', 'Scored by']);
     expect(displayChanges([{ label: 'Expression', before: 'a', after: 'b' }, { label: 'Enabled', before: 'Yes', after: 'No' }], ['Turned on']).map(c => c.label)).toEqual(['Turned on', 'Expression']);
   });

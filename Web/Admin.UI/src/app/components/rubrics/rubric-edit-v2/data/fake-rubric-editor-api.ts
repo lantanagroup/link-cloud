@@ -34,9 +34,9 @@ const CHECKS: IRubricCheck[] = [
     parameters: { expression: 'Patient.name.exists()' } }
 ];
 
-function definition(id: string, semver: string, title: string, checks: IRubricCheck[]): IRubricDefinition {
+function definition(id: string, semver: string, description: string, checks: IRubricCheck[]): IRubricDefinition {
   return {
-    id, semver, title, owner: 'Quality team',
+    id, semver, description, owner: 'Quality team',
     dimensions: ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY'],
     applicableContext: { fhirResources: ['Patient'], workflowTags: ['inpatient'] },
     scoringPolicy: { type: SCORING_TYPES.dimensionStatus, rollup: 'worst-of' },
@@ -89,7 +89,7 @@ const SETTINGS: IRubricSettings = {
     { code: 'PLAUSIBILITY', label: 'Plausibility', description: 'Values are believable and consistent with each other.' },
     { code: 'CURRENCY', label: 'Currency', description: 'Data is recent enough to be relied on.' }
   ],
-  titleMaxLength: 600,
+  descriptionMaxLength: 600,
   ownerMaxLength: 128,
   semverMaxLength: 32,
   codeMaxLength: 128,
@@ -133,7 +133,7 @@ export class FakeRubricEditorApi implements RubricEditorApi {
     }
     const latest = mine[0].definition;
     return this.answer({
-      rubricId, title: latest?.title, owner: latest?.owner,
+      rubricId, description: latest?.description, owner: latest?.owner,
       versions: mine.map(summary),
       latestPublishedSemver: mine.find(v => v.status === 'PUBLISHED')?.semver
     });

@@ -11,7 +11,7 @@ describe('OverviewCardComponent', () => {
   const last = () => emitted[emitted.length - 1];
 
   const definition: IRubricDefinition = {
-    id: 'piqi.patient', semver: '1.2.0', title: 'Patient', owner: '',
+    id: 'piqi.patient', semver: '1.2.0', description: 'Patient', owner: '',
     dimensions: ['CONFORMANCE', 'COMPLETENESS'],
     applicableContext: { fhirResources: ['Patient'], workflowTags: ['inpatient'] },
     scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
@@ -31,25 +31,25 @@ describe('OverviewCardComponent', () => {
     fixture.detectChanges();
   }
 
-  it('locks the id and version, and emits typed title changes', () => {
+  it('locks the id and version, and emits typed description changes', () => {
     create();
     expect((el().querySelector('#ov-id') as HTMLInputElement).disabled).toBeTrue();
     expect((el().querySelector('#ov-version') as HTMLInputElement).disabled).toBeTrue();
-    const title = el().querySelector('#ov-title') as HTMLTextAreaElement;
-    title.value = 'Patient basics';
-    title.dispatchEvent(new Event('input'));
-    expect(last().title).toBe('Patient basics');
+    const description = el().querySelector('#ov-description') as HTMLTextAreaElement;
+    description.value = 'Patient basics';
+    description.dispatchEvent(new Event('input'));
+    expect(last().description).toBe('Patient basics');
   });
 
-  it('limits the title and owner to the service\'s lengths, and to none without its settings', () => {
+  it('limits the description and owner to the service\'s lengths, and to none without its settings', () => {
     create();
-    const title = () => el().querySelector('#ov-title') as HTMLTextAreaElement;
+    const description = () => el().querySelector('#ov-description') as HTMLTextAreaElement;
     const owner = () => el().querySelector('#ov-owner') as HTMLInputElement;
-    expect(title().hasAttribute('maxlength')).toBeFalse();
+    expect(description().hasAttribute('maxlength')).toBeFalse();
     expect(owner().hasAttribute('maxlength')).toBeFalse();
-    fixture.componentRef.setInput('settings', { titleMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings);
+    fixture.componentRef.setInput('settings', { descriptionMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings);
     fixture.detectChanges();
-    expect(title().getAttribute('maxlength')).toBe('600');
+    expect(description().getAttribute('maxlength')).toBe('600');
     expect(owner().getAttribute('maxlength')).toBe('128');
   });
 
@@ -102,7 +102,7 @@ describe('OverviewCardComponent', () => {
 
   it('disables everything for a locked version, and lists only the scored dimensions', () => {
     create({ readOnly: true });
-    expect((el().querySelector('#ov-title') as HTMLTextAreaElement).disabled).toBeTrue();
+    expect((el().querySelector('#ov-description') as HTMLTextAreaElement).disabled).toBeTrue();
     expect(el().querySelector('.tag-input')).toBeNull();
     expect(el().querySelector('app-multi-select')).toBeNull();
     expect(el().querySelector('.tag-off')).toBeNull();

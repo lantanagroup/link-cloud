@@ -11,7 +11,7 @@ import { toDraft, toSaved } from '../state/scoring';
 
 export interface NewVersionData {
   rubricId: string;
-  /** The rubric's title, or its id when it has none. */
+  /** The rubric's description, or its id when it has none. */
   name: string;
   /** The version copied. */
   fromSemver: string;

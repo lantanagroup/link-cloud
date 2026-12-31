@@ -4,7 +4,7 @@ import { importProblems, intoDraft, keptOwnIds, readErrors } from './import';
 describe('import into draft', () => {
   const draft = { id: 'piqi.patient', semver: '1.2.0' };
   const imported = (more: Partial<IRubricDefinition> = {}): IRubricDefinition => ({
-    id: 'other.rubric', semver: '3.0.0', title: 'Imported', owner: 'qa', dimensions: ['COMPLETENESS'],
+    id: 'other.rubric', semver: '3.0.0', description: 'Imported', owner: 'qa', dimensions: ['COMPLETENESS'],
     scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [{ id: 'has-name', type: 'COMPLETENESS', dimension: 'COMPLETENESS', severityOverride: 'WARNING', parameters: { expression: 'Patient.name.exists()' } }],
     ...more
@@ -14,7 +14,7 @@ describe('import into draft', () => {
     const result = intoDraft(draft, imported());
     expect(result.id).toBe('piqi.patient');
     expect(result.semver).toBe('1.2.0');
-    expect(result.title).toBe('Imported');
+    expect(result.description).toBe('Imported');
     expect(result.dimensions).toEqual(['COMPLETENESS']);
     expect(result.checks.map(check => check.id)).toEqual(['has-name']);
     expect(keptOwnIds(draft, imported())).toBeTrue();

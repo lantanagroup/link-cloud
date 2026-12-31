@@ -77,7 +77,7 @@ export class ChecksCardComponent {
   protected readonly query = signal('');
 
   protected readonly checks = computed(() => this.definition().checks);
-  /** Kept as the same array while the dimensions do not change, so typing a title re-renders no row. */
+  /** Kept as the same array while the dimensions do not change, so typing a description re-renders no row. */
   protected readonly dimensions = computed(() => this.definition().dimensions);
   protected readonly numeric = computed(() => isNumericScoring(this.definition().scoringPolicy.type, this.settings()));
   protected readonly newRows = computed(() => {
@@ -153,7 +153,7 @@ export class ChecksCardComponent {
   });
 
   /**
-   * The store's issues by check position. The store works them out again on every edit (a title keystroke
+   * The store's issues by check position. The store works them out again on every edit (a description keystroke
    * too), so a row's list is reused when its messages are the same, and its row is not re-rendered.
    */
   private lastIssues = new Map<number, RubricIssue[]>();

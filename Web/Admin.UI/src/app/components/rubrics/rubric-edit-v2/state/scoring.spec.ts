@@ -161,7 +161,7 @@ describe('scoring helpers', () => {
 
   it('gives the same key to definitions saved the same way, and keeps numeric settings', () => {
     const base: IRubricDefinition = {
-      id: 'a.b', semver: '1.0.0', title: 'T', dimensions: ['CONFORMANCE'], checks: [],
+      id: 'a.b', semver: '1.0.0', description: 'T', dimensions: ['CONFORMANCE'], checks: [],
       scoringPolicy: { type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
     };
     const draft = toDraft(base);
