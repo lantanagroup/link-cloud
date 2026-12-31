@@ -13,11 +13,11 @@
         <span class="vsep" aria-hidden="true"></span>
         <button type="button" class="link" (click)="toggleSelectAll()">{{ allSelected() ? text.deselectAll : text.selectAll }}</button>
         @if (!readOnly()) {
-          <button type="button" class="link danger" [disabled]="!selectedCount()" [title]="selectedCount() ? '' : text.selectFirst"
+          <button type="button" class="link danger" [disabled]="!selectedCount()" [appTooltip]="selectedCount() ? '' : text.selectFirst"
                   (click)="removeSelected()">{{ text.deleteSelected(selectedCount()) }}</button>
         }
         <button type="button" class="btn-test" [disabled]="!selectedCount() || testBlocked() || selectedEditing()"
-          [title]="testBlocked() ? text.fixScoringFirst : !selectedCount() ? text.selectFirst : selectedEditing() ? text.saveSelectedFirst : text.testChecksHint"
+          [appTooltip]="testBlocked() ? text.fixScoringFirst : !selectedCount() ? text.selectFirst : selectedEditing() ? text.saveSelectedFirst : text.testChecksHint"
           (click)="testShown()">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testChecks }}
         </button>

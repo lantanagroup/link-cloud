@@ -1,4 +1,5 @@
 import { Component, ElementRef, computed, effect, input, model, signal, viewChild } from '@angular/core';
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 /**
  * A search button that opens its box in a popover under it, so the row it sits in keeps its size. A dot on
@@ -6,6 +7,7 @@ import { Component, ElementRef, computed, effect, input, model, signal, viewChil
  */
 @Component({
   selector: 'app-search-popover',
+  imports: [TooltipDirective],
   templateUrl: './search-popover.component.html',
   styleUrl: './search-popover.component.scss'
 })

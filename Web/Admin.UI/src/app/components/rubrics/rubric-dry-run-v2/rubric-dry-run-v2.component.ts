@@ -2,7 +2,6 @@ import { DecimalPipe, DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
-import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, of, Subscription, switchMap, tap } from 'rxjs';
 
@@ -24,6 +23,7 @@ import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { BAD_SAMPLE, GOOD_SAMPLE } from './dry-run-samples';
+import { TooltipDirective } from '../../core/tooltip/tooltip.directive';
 
 const DIMENSION_ORDER: RubricDimension[] = ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY', 'CURRENCY'];
 const RANK: Record<RubricResultStatus, number> = { INCONCLUSIVE: -1, ACCEPTABLE: 0, ACCEPTABLE_WITH_INFORMATION: 1, ACCEPTABLE_WITH_WARNINGS: 2, UNACCEPTABLE: 3 };
@@ -171,7 +171,7 @@ export interface CheckTestData {
 @Component({
   selector: 'app-rubric-dry-run-v2',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, MatTooltip, RouterLink, StatusBadgeComponent],
+  imports: [DecimalPipe, RouterLink, StatusBadgeComponent, TooltipDirective],
   templateUrl: './rubric-dry-run-v2.component.html',
   styleUrl: './rubric-dry-run-v2.component.scss'
 })

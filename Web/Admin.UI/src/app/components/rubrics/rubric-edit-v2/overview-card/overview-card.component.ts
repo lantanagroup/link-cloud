@@ -15,6 +15,7 @@ import { dimensionDescription, dimensionName } from '../../rubric-v2-shared/sett
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { NumericScoringComponent } from '../numeric-scoring/numeric-scoring.component';
 import { hasRollup, isNumericScoring, rollups, scoringTypes, withScoringType } from '../state/scoring';
+import { TooltipDirective } from '../../../core/tooltip/tooltip.directive';
 
 /** The service's limits, used when its settings could not be read. */
 
@@ -28,7 +29,7 @@ type ContextList = 'fhirResources' | 'workflowTags';
 @Component({
   selector: 'rb-overview-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FullTextTitleDirective, MultiSelectComponent, SelectComponent, NumericScoringComponent],
+  imports: [FullTextTitleDirective, MultiSelectComponent, SelectComponent, NumericScoringComponent, TooltipDirective],
   templateUrl: './overview-card.component.html',
   styleUrls: ['../editor-cards.scss', './overview-card.component.scss']
 })

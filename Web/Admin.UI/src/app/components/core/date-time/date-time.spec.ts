@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 
 import { DATE_TIME_CONFIG, DateTimeComponent } from './date-time.component';
 import { formatDateTime, formatUtc } from './date-time';
+import { tooltipOf } from '../tooltip/tooltip.testing';
 
 describe('date and time', () => {
   const at = '2026-12-18T23:34:22Z';
@@ -44,7 +45,7 @@ describe('date and time', () => {
     fixture.detectChanges();
     const time = (fixture.nativeElement as HTMLElement).querySelector('time')!;
     expect(time.getAttribute('datetime')).toBe(at);
-    expect(time.title).toBe('18 Dec 2026, 23:34:22 UTC');
+    expect(tooltipOf(time)).toBe('18 Dec 2026, 23:34:22 UTC');
     expect(time.textContent).toBe(formatDateTime(at));
 
     expect(time.textContent).not.toMatch(/[A-Z]{3}$|GMT/);

@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 
 import { ActionsMenuComponent, MenuSection } from './actions-menu.component';
+import { tooltipOf } from '../tooltip/tooltip.testing';
 
 type Action = 'open' | 'copy' | 'remove';
 
@@ -36,7 +37,7 @@ describe('ActionsMenuComponent', () => {
 
   it('labels the button for screen readers and as a tooltip', () => {
     expect(trigger().getAttribute('aria-label')).toBe('More actions');
-    expect(trigger().title).toBe('More actions');
+    expect(tooltipOf(trigger())).toBe('More actions');
   });
 
   it('draws every item, with one divider between the non-empty groups', () => {

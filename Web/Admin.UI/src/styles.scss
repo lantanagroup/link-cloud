@@ -12,6 +12,7 @@
 @use 'styles/actions-menu.scss';
 @use 'styles/confirm-dialog.scss';
 @use 'styles/toast.scss';
+@use 'styles/tooltip.scss';
 
 /* Account for the height of the fixed position toolbar */
 html, body { height: calc(100vh - 64px); }

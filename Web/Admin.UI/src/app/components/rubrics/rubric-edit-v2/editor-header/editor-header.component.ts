@@ -3,9 +3,11 @@ import { RouterLink } from '@angular/router';
 
 import { RubricVersionStatus } from '../../../../interfaces/validation/rubric.interface';
 import { ActionsMenuComponent } from '../../../core/actions-menu/actions-menu.component';
+import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
 import { RubricMenuAction, RubricMenuSection } from '../../rubric-v2-shared/rubric-v2-actions';
 import { StatusBadgeComponent } from '../../rubric-v2-shared/status-badge/status-badge.component';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { TooltipDirective } from '../../../core/tooltip/tooltip.directive';
 
 /**
  * The top of the editor (mockup v8: light, no coloured band): back link, the rubric id, status, the More menu,
@@ -17,7 +19,7 @@ import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants'
 @Component({
   selector: 'rb-editor-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, ActionsMenuComponent, StatusBadgeComponent],
+  imports: [RouterLink, ActionsMenuComponent, FullTextTitleDirective, StatusBadgeComponent, TooltipDirective],
   templateUrl: './editor-header.component.html',
   styleUrl: './editor-header.component.scss',
   host: { '[class.stuck]': 'stuck()' }

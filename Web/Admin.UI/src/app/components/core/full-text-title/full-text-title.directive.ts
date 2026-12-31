@@ -1,4 +1,7 @@
 import { DestroyRef, Directive, ElementRef, inject, input, NgZone, Renderer2 } from '@angular/core';
+import { MatTooltip } from '@angular/material/tooltip';
+
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 /** The text an element shows: what is typed in a box, otherwise its own text. */
 export function shownText(element: HTMLElement): string {
@@ -14,7 +17,7 @@ export function isCut(element: HTMLElement): boolean {
 }
 
 /**
- * Shows the whole text on hover, as the browser's tooltip, when the box or label is too narrow for it. Text that fits
+ * Shows the whole text on hover, in the app's tooltip, when the box or label is too narrow for it. Text that fits
  * gets no tooltip, or the hint given. Works on text boxes (their value) and on any element cut with an ellipsis.
  * It knows nothing about any feature.
  *
@@ -24,27 +27,34 @@ export function isCut(element: HTMLElement): boolean {
  *
  * The size is measured on hover only, outside change detection, so hovering re-renders nothing.
  */
-@Directive({ selector: '[appFullTextTitle]' })
+@Directive({ selector: '[appFullTextTitle]', hostDirectives: [TooltipDirective] })
 export class FullTextTitleDirective {
   /** The tooltip while the text fits, such as a hint; none when empty. */
   readonly appFullTextTitle = input<string | null | undefined>('');
 
   private readonly element: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly renderer = inject(Renderer2);
+  private readonly tooltip = inject(MatTooltip);
 
   constructor() {
-    const stop = inject(NgZone).runOutsideAngular(() => this.renderer.listen(this.element, 'mouseenter', () => this.update()));
-    inject(DestroyRef).onDestroy(stop);
+    const zone = inject(NgZone), renderer = inject(Renderer2), destroyRef = inject(DestroyRef);
+    const listen = (event: string, handler: () => void) =>
+      destroyRef.onDestroy(zone.runOutsideAngular(() => renderer.listen(this.element, event, handler)));
+    listen('mouseenter', () => this.update());
+    // typing changes what the tooltip says, so it goes, as the browser's does
+    listen('mouseleave', () => this.clear());
+    listen('input', () => this.clear());
   }
 
-  /** Sets the tooltip for the text as it is now; runs as the pointer arrives, before the browser shows it. */
+  /** Shows the tooltip for the text as it is now; runs as the pointer arrives. */
   update(): void {
     const text = shownText(this.element);
-    const title = text && isCut(this.element) ? text : this.appFullTextTitle() || '';
-    if (title) {
-      this.renderer.setAttribute(this.element, 'title', title);
-    } else {
-      this.renderer.removeAttribute(this.element, 'title');
-    }
+    this.tooltip.message = text && isCut(this.element) ? text : this.appFullTextTitle() || '';
+    // the tooltip only starts listening once it has text, so the first hover has to open it
+    this.tooltip.show();
+  }
+
+  private clear(): void {
+    this.tooltip.hide(0);
+    this.tooltip.message = '';
   }
 }

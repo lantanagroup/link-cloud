@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 
 import { IRubricCheck, IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
 import { ChecksCardComponent } from './checks-card.component';
+import { tooltipOf } from '../../../core/tooltip/tooltip.testing';
 
 describe('ChecksCardComponent', () => {
   let fixture: ComponentFixture<ChecksCardComponent>;
@@ -179,12 +180,12 @@ describe('ChecksCardComponent', () => {
     expect(add().textContent).toContain('Limit of 3 checks reached');
     const dup = rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement;
     expect(dup.disabled).toBeTrue();
-    expect(dup.title).withContext('says why it is off').toBe('Limit of 3 checks reached. Delete a check to duplicate this one.');
+    expect(tooltipOf(dup)).withContext('says why it is off').toBe('Limit of 3 checks reached. Delete a check to duplicate this one.');
     fixture.componentRef.setInput('settings', { maxChecks: 4 });
     fixture.detectChanges();
     expect(add().disabled).toBeFalse();
     expect(add().textContent).toContain('+ Add a check');
-    expect((rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement).title).toBe('Duplicate first');
+    expect(tooltipOf(rows()[0].querySelector('[aria-label="Duplicate first"]')!)).toBe('Duplicate first');
   });
 
   it('duplicates a check after itself', () => {
@@ -292,7 +293,7 @@ describe('ChecksCardComponent', () => {
 
     typeInto('#ck0-id', 'renamed');
     expect(testCheck().disabled).toBeTrue();
-    expect(testCheck().title).toBe('Save the check first');
+    expect(tooltipOf(testCheck())).toBe('Save the check first');
 
     button('Save check').click();
     fixture.detectChanges();
@@ -315,7 +316,7 @@ describe('ChecksCardComponent', () => {
     open(0);
     typeInto('#ck0-id', 'renamed-too');
     expect(testChecks().disabled).toBeTrue();
-    expect(testChecks().title).toBe('Save or cancel your edits to the selected checks first');
+    expect(tooltipOf(testChecks())).toBe('Save or cancel your edits to the selected checks first');
 
     button('Cancel').click();
     fixture.detectChanges();

@@ -30,7 +30,7 @@
               @for (version of versions; track version.semver) { <option [value]="version.semver">{{ optionLabel(version) }}</option> }
             </select>
           </label>
-          <button type="button" class="swap" (click)="swap()" [title]="text.swap" [attr.aria-label]="text.swap">
+          <button type="button" class="swap" (click)="swap()" [appTooltip]="text.swap" [attr.aria-label]="text.swap">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           <label class="pick-f"><span>{{ text.to }}</span>
@@ -47,17 +47,17 @@
     @if (comparison; as c) {
       <div class="pills" role="group" [attr.aria-label]="text.summary">
         <button type="button" class="pill c-set" [class.zero]="!c.settings.length" [disabled]="!c.settings.length" (click)="jump('cmp-settings')"
-                [title]="text.settingsPillTitle"><b>{{ c.settings.length }}</b> {{ text.settingsPill(c.settings.length) }}</button>
+                [appTooltip]="text.settingsPillTitle"><b>{{ c.settings.length }}</b> {{ text.settingsPill(c.settings.length) }}</button>
         <button type="button" class="pill c-add" [class.zero]="!c.added.length" [disabled]="!c.added.length" (click)="jump('cmp-added')"
-                [title]="text.addedPillTitle(to)"><b>{{ c.added.length }}</b> {{ text.addedPill(c.added.length) }}</button>
+                [appTooltip]="text.addedPillTitle(to)"><b>{{ c.added.length }}</b> {{ text.addedPill(c.added.length) }}</button>
         <button type="button" class="pill c-del" [class.zero]="!c.removed.length" [disabled]="!c.removed.length" (click)="jump('cmp-removed')"
-                [title]="text.removedPillTitle(from)"><b>{{ c.removed.length }}</b> {{ text.removedPill(c.removed.length) }}</button>
+                [appTooltip]="text.removedPillTitle(from)"><b>{{ c.removed.length }}</b> {{ text.removedPill(c.removed.length) }}</button>
         <button type="button" class="pill c-chg" [class.zero]="!c.changed.length" [disabled]="!c.changed.length" (click)="jump('cmp-changed')"
-                [title]="text.changedPillTitle"><b>{{ c.changed.length }}</b> {{ text.changedPill(c.changed.length) }}</button>
+                [appTooltip]="text.changedPillTitle"><b>{{ c.changed.length }}</b> {{ text.changedPill(c.changed.length) }}</button>
         <span class="pill c-ord" [class.zero]="!c.reordered"
-              [title]="c.reordered ? text.reorderedTitle : text.sameOrderTitle">{{ c.reordered ? text.reordered : text.sameOrder }}</span>
+              [appTooltip]="c.reordered ? text.reorderedTitle : text.sameOrderTitle">{{ c.reordered ? text.reordered : text.sameOrder }}</span>
         <button type="button" class="pill c-same" [class.zero]="!c.unchangedCount" [disabled]="!c.unchangedCount" (click)="jump('cmp-same')"
-                [title]="text.unchangedPillTitle"><b>{{ c.unchangedCount }}</b> {{ text.unchangedPill }}</button>
+                [appTooltip]="text.unchangedPillTitle"><b>{{ c.unchangedCount }}</b> {{ text.unchangedPill }}</button>
       </div>
     }
   </header>

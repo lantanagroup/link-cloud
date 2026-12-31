@@ -3,6 +3,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 
 import { IRubricCheck, IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
 import { CheckEditorComponent } from './check-editor.component';
+import { tooltipOf } from '../../../core/tooltip/tooltip.testing';
 
 describe('CheckEditorComponent', () => {
   let fixture: ComponentFixture<CheckEditorComponent>;
@@ -68,11 +69,11 @@ describe('CheckEditorComponent', () => {
     create();
     const button = () => el().querySelector('.btn.test') as HTMLButtonElement;
     expect(button().disabled).toBeFalse();
-    expect(button().title).toBe('Try this check against a sample');
+    expect(tooltipOf(button())).toBe('Try this check against a sample');
     fixture.componentRef.setInput('testBlocked', true);
     fixture.detectChanges();
     expect(button().disabled).toBeTrue();
-    expect(button().title).toBe('Fix the scoring settings first');
+    expect(tooltipOf(button())).toBe('Fix the scoring settings first');
   });
 
   it('Test check is off, with the reason, while the form has edits not saved', () => {
@@ -81,10 +82,10 @@ describe('CheckEditorComponent', () => {
     fixture.componentRef.setInput('changed', true);
     fixture.detectChanges();
     expect(button().disabled).toBeTrue();
-    expect(button().title).toBe('Save the check first');
+    expect(tooltipOf(button())).toBe('Save the check first');
     fixture.componentRef.setInput('testBlocked', true);
     fixture.detectChanges();
-    expect(button().title).withContext('the scoring problem is named first').toBe('Fix the scoring settings first');
+    expect(tooltipOf(button())).withContext('the scoring problem is named first').toBe('Fix the scoring settings first');
   });
 
   it('turns a check off', () => {

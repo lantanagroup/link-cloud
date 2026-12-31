@@ -110,7 +110,8 @@ button:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
   background: #0b5394;
   border-color: #0b5394;
   color: #fff;
-  &:hover { background: #064173; border-color: #064173; }
+  &:hover:not(:disabled) { background: #064173; border-color: #064173; }
+  &:disabled { opacity: .4; }
 }
 
 // Dragging a shown column reorders it; the arrows do the same from the keyboard.

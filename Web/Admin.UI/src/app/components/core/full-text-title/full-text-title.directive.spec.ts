@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
 import { FullTextTitleDirective } from './full-text-title.directive';
+import { tooltipOf } from '../tooltip/tooltip.testing';
 
 const LONG = 'Observation.value.ofType(Quantity).where(code.coding.exists(system = \'http://loinc.org\'))';
 
@@ -26,7 +27,7 @@ describe('FullTextTitleDirective', () => {
   const element = (id: string) => fixture.nativeElement.querySelector('#' + id) as HTMLElement;
   const hover = (id: string) => {
     element(id).dispatchEvent(new MouseEvent('mouseenter'));
-    return element(id).getAttribute('title');
+    return tooltipOf(element(id)) || null;
   };
   const show = (value: string) => {
     fixture.componentInstance.value.set(value);
@@ -69,6 +70,15 @@ describe('FullTextTitleDirective', () => {
     expect(hover('hinted')).toBe('Click to rename');
     show(LONG);
     expect(hover('hinted')).toBe(LONG);
+  });
+
+  it('drops the tooltip when the pointer leaves and when the text changes', () => {
+    show(LONG);
+    for (const event of ['mouseleave', 'input']) {
+      expect(hover('box')).toBe(LONG);
+      element('box').dispatchEvent(new Event(event));
+      expect(tooltipOf(element('box'))).withContext(event).toBe('');
+    }
   });
 
   it('gives no tooltip for an empty box', () => {

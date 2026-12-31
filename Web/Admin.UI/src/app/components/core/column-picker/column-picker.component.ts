@@ -1,5 +1,6 @@
 import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, computed, input, model, signal } from '@angular/core';
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 export interface PickerColumn {
   key: string;
@@ -35,11 +36,11 @@ export function fillSlots(order: string[], shown: string[]): string[] {
 
 /**
  * A button that opens a menu to show, hide and order a table's columns. Changes go to a working copy;
- * `shown` changes only on Apply.
+ * `shown` changes only on Done, which waits for a change.
  */
 @Component({
   selector: 'app-column-picker',
-  imports: [CdkDrag, CdkDropList],
+  imports: [CdkDrag, CdkDropList, TooltipDirective],
   templateUrl: './column-picker.component.html',
   styleUrl: './column-picker.component.scss'
 })

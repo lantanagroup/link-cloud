@@ -10,7 +10,7 @@
 
 <ng-template #sortHeader let-key="key" let-label="label">
   <th [attr.aria-sort]="sortState(key)">
-    <button type="button" class="rubric-list__header-button" [class.rubric-list__header-button--on]="sortState(key)" (click)="sortBy(key)" [title]="text.sortBy(label)">
+    <button type="button" class="rubric-list__header-button" [class.rubric-list__header-button--on]="sortState(key)" (click)="sortBy(key)" [appTooltip]="text.sortBy(label)">
       {{ label }}<span class="rubric-list__header-icon"><ng-container *ngTemplateOutlet="sortIcon; context: { $implicit: sortState(key) }"></ng-container></span>
     </button>
   </th>
@@ -51,7 +51,9 @@
       }
       @case ('rubricOwner') {
         <!-- each version's own owner; the rubric row shows its newest listed version's -->
-        <td>@if (version?.owner) { {{ version.owner }} } @else { <span class="rubric-list__none">{{ none }}</span> }</td>
+        <td>@if (version?.owner?.length > ownerLength) {
+          <span class="rubric-list__owner" tabindex="0" [appTooltip]="version.owner">{{ version.owner | slice: 0 : ownerLength }}…</span>
+        } @else if (version?.owner) { {{ version.owner }} } @else { <span class="rubric-list__none">{{ none }}</span> }</td>
       }
       @case ('createdAt') {
         <td class="rubric-list__date">@if (isRubricRow && rubric.createdAt) { {{ rubric.createdAt | date: 'd MMM y' }} } @else if (isRubricRow) { <span class="rubric-list__none">{{ none }}</span> }</td>
@@ -180,10 +182,9 @@
                       <span class="rubric-list__expand-spacer"></span>
                     }
                     <div class="rubric-list__title-wrap">
-                      <div class="rubric-list__title" [title]="rubric.rubricId">{{ rubric.rubricId }}</div>
+                      <div class="rubric-list__title" tabindex="0" [appTooltip]="rubric.rubricId">{{ rubric.rubricId }}</div>
                       <div class="rubric-list__meta">
-                        @if (latestVersion) { <span class="rubric-list__semver" tabindex="0" matTooltipClass="rubric-list__tooltip" matTooltipPosition="above"
-                          [matTooltip]="latestVersion.description || noDescription">v{{ latestVersion.semver }}</span> }
+                        @if (latestVersion) { <span class="rubric-list__semver" tabindex="0" [appTooltip]="latestVersion.description || noDescription">v{{ latestVersion.semver }}</span> }
                         @if (versionCount > 1) {
                           <button type="button" class="rubric-list__versions-toggle" (click)="toggle(rubric)">
                             {{ text.versionCount(versionCount) }}
@@ -199,8 +200,7 @@
                 @for (version of rubric.versions; track version.semver) {
                   <tr class="rubric-list__version-row">
                     <td>
-                      <span class="rubric-list__semver" tabindex="0" matTooltipClass="rubric-list__tooltip" matTooltipPosition="above"
-                        [matTooltip]="version.description || noDescription">v{{ version.semver }}</span>
+                      <span class="rubric-list__semver" tabindex="0" [appTooltip]="version.description || noDescription">v{{ version.semver }}</span>
                       @if (version === latestVersion) { <span class="rubric-list__tag">{{ text.latest }}</span> }
                       @if (version.status === 'PUBLISHED') { <span class="rubric-list__tag rubric-list__tag--live">{{ text.live }}</span> }
                     </td>

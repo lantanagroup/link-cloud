@@ -175,7 +175,7 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 }
 .rubric-list__chevron { transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
 .rubric-list__expand-spacer { width: 26px; flex: none; }
-// One line, cut with an ellipsis; the full title is in the tooltip.
+// One line, cut with an ellipsis; the full id is in the tooltip.
 .rubric-list__title-wrap { min-width: 0; }
 .rubric-list__title { font-weight: 500; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rubric-list__meta { margin-top: 2px; }
@@ -183,8 +183,6 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
   display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid $tint-line; background: $tint;
   font-size: 12px; font-weight: 600; line-height: 1.5; color: $primary-dark;
 }
-// a version's description on hover: up to 600 characters over several lines
-.rubric-list__tooltip.mat-mdc-tooltip .mat-mdc-tooltip-surface { max-width: 360px; white-space: pre-line; text-align: left; }
 .rubric-list__versions-toggle {
   margin-left: 8px; padding: 0; border: none; background: none; color: $primary; font-size: 13.5px; font-weight: 600;
   text-decoration: underline; text-underline-offset: 2px;
@@ -206,6 +204,7 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 .rubric-list__dimension-list { display: flex; flex-wrap: wrap; gap: 5px; }
 
 .rubric-list__date { font-size: 14px; color: $ink-mute; white-space: nowrap; }
+.rubric-list__owner { white-space: nowrap; }
 .rubric-list__none { color: $ink-mute; }
 
 .rubric-list__row-actions { display: inline-flex; align-items: center; gap: 8px; }

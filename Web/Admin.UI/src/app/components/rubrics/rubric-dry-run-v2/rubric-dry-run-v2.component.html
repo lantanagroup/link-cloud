@@ -50,7 +50,7 @@
                   [value]="input()" (input)="setInput($any($event.target).value)" (keydown.control.enter)="runDryRun()"></textarea>
         <p id="rdr-sample-err" class="err" role="alert">{{ sampleError() }}</p>
         <div class="run-row">
-          <button type="button" class="btn primary" [disabled]="running()" [title]="text.runHint" (click)="runDryRun()" [attr.aria-busy]="running()">
+          <button type="button" class="btn primary" [disabled]="running()" [appTooltip]="text.runHint" (click)="runDryRun()" [attr.aria-busy]="running()">
             @if (running()) { <span class="spin" aria-hidden="true"></span>{{ text.running }} }
             @else { <span aria-hidden="true">▶</span> {{ result() ? text.runAgain : text.run }} }
           </button>
@@ -164,7 +164,7 @@
                     <td class="num">{{ timeOf(c.durationMs) }}</td>
                     @if (numeric()) {
                       @let s = scoreOf(c);
-                      <td class="num"><span class="score" tabindex="0" [matTooltip]="s.tip" matTooltipPosition="above">{{ s.value }}</span></td>
+                      <td class="num"><span class="score" tabindex="0" [appTooltip]="s.tip">{{ s.value }}</span></td>
                     }
                   </tr>
                 } @empty {

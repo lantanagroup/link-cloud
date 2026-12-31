@@ -41,9 +41,22 @@ describe('ColumnPickerComponent', () => {
     fixture.componentRef.setInput('shown', shown);
     const picker = fixture.componentInstance;
     picker.toggleOpen();
+    fixture.detectChanges();
     return picker;
   };
+  const doneDisabled = () => (document.querySelector('.column-picker__button--primary') as HTMLButtonElement).disabled;
   const rows = (picker: ColumnPickerComponent) => picker.rows().map(row => row.key + (row.on ? '' : '-'));
+
+  it('enables Done only while the columns differ from the ones shown', () => {
+    const picker = open(['a', 'b', 'c']);
+    expect(doneDisabled()).withContext('just opened').toBeTrue();
+    picker.setShown('b', false);
+    TestBed.tick();
+    expect(doneDisabled()).withContext('changed').toBeFalse();
+    picker.setShown('b', true);
+    TestBed.tick();
+    expect(doneDisabled()).withContext('changed back').toBeTrue();
+  });
 
   it('hides and shows a column without moving any column', () => {
     const picker = open(['a', 'b', 'c']);

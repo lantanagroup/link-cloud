@@ -3,7 +3,7 @@
     <p class="crumb"><a routerLink="/rubrics-v2">&larr; {{ text.allRubrics }}</a></p>
     <div class="head-row">
       <!-- The rubric id names the version here; its description is edited in the Overview card. -->
-      <h1 [class.is-placeholder]="!heading()">{{ heading() || text.newRubric }}</h1>
+      <h1 appFullTextTitle [class.is-placeholder]="!heading()">{{ heading() || text.newRubric }}</h1>
       <div class="actions">
         @if (unsaved()) {
           <span class="unsaved" role="status">{{ text.unsaved }}</span>
@@ -13,9 +13,9 @@
         @if (status() === 'DRAFT') {
           <!-- With unsaved edits Save draft is the main action; with none there is nothing to save, and Publish is. -->
           <button type="button" class="btn" [class.primary]="dirty()" [disabled]="busy() || !dirty()"
-                  [title]="dirty() ? '' : text.nothingToSave" (click)="saveDraft.emit()">{{ text.saveDraft }}</button>
+                  [appTooltip]="dirty() ? '' : text.nothingToSave" (click)="saveDraft.emit()">{{ text.saveDraft }}</button>
           <button type="button" class="btn" [class.primary]="!dirty()" [disabled]="busy() || !canPublish()"
-                  [title]="canPublish() ? text.publishHint : text.notReadyHint" (click)="publish.emit()">{{ text.publish }}</button>
+                  [appTooltip]="canPublish() ? text.publishHint : text.notReadyHint" (click)="publish.emit()">{{ text.publish }}</button>
         } @else {
           <button type="button" class="btn primary" [disabled]="busy()" (click)="newVersion.emit()">{{ text.newVersion }}</button>
         }

@@ -1,0 +1,3 @@
+// The app's tooltip (core/tooltip): drawn in an overlay at the end of <body>, so no component's styles reach it.
+// Text runs up to 600 characters over several lines (a rubric's description).
+.app-tooltip.mat-mdc-tooltip .mat-mdc-tooltip-surface { max-width: 360px; white-space: pre-line; text-align: left; }

@@ -18,6 +18,7 @@ import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants'
 import { checkChanged, checkProblems, duplicateCheck, isDuplicateId, startCheck } from '../state/checks';
 import { isNumericScoring } from '../state/scoring';
 import { CheckRowComponent, OpenCheck } from './check-row.component';
+import { TooltipDirective } from '../../../core/tooltip/tooltip.directive';
 
 /** A saved check, by identity, or a new one by a key of its own (`new-1`). */
 type CheckKey = IRubricCheck | string;
@@ -37,7 +38,7 @@ const NO_ISSUES: RubricIssue[] = [];
 @Component({
   selector: 'rb-checks-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkDropList, CdkDrag, CheckRowComponent, SearchPopoverComponent],
+  imports: [CdkDropList, CdkDrag, CheckRowComponent, SearchPopoverComponent, TooltipDirective],
   templateUrl: './checks-card.component.html',
   styleUrls: ['../editor-cards.scss', './checks-card.component.scss']
 })

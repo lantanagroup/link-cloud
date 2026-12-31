@@ -25,7 +25,7 @@
           @for (event of shown; track event.eventId) {
             @let day = dayLabel(event.occurredAt);
             <tr>
-              <td><time [attr.datetime]="event.occurredAt" [title]="event.occurredAt | date: 'd MMM y, HH:mm:ss'">
+              <td><time [attr.datetime]="event.occurredAt" [appTooltip]="event.occurredAt | date: 'd MMM y, HH:mm:ss'">
                 <span class="rubric-history__day">{{ day ?? (event.occurredAt | date: 'd MMM y') }}</span>
                 <span class="rubric-history__time">{{ event.occurredAt | date: 'HH:mm' }}</span>
               </time></td>
@@ -42,15 +42,15 @@
                   <b>{{ historyActionLabel(event.action) }}</b>
                 </span>
               </td>
-              <td><span class="rubric-history__version">v{{ event.semver }}</span>@if (versionOf(event.semver); as version) { <rb-status-badge class="rubric-history__status" [status]="version.status" /> }</td>
+              <td><span class="rubric-history__version">v{{ event.semver }}</span>@if (statusAfter[event.action]; as status) { <rb-status-badge class="rubric-history__status" [status]="status" /> }</td>
               <td class="rubric-history__who">{{ event.actor || '—' }}</td>
               <td>
                 @if (event.checksum) {
-                  <span class="rubric-history__checksum" title="Checksum: a fingerprint of the rubric definition at this point. Same checksum means same content.">
-                    <code>{{ event.checksum.slice(0, 12) }}</code>
+                  <span class="rubric-history__checksum">
+                    <code appTooltip="Checksum: a fingerprint of the rubric definition at this point. Same checksum means same content.">{{ event.checksum.slice(0, 12) }}</code>
                     <button type="button" class="rubric-history__copy" (click)="copy(event.checksum)"
                       [attr.aria-label]="(copied === event.checksum ? 'Copied checksum ' : 'Copy checksum ') + event.checksum"
-                      [title]="copied === event.checksum ? 'Copied' : 'Copy checksum'">
+                      [appTooltip]="copied === event.checksum ? 'Copied' : 'Copy checksum'">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg>
                     </button>
                   </span>

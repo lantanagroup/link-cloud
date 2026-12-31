@@ -41,7 +41,7 @@
         @if (readOnly()) {
           @if (selectedDimensions().length) {
             <ul class="tags" aria-labelledby="dims-label">
-              @for (id of selectedDimensions(); track id) { <li class="tag" [title]="dimensionHint(id)">{{ dimensionLabel(id) }}</li> }
+              @for (id of selectedDimensions(); track id) { <li class="tag" [appTooltip]="dimensionHint(id)">{{ dimensionLabel(id) }}</li> }
             </ul>
           } @else {
             <span class="muted">{{ text.noDimensions }}</span>
@@ -50,10 +50,10 @@
           <div class="tags" role="group" aria-labelledby="dims-label">
             @for (d of dimensions(); track d.id) {
               @if (d.on) {
-                <button type="button" class="tag tag-button" aria-pressed="true" [title]="dimensionHint(d.id)" [attr.aria-label]="text.remove(dimensionLabel(d.id))"
+                <button type="button" class="tag tag-button" aria-pressed="true" [appTooltip]="dimensionHint(d.id)" [attr.aria-label]="text.remove(dimensionLabel(d.id))"
                         (click)="toggleDimension(d.id)">{{ dimensionLabel(d.id) }} <span class="x" aria-hidden="true">&times;</span></button>
               } @else {
-                <button type="button" class="tag-off" aria-pressed="false" [title]="dimensionHint(d.id)" [attr.aria-label]="text.addDimension(dimensionLabel(d.id))"
+                <button type="button" class="tag-off" aria-pressed="false" [appTooltip]="dimensionHint(d.id)" [attr.aria-label]="text.addDimension(dimensionLabel(d.id))"
                         (click)="toggleDimension(d.id)">{{ dimensionLabel(d.id) }}</button>
               }
             }

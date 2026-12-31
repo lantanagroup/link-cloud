@@ -5,6 +5,7 @@ import { of, Subject, throwError } from 'rxjs';
 
 import { IRubricSearchPage, IRubricSearchRequest, IRubricSettings } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService, SERVICE_UNREACHABLE } from '../../../services/gateway/validation/rubric.service';
+import { tooltipOf } from '../../core/tooltip/tooltip.testing';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
 import {
@@ -182,6 +183,22 @@ describe('rubric list v2', () => {
       list.expanded = { a: true };
       expect(list.isOpen(rubric(1))).toBeFalse();
       expect(list.isOpen(rubric(2))).withContext('the choice is kept').toBeTrue();
+    });
+
+    it('shows the rubric id in the tooltip, and an owner over 10 characters cut with the whole name in one', () => {
+      service.getSettings.and.returnValue(of({ rubricListColumns: [
+        ...settings.rubricListColumns!, { name: 'rubricOwner', label: 'Owner', isFilterable: false, isSortable: false, isOptional: true, isDefaultSelected: true }
+      ] } as IRubricSettings));
+      const row = (rubricId: string, owner: string) => ({ rubricId, versions: [{ semver: '1.0.0', status: 'DRAFT', owner }] });
+      service.searchRubrics.and.returnValue(of({ ...page, content: [row('labs-dq', '12345678901'), row('meds-dq', '1234567890')], totalElements: 2 } as unknown as IRubricSearchPage));
+      const fixture = TestBed.createComponent(RubricListV2Component);
+      fixture.detectChanges();
+      const tip = (selector: string) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(selector), tooltipOf);
+      expect(tip('.rubric-list__title')).toEqual(['labs-dq', 'meds-dq']);
+      expect(tip('.rubric-list__owner')).withContext('only the long owner').toEqual(['12345678901']);
+      const text = fixture.nativeElement.querySelector('tbody').textContent;
+      expect(text).toContain('1234567890…');
+      expect(fixture.nativeElement.querySelector('.rubric-list__title').hasAttribute('title')).toBeFalse();
     });
 
     it('forgets the rows opened by hand when the search or a filter changes, and keeps them when sorting or paging', fakeAsync(() => {

@@ -2,6 +2,8 @@ import { booleanAttribute, ChangeDetectionStrategy, Component, computed, input, 
 import { MatDividerModule } from '@angular/material/divider';
 import { MatMenuModule } from '@angular/material/menu';
 
+import { TooltipDirective } from '../tooltip/tooltip.directive';
+
 /** One entry of the menu. `T` is the feature's own set of action names. */
 export interface MenuItem<T extends string = string> {
   action: T;
@@ -36,10 +38,10 @@ export type MenuSection<T extends string = string> = MenuItem<T>[];
 @Component({
   selector: 'app-actions-menu',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatMenuModule, MatDividerModule],
+  imports: [MatMenuModule, MatDividerModule, TooltipDirective],
   template: `
     <button type="button" class="more-btn" [class.compact]="compact()" [matMenuTriggerFor]="menu"
-            [attr.aria-label]="label()" [title]="label()" [disabled]="!groups().length">
+            [attr.aria-label]="label()" [appTooltip]="label()" [disabled]="!groups().length">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/>
       </svg>

@@ -1,4 +1,5 @@
 import { Component, computed, ElementRef, inject, input, model, signal, viewChild } from '@angular/core';
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 export interface FilterOption {
   value: string;
@@ -31,6 +32,7 @@ export function toggleValue(order: string[], chosen: string[], value: string, on
  */
 @Component({
   selector: 'app-filter-menu',
+  imports: [TooltipDirective],
   templateUrl: './filter-menu.component.html',
   styleUrl: './filter-menu.component.scss',
   host: { '(document:keydown.escape)': 'open.set(false)' }

@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, InjectionToken, input } from '@angular/core';
 
 import { DateTimeStyle, formatDateTime, formatUtc } from './date-time';
+import { TooltipDirective } from '../tooltip/tooltip.directive';
 
 /** App-wide choices for app-date-time; provide it to change them everywhere at once. */
 export interface DateTimeConfig {
@@ -27,7 +28,8 @@ export const DATE_TIME_CONFIG = new InjectionToken<DateTimeConfig>('DATE_TIME_CO
 @Component({
   selector: 'app-date-time',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `@if (text()) { <time [attr.datetime]="at()" [title]="utc()">{{ text() }}</time> }`
+  imports: [TooltipDirective],
+  template: `@if (text()) { <time [attr.datetime]="at()" [appTooltip]="utc()">{{ text() }}</time> }`
 })
 export class DateTimeComponent {
   private readonly config = inject(DATE_TIME_CONFIG);

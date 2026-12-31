@@ -5,6 +5,7 @@ import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-
 import { RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { CheckEditorComponent } from '../check-editor/check-editor.component';
+import { TooltipDirective } from '../../../core/tooltip/tooltip.directive';
 
 /** A check open for editing (or collapsed with its edits kept): its own copy, apart from the draft. */
 export interface OpenCheck {
@@ -23,7 +24,7 @@ export interface OpenCheck {
 @Component({
   selector: 'rb-check-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckEditorComponent, FullTextTitleDirective],
+  imports: [CheckEditorComponent, FullTextTitleDirective, TooltipDirective],
   templateUrl: './check-row.component.html',
   styleUrl: './check-row.component.scss',
   host: {

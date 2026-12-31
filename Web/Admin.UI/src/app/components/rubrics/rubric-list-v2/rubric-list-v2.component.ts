@@ -1,9 +1,8 @@
-import { DOCUMENT, DatePipe, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, DatePipe, NgTemplateOutlet, SlicePipe } from '@angular/common';
 import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { MatTooltip } from '@angular/material/tooltip';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, of, Subscription, switchMap, timer } from 'rxjs';
 
@@ -34,6 +33,7 @@ import { openNewVersion } from '../rubric-edit-v2/new-version-dialog/new-version
 import { nextVersion } from '../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { showToast } from '../../core/toast/toast';
+import { TooltipDirective } from '../../core/tooltip/tooltip.directive';
 
 export const STATUSES: RubricVersionStatus[] = ['DRAFT', 'PUBLISHED', 'RETIRED'];
 /** How long typing in the search waits before asking the API. */
@@ -180,8 +180,9 @@ export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
 @Component({
   selector: 'app-rubric-list-v2',
   imports: [
-    ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent, MatTooltip,
-    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent, ServiceDownComponent, StatusBadgeComponent
+    ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
+    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent, ServiceDownComponent, SlicePipe, StatusBadgeComponent,
+    TooltipDirective
   ],
   templateUrl: './rubric-list-v2.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application, so it is not held to the build's
@@ -202,6 +203,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   protected readonly alertText = RUBRIC_V2_TEXT.settingsAlert;
   protected readonly none = RUBRIC_V2_TEXT.none;
   protected readonly noDescription = RUBRIC_V2_TEXT.noDescription;
+  /** An owner longer than this is cut, with the whole name in a tooltip, so it stays on one line. */
+  protected readonly ownerLength = 10;
   listColumns: ListColumn[] = [];
   defaultColumns: string[] = [];
   /** The always-shown column that leads each row (the rubric) and the one that ends it (its actions), as the service lists them. */

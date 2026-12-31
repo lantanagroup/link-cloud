@@ -1,5 +1,5 @@
 <button type="button" class="filter-menu__toggle" [class.filter-menu__toggle--on]="selected().length" aria-haspopup="dialog"
-  [attr.aria-expanded]="open()" (click)="toggleOpen()" [title]="selected().length ? 'Filter on' : 'Filter'">
+  [attr.aria-expanded]="open()" (click)="toggleOpen()" [appTooltip]="selected().length ? 'Filter on' : 'Filter'">
   {{ label() }}
   <svg class="filter-menu__icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" [attr.fill]="selected().length ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
 </button>

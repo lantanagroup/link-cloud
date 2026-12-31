@@ -10,6 +10,7 @@ import { RubricCompareComponent } from '../rubric-compare/rubric-compare.compone
 import { dimensionLabel, severityLabel, statusLabel } from '../rubric-display';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
+import { TooltipDirective } from '../../core/tooltip/tooltip.directive';
 
 const TEXT = RUBRIC_V2_TEXT.compare;
 const LABEL = TEXT.fieldLabels;
@@ -50,7 +51,7 @@ export function listTokens(mine: string, other: string): ListToken[] {
  */
 @Component({
   selector: 'app-rubric-compare-v2',
-  imports: [FormsModule, NgTemplateOutlet, RouterLink],
+  imports: [FormsModule, NgTemplateOutlet, RouterLink, TooltipDirective],
   templateUrl: './rubric-compare-v2.component.html',
   styleUrl: './rubric-compare-v2.component.scss'
 })

@@ -7,12 +7,14 @@ import {
   IRubricLifecycleEvent,
   IRubricSummary,
   IRubricVersionSummary,
-  RubricLifecycleAction
+  RubricLifecycleAction,
+  RubricVersionStatus
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SelectComponent, SelectOption } from '../../core/select/select.component';
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { actionLabel, statusLabel } from '../rubric-display';
+import { TooltipDirective } from '../../core/tooltip/tooltip.directive';
 
 export interface RubricHistoryDialogData {
   /** Only its id and its versions' statuses are used, so a search result row will do. */
@@ -22,6 +24,9 @@ export interface RubricHistoryDialogData {
 }
 
 const ACTIONS: RubricLifecycleAction[] = ['REGISTERED', 'PUBLISHED', 'RETIRED'];
+
+/** The status each change left its version in: a row says what was true then, not what the version is now. */
+export const STATUS_AFTER: Partial<Record<RubricLifecycleAction, RubricVersionStatus>> = { REGISTERED: 'DRAFT', PUBLISHED: 'PUBLISHED', RETIRED: 'RETIRED' };
 
 /**
  * The history shows only versions that still exist: deletions, and every event of a deleted version, are left out.
@@ -52,12 +57,13 @@ export function historyActionLabel(action: RubricLifecycleAction): string {
 /** The "History of changes" popup: a rubric's lifecycle events, newest first, by version and kind of change. */
 @Component({
   selector: 'app-rubric-history-dialog',
-  imports: [DatePipe, MatDialogClose, SelectComponent, StatusBadgeComponent],
+  imports: [DatePipe, MatDialogClose, SelectComponent, StatusBadgeComponent, TooltipDirective],
   templateUrl: './rubric-history-dialog.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application.
   encapsulation: ViewEncapsulation.None
 })
 export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
+  readonly statusAfter = STATUS_AFTER;
   readonly dayLabel = dayLabel;
   readonly historyActionLabel = historyActionLabel;
 

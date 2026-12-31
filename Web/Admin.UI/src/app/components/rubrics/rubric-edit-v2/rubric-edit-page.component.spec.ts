@@ -15,6 +15,7 @@ import { RubricHistoryDialogComponent } from '../rubric-history-dialog/rubric-hi
 import { RubricEditPageComponent } from './rubric-edit-page.component';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
+import { tooltipOf } from '../../core/tooltip/tooltip.testing';
 
 describe('RubricEditPageComponent', () => {
   let fixture: ComponentFixture<RubricEditPageComponent>;
@@ -717,7 +718,7 @@ describe('RubricEditPageComponent', () => {
         fixture.detectChanges();
         const testChecks = (fixture.nativeElement as HTMLElement).querySelector('rb-checks-card .btn-test') as HTMLButtonElement;
         expect(testChecks.disabled).toBeTrue();
-        expect(testChecks.title).toBe('Fix the scoring settings first');
+        expect(tooltipOf(testChecks)).toBe('Fix the scoring settings first');
         await fixture.componentInstance.testChecks([store.draft().checks[0]]);
         expect(open).not.toHaveBeenCalled();
       });

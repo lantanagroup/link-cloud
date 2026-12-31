@@ -17,6 +17,7 @@ import { checkTypeOption, dimensionName, dimensionOption } from '../../rubric-v2
 import { checkTypes, matchModes, severities, withCheckType } from '../state/checks';
 import { numericDefaults } from '../state/scoring';
 import { CheckParametersComponent, shownByParameters } from './check-parameters.component';
+import { TooltipDirective } from '../../../core/tooltip/tooltip.directive';
 
 /**
  * The form of one open check (V8 mockup): id, position, on or off, type, dimension, severity, weight, and
@@ -26,7 +27,7 @@ import { CheckParametersComponent, shownByParameters } from './check-parameters.
 @Component({
   selector: 'rb-check-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckParametersComponent, FullTextTitleDirective, SelectComponent],
+  imports: [CheckParametersComponent, FullTextTitleDirective, SelectComponent, TooltipDirective],
   templateUrl: './check-editor.component.html',
   styleUrls: ['./check-form.scss', './check-editor.component.scss']
 })
