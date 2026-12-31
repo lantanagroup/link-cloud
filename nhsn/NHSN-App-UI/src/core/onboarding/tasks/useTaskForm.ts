@@ -4,7 +4,7 @@ import type {AutoSavedTaskKey, OnboardingTaskState, TaskValuesByKey} from '../..
 import type {FieldErrors} from '../../api/http';
 import {useSaveStatus} from '../SaveStatusContext';
 import {useStableCallback} from '../StepChrome';
-import {AUTOSAVE_STATUS, SHOWN_ERRORS_KEY_PREFIX, taskErrorKey} from './constants';
+import {isStuck, SHOWN_ERRORS_KEY_PREFIX, taskErrorKey} from './constants';
 import {SHOW_ISSUE_SCROLL, INVALID_FIELD_SELECTOR, TASK_SUMMARY_SELECTOR} from '../../shared/appConstants';
 import {AUTO_SAVED_TASKS} from './registry';
 import {hasFormatErrors, REQUIRED_CODE, type TaskCheck, type TaskErrors} from './taskCheck';
@@ -203,8 +203,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
       setFocusRequest(request => request + 1);
       return false;
     }
-    const kind = autosave.status.kind;
-    if (kind === AUTOSAVE_STATUS.conflict || kind === AUTOSAVE_STATUS.blocked) {
+    if (isStuck(autosave.status.kind)) {
       return true;
     }
     const left = await autosave.leave();

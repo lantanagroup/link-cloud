@@ -65,6 +65,22 @@ describe('TaskFooterHost', () => {
     expect(screen.getByRole('contentinfo').getAttribute('aria-busy')).toBe('true');
   });
 
+  it('locks Previous and Next during a conflict, and says why', () => {
+    renderFooter({...SNAPSHOT, locked: true});
+
+    for (const name of ['Previous', 'Next']) {
+      const button = screen.getByRole('button', {name});
+      expect(button.closest('[inert]')).toBeTruthy();
+      expect(button.closest('[title]')?.getAttribute('title')).toBe('Reload the task to continue editing.');
+    }
+  });
+
+  it('leaves the footer usable when it is not locked', () => {
+    renderFooter(SNAPSHOT);
+
+    expect(screen.getByRole('button', {name: 'Next'}).closest('[inert], [title]')).toBeNull();
+  });
+
   it('counts what is left, points Next at it and offers Show me', async () => {
     const user = userEvent.setup();
     const {pageHandlers} = renderFooter({...SNAPSHOT, remaining: 1});

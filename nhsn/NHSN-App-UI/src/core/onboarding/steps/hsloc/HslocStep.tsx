@@ -9,12 +9,14 @@ import {ALERT_TONE, CHIP_TONE, HSLOC_TASK, ICON_NAME, LINK_VARIANT, TASK_COMPLET
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
 import {useNextTask} from '../../useNextTask';
-import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isStuck, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {headerStatus} from '../../tasks/headerStatus';
 import {isCheckComplete} from '../../tasks/taskCheck';
+import {TaskFormLock} from '../../tasks/TaskFormLock';
+import {TaskStuckAlert} from '../../tasks/TaskStuckAlert';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {firstIssueRow, useMappingTable} from '../../tasks/useMappingTable';
 import {useTaskForm} from '../../tasks/useTaskForm';
@@ -27,7 +29,7 @@ import type {HslocStepProps} from './types';
 import {useHslocRows} from './useHslocRows';
 import './HslocStep.css';
 
-export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUploadWorksheet}: HslocStepProps) {
+export function HslocStep({facilityId, header, task, onSaved, onReload, onMoreInHelp, onUploadWorksheet}: HslocStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const {notifySuccess, dismissActions} = useNotifications();
@@ -121,7 +123,8 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUp
       remaining: issues,
       pendingLabel: null,
       edited,
-      doneLabel: form.hasBlockingErrors || !complete ? null : t('hslocStep.footer.complete')
+      doneLabel: form.hasBlockingErrors || !complete ? null : t('hslocStep.footer.complete'),
+      locked: status === AUTOSAVE_STATUS.conflict
     },
     {
       onPrevious: () => void goTo(ROUTE_ID.SERVER),
@@ -162,19 +165,19 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUp
         <p role="status" className="nhsn-link__visually-hidden">
           {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
         </p>
-        {edited && <EditingBanner remaining={issues} complete={complete} dependents={HSLOC_DEPENDENTS} onUndo={undoChanges} />}
+        {edited && !isStuck(status) && <EditingBanner remaining={issues} complete={complete} dependents={HSLOC_DEPENDENTS} onUndo={undoChanges} />}
         {form.showSummary && status === AUTOSAVE_STATUS.retrying && <Alert tone={ALERT_TONE.DANGER} title={t('hslocStep.saveFailed')} />}
-        {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
-          <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
-        )}
+        <TaskStuckAlert kind={status} onReload={onReload} />
 
-        <HslocMappingsSection
-          rows={rows}
-          tableRef={tableRef}
-          table={table}
-          mappingsError={form.error(HSLOC_MAPPINGS)}
-          onOpenReference={() => setReferenceOpen(true)}
-        />
+        <TaskFormLock locked={status === AUTOSAVE_STATUS.conflict}>
+          <HslocMappingsSection
+            rows={rows}
+            tableRef={tableRef}
+            table={table}
+            mappingsError={form.error(HSLOC_MAPPINGS)}
+            onOpenReference={() => setReferenceOpen(true)}
+          />
+        </TaskFormLock>
       </main>
 
       <HslocReferenceDialog open={referenceOpen} mappedFrom={referenceMappedFrom} onClose={() => setReferenceOpen(false)} />

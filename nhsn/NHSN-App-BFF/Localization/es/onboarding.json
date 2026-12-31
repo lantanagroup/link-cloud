@@ -155,8 +155,9 @@
       "saved": "Todos los cambios guardados",
       "invalid": "Corrija los campos resaltados para guardar",
       "retrying": "No se pudo guardar · reintentando",
-      "conflict": "Esta tarea se cambió en otra pestaña o la cambió otra persona.",
+      "conflict": "Esta tarea se cambió en otra pestaña o la cambió otra persona. Su cambio no se guardó. Vuelva a cargar la tarea para continuar.",
       "reload": "Volver a cargar la tarea",
+      "locked": "Vuelva a cargar la tarea para seguir editando.",
       "leaveWhileRetrying": "Sus últimos cambios aún no se han guardado. ¿Salir de todos modos? Se conservará la última versión guardada.",
       "backupDiscarded": "Se descartaron cambios sin guardar de una sesión anterior porque esta tarea se ha cambiado desde entonces.",
       "blocked": "Esta tarea no se puede guardar en este momento. Vuelva a cargar la página o regrese a la lista de tareas."

@@ -17,10 +17,12 @@ import {
   TASK_COMPLETE,
   TASK_KEY
 } from '../../../shared/appConstants';
-import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isStuck, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
+import {TaskFormLock} from '../../tasks/TaskFormLock';
+import {TaskStuckAlert} from '../../tasks/TaskStuckAlert';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskFooter} from '../../TaskFooterHost';
@@ -40,7 +42,7 @@ import {addSystem, groupsOf, hasBlankSystem, mappingsFingerprint, removeRow, rem
 import type {EncounterStepProps} from './types';
 import './EncounterStep.css';
 
-export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}: EncounterStepProps) {
+export function EncounterStep({facilityId, header, task, onSaved, onReload, onMoreInHelp}: EncounterStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const {notifySuccess, dismissActions} = useNotifications();
@@ -172,7 +174,8 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
       remaining: issues,
       pendingLabel: null,
       edited,
-      doneLabel: form.hasBlockingErrors || !complete ? null : t('mapEncounterCodes.footer.complete')
+      doneLabel: form.hasBlockingErrors || !complete ? null : t('mapEncounterCodes.footer.complete'),
+      locked: status === AUTOSAVE_STATUS.conflict
     },
     {
       onPrevious: () => void goTo(ROUTE_ID.HSLOC),
@@ -213,47 +216,47 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
         <p role="status" className="nhsn-link__visually-hidden">
           {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
         </p>
-        {edited && <EditingBanner remaining={issues} complete={complete} dependents={ENCOUNTER_DEPENDENTS} onUndo={undoChanges} />}
+        {edited && !isStuck(status) && <EditingBanner remaining={issues} complete={complete} dependents={ENCOUNTER_DEPENDENTS} onUndo={undoChanges} />}
         {form.showSummary && status === AUTOSAVE_STATUS.retrying && (
           <Alert tone={ALERT_TONE.DANGER} title={t('mapEncounterCodes.saveFailed')} />
         )}
-        {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
-          <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
-        )}
+        <TaskStuckAlert kind={status} onReload={onReload} />
 
-        {groups.map((group, position) => (
-          <EncounterGroupSection
-            key={group.id}
-            form={form}
-            group={group}
-            position={position}
-            issueRow={issueRow}
-            onBrowse={() => setReferenceOpen(true)}
-            onRemoveSystem={at => withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, at))}
-            onRemoveRow={index => withUndo(t('mapEncounterCodes.mappingRemoved'), current => removeRow(current, index))}
-          />
-        ))}
-        {mappingsError && (
-          <p className="nhsn-link__encounter-error" role="alert">
-            {mappingsError}
-          </p>
-        )}
+        <TaskFormLock locked={status === AUTOSAVE_STATUS.conflict}>
+          {groups.map((group, position) => (
+            <EncounterGroupSection
+              key={group.id}
+              form={form}
+              group={group}
+              position={position}
+              issueRow={issueRow}
+              onBrowse={() => setReferenceOpen(true)}
+              onRemoveSystem={at => withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, at))}
+              onRemoveRow={index => withUndo(t('mapEncounterCodes.mappingRemoved'), current => removeRow(current, index))}
+            />
+          ))}
+          {mappingsError && (
+            <p className="nhsn-link__encounter-error" role="alert">
+              {mappingsError}
+            </p>
+          )}
 
-        <div className="nhsn-link__encounter-add-system">
-          <Button
-            variant={BUTTON_VARIANT.SECONDARY}
-            size={BUTTON_SIZE.SM}
-            iconLeft={ICON_NAME.PLUS}
-            iconRight={null}
-            label={t('mapEncounterCodes.addSystem')}
-            disabled={addBlocked}
-            ariaDescribedBy={ADD_SYSTEM_NOTE_ID}
-            onClick={() => form.update(ENCOUNTER_FIELD.SYSTEMS, addSystem)}
-          />
-          <p id={ADD_SYSTEM_NOTE_ID} className="nhsn-link__encounter-hint">
-            {t('mapEncounterCodes.addSystemNote')}
-          </p>
-        </div>
+          <div className="nhsn-link__encounter-add-system">
+            <Button
+              variant={BUTTON_VARIANT.SECONDARY}
+              size={BUTTON_SIZE.SM}
+              iconLeft={ICON_NAME.PLUS}
+              iconRight={null}
+              label={t('mapEncounterCodes.addSystem')}
+              disabled={addBlocked}
+              ariaDescribedBy={ADD_SYSTEM_NOTE_ID}
+              onClick={() => form.update(ENCOUNTER_FIELD.SYSTEMS, addSystem)}
+            />
+            <p id={ADD_SYSTEM_NOTE_ID} className="nhsn-link__encounter-hint">
+              {t('mapEncounterCodes.addSystemNote')}
+            </p>
+          </div>
+        </TaskFormLock>
       </main>
       <EncounterCodeDialog
         open={referenceOpen}

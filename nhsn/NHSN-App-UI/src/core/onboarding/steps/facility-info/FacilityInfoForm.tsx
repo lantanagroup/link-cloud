@@ -9,8 +9,10 @@ import {useNotifications} from '../../../notifications/NotificationProvider';
 import {NAVIGATION_OUTCOME, ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_KEY} from '../../../shared/appConstants';
-import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isStuck, isUnsaved} from '../../tasks/constants';
 import {hasFormatErrors, isCheckComplete} from '../../tasks/taskCheck';
+import {TaskFormLock} from '../../tasks/TaskFormLock';
+import {TaskStuckAlert} from '../../tasks/TaskStuckAlert';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
@@ -98,7 +100,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
   const planIsSample = isSamplePlanEnabled() && !plan.isPending && !plan.isError && (plan.data?.rows.length ?? 0) === 0;
   const shownPlan = planIsSample ? buildSamplePlan(new Date()) : plan.data;
   const planShown = (shownPlan?.rows.length ?? 0) > 0;
-  const stuck = kind === AUTOSAVE_STATUS.conflict || kind === AUTOSAVE_STATUS.blocked;
+  const stuck = isStuck(kind);
   const canContinue = isCheckComplete(form.check);
   const missingFields = form.check.missing;
   const errorCount = Object.keys(form.check.errors).length + (form.hasBlockingErrors && !hasFormatErrors(form.check) ? 1 : 0);
@@ -140,7 +142,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
       busy: kind === AUTOSAVE_STATUS.saving,
       pendingLabel: null,
       edited: false,
-      doneLabel: canContinue ? t('facility.saved.complete') : null
+      doneLabel: canContinue ? t('facility.saved.complete') : null,
+      locked: kind === AUTOSAVE_STATUS.conflict
     },
     {
       onPrevious: () => requestLeave(ROUTE_ID.DASHBOARD),
@@ -229,20 +232,14 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
           }
         />
 
-        {stuck && (
-          <Alert tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
-            {kind === AUTOSAVE_STATUS.conflict && (
-              <Button label={t('tasks.autosave.reload')} variant={BUTTON_VARIANT.SECONDARY} iconRight={null} onClick={onReload} />
-            )}
-          </Alert>
-        )}
+        <TaskStuckAlert kind={kind} onReload={onReload} />
         {form.showSummary && !stuck && (
           <div data-task-summary tabIndex={-1}>
             <Alert tone="danger" title={t(AUTOSAVE_STATUS_LABEL_KEYS.invalid)} />
           </div>
         )}
 
-        {editing && (
+        {editing && !stuck && (
           <div className="nhsn-link__facility-editbn">
             <Alert
               tone="warning"
@@ -271,98 +268,100 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
           </div>
         )}
 
-        <Section title={t('facilityDetails.facilityHeading')} description={t('facilityDetails.facilitySubtitle')}>
-          <div className="nhsn-link__facility-card">
-            <span className="nhsn-link__facility-card-icon">
-              <Icon name={ICON_NAME.BUILDING} size={18} />
-            </span>
-            <span className="nhsn-link__facility-card-text">
-              <span className="nhsn-link__facility-muted">{t('facilityDetails.facilityName')}</span>
-              <b>{user.facilityName}</b>
-            </span>
-          </div>
-          <Select
-            id={timeZone.id}
-            label={t('facilityDetails.timeZoneLabel')}
-            placeholder={t('facility.timeZone.placeholder')}
-            options={(timezones ?? []).map(zone => ({
-              value: zone.id,
-              label: zone.displayName
-            }))}
-            value={timeZone.value ?? ''}
-            onChange={timeZone.onCommit}
-            onBlur={timeZone.onBlur}
-            error={timeZone.error ?? (timezonesFailed ? t('facility.timeZone.loadFailed') : undefined)}
-            hint={t('facilityDetails.timeZoneHint')}
-            required
-          />
-        </Section>
-
-        <Section
-          title={t('facilityDetails.planHeading')}
-          description={t('facilityDetails.planSubtitle')}
-          info={<Tooltip label={t('facilityDetails.planTipLabel')} text={t('facilityDetails.planTip')} />}>
-
-          {plan.isError && (
-            <Alert tone="warning" title={t('facility.dmrp.unavailableTitle')}>
-              <Button
-                label={t('facility.dmrp.retry')}
-                variant={BUTTON_VARIANT.SECONDARY}
-                iconRight={null}
-                onClick={() => void plan.refetch()}
-              />
-            </Alert>
-          )}
-          {planIsSample && (
-            <Alert tone="info" title={t('facility.dmrp.previewTitle')} body={t('facility.dmrp.previewBody')} />
-          )}
-          {!planIsSample && !plan.isPending && !plan.isError && !planShown && (
-            <Alert tone="info" title={t('facility.dmrp.unavailableTitle')} body={t('facility.dmrp.unavailableBody')} />
-          )}
-          {shownPlan && planShown && <ReportingPlanTable plan={shownPlan} />}
-
-          {acknowledged ? (
-            <div className="nhsn-link__facility-approved" role="status">
-              <span className="nhsn-link__facility-approved-icon">
-                <Icon name={ICON_NAME.CHECK} size={18} />
+        <TaskFormLock locked={kind === AUTOSAVE_STATUS.conflict}>
+          <Section title={t('facilityDetails.facilityHeading')} description={t('facilityDetails.facilitySubtitle')}>
+            <div className="nhsn-link__facility-card">
+              <span className="nhsn-link__facility-card-icon">
+                <Icon name={ICON_NAME.BUILDING} size={18} />
               </span>
-              <span className="nhsn-link__facility-approved-text">
-                <strong>{t('facilityDetails.approved')}</strong>
-                <span className="nhsn-link__facility-muted">
-                  {approvedAt && `${t('facilityDetails.approvedAt', {when: formatApprovedAt(approvedAt)})} `}
-                  {t('facilityDetails.approvedNote')}
+              <span className="nhsn-link__facility-card-text">
+                <span className="nhsn-link__facility-muted">{t('facilityDetails.facilityName')}</span>
+                <b>{user.facilityName}</b>
+              </span>
+            </div>
+            <Select
+              id={timeZone.id}
+              label={t('facilityDetails.timeZoneLabel')}
+              placeholder={t('facility.timeZone.placeholder')}
+              options={(timezones ?? []).map(zone => ({
+                value: zone.id,
+                label: zone.displayName
+              }))}
+              value={timeZone.value ?? ''}
+              onChange={timeZone.onCommit}
+              onBlur={timeZone.onBlur}
+              error={timeZone.error ?? (timezonesFailed ? t('facility.timeZone.loadFailed') : undefined)}
+              hint={t('facilityDetails.timeZoneHint')}
+              required
+            />
+          </Section>
+
+          <Section
+            title={t('facilityDetails.planHeading')}
+            description={t('facilityDetails.planSubtitle')}
+            info={<Tooltip label={t('facilityDetails.planTipLabel')} text={t('facilityDetails.planTip')} />}>
+
+            {plan.isError && (
+              <Alert tone="warning" title={t('facility.dmrp.unavailableTitle')}>
+                <Button
+                  label={t('facility.dmrp.retry')}
+                  variant={BUTTON_VARIANT.SECONDARY}
+                  iconRight={null}
+                  onClick={() => void plan.refetch()}
+                />
+              </Alert>
+            )}
+            {planIsSample && (
+              <Alert tone="info" title={t('facility.dmrp.previewTitle')} body={t('facility.dmrp.previewBody')} />
+            )}
+            {!planIsSample && !plan.isPending && !plan.isError && !planShown && (
+              <Alert tone="info" title={t('facility.dmrp.unavailableTitle')} body={t('facility.dmrp.unavailableBody')} />
+            )}
+            {shownPlan && planShown && <ReportingPlanTable plan={shownPlan} />}
+
+            {acknowledged ? (
+              <div className="nhsn-link__facility-approved" role="status">
+                <span className="nhsn-link__facility-approved-icon">
+                  <Icon name={ICON_NAME.CHECK} size={18} />
                 </span>
-              </span>
-              <Button
-                label={t('facilityDetails.withdraw')}
-                variant={BUTTON_VARIANT.SECONDARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.REFRESH}
-                iconRight={null}
-                onClick={() => setAcknowledged(false)}
-              />
-            </div>
-          ) : (
-            <div className="nhsn-link__facility-actions">
-              <Button
-                label={t('facilityDetails.approve')}
-                variant={BUTTON_VARIANT.SECONDARY}
-                iconLeft={ICON_NAME.CHECK}
-                iconRight={null}
-                disabled={!planShown}
-                onClick={() => setAcknowledged(true)}
-              />
-              <Button
-                label={t('facility.dmrp.inaccurateQuestion')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.HELP}
-                iconRight={null}
-                onClick={() => setHelpOpen(true)}
-              />
-            </div>
-          )}
-        </Section>
+                <span className="nhsn-link__facility-approved-text">
+                  <strong>{t('facilityDetails.approved')}</strong>
+                  <span className="nhsn-link__facility-muted">
+                    {approvedAt && `${t('facilityDetails.approvedAt', {when: formatApprovedAt(approvedAt)})} `}
+                    {t('facilityDetails.approvedNote')}
+                  </span>
+                </span>
+                <Button
+                  label={t('facilityDetails.withdraw')}
+                  variant={BUTTON_VARIANT.SECONDARY}
+                  size={BUTTON_SIZE.SM}
+                  iconLeft={ICON_NAME.REFRESH}
+                  iconRight={null}
+                  onClick={() => setAcknowledged(false)}
+                />
+              </div>
+            ) : (
+              <div className="nhsn-link__facility-actions">
+                <Button
+                  label={t('facilityDetails.approve')}
+                  variant={BUTTON_VARIANT.SECONDARY}
+                  iconLeft={ICON_NAME.CHECK}
+                  iconRight={null}
+                  disabled={!planShown}
+                  onClick={() => setAcknowledged(true)}
+                />
+                <Button
+                  label={t('facility.dmrp.inaccurateQuestion')}
+                  variant={BUTTON_VARIANT.TERTIARY}
+                  size={BUTTON_SIZE.SM}
+                  iconLeft={ICON_NAME.HELP}
+                  iconRight={null}
+                  onClick={() => setHelpOpen(true)}
+                />
+              </div>
+            )}
+          </Section>
+        </TaskFormLock>
       </main>
 
       <SaveChangesDialog

@@ -43,6 +43,7 @@ export interface ServerStepProps {
   header?: ReactNode;
   task: OnboardingTaskDetail<typeof SERVER_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
+  onReload: () => void;
   onMoreInHelp?: () => void;
   /** Does nothing until the import is wired. */
   onUploadWorksheet?: () => void;

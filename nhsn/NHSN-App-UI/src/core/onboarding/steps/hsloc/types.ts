@@ -13,6 +13,7 @@ export interface HslocStepProps {
   header?: ReactNode;
   task: OnboardingTaskDetail<typeof HSLOC_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
+  onReload: () => void;
   onMoreInHelp?: () => void;
   onUploadWorksheet?: () => void;
 }

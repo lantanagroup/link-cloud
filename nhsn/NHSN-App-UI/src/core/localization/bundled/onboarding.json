@@ -868,8 +868,9 @@
       "saved": "All changes saved",
       "invalid": "Fix the highlighted fields to save",
       "retrying": "Couldn't save · retrying",
-      "conflict": "This task was changed in another tab or by another person.",
+      "conflict": "This task was changed in another tab or by another person. Your change was not saved. Reload the task to continue.",
       "reload": "Reload task",
+      "locked": "Reload the task to continue editing.",
       "leaveWhileRetrying": "Your latest changes haven't saved yet. Leave anyway? The last saved version will be kept.",
       "backupDiscarded": "Unsaved changes from an earlier session were discarded because this task has since been changed.",
       "blocked": "This task can't be saved right now. Reload the page or go back to the task list."
