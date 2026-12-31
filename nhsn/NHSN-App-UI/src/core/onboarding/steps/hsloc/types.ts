@@ -32,6 +32,7 @@ export interface HslocRows {
 export interface HslocMappingsSectionProps {
   rows: HslocRows;
   tableRef: RefObject<HTMLDivElement>;
+  actionsRef: RefObject<HTMLDivElement>;
   table: {
     page: number;
     pageSize: number;

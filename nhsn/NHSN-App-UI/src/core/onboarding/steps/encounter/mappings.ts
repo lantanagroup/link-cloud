@@ -133,6 +133,10 @@ export function removeSystem(values: EncounterTaskValues, position: number): Enc
   );
 }
 
+export function isBlankRow(row: EncounterTaskRow): boolean {
+  return !text(row.code) && !text(row.encounterType);
+}
+
 /** True when a blank system address is still waiting to be filled. */
 export function hasBlankSystem(values: EncounterTaskValues): boolean {
   return groupsOf(values).some(group => text(group.system) === '');

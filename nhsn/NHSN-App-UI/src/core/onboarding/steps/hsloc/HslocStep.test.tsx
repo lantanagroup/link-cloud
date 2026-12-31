@@ -357,6 +357,18 @@ describe('HslocStep', () => {
     expect(screen.queryByRole('textbox', {name: 'Your Code, mapping 2'})).toBeNull();
   });
 
+  it('moves focus to the next mapping, or Add Mapping, after one is removed', async () => {
+    const user = userEvent.setup();
+    renderStep([mapping(1), mapping(2), mapping(3)]);
+
+    await user.click(screen.getByRole('button', {name: 'Remove mapping 2 (W2)'}));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', {name: /Code, mapping 2$/})));
+    expect((document.activeElement as HTMLInputElement).value).toBe('W3');
+
+    await user.click(screen.getByRole('button', {name: 'Remove mapping 2 (W3)'}));
+    expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Add Mapping'}));
+  });
+
   it('goes back to the server task from the footer', async () => {
     const user = userEvent.setup();
     renderStep();

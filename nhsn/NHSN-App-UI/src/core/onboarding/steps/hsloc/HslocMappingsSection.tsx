@@ -28,7 +28,7 @@ const TEXT_CELLS: ReadonlyArray<{field: HslocRowField; labelKey: string; placeho
   }
 ];
 
-export function HslocMappingsSection({rows, tableRef, table, mappingsError, onOpenReference}: HslocMappingsSectionProps) {
+export function HslocMappingsSection({rows, tableRef, actionsRef, table, mappingsError, onOpenReference}: HslocMappingsSectionProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const pagerLabels = usePagerLabels(t('mapLocationCodes.mappings.pagesLabel'));
   const getRowKey = useCallback((row: DataTableRow) => String(row[HSLOC_ROW_KEY]), []);
@@ -119,7 +119,7 @@ export function HslocMappingsSection({rows, tableRef, table, mappingsError, onOp
         />
       </div>
       {mappingsError && <Alert tone={ALERT_TONE.DANGER} title={mappingsError} />}
-      <div className="nhsn-link__mapping-actions">
+      <div ref={actionsRef} className="nhsn-link__mapping-actions">
         <Button
           label={t('mapLocationCodes.add')}
           variant={BUTTON_VARIANT.SECONDARY}

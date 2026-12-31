@@ -198,6 +198,26 @@ describe('EncounterStep', () => {
     expect(add.disabled).toBe(false);
   });
 
+  const systems = () => screen.getAllByRole('textbox', {name: /^Encounter\.type Code System/}) as HTMLInputElement[];
+  it('confirms before removing a code system with mappings', async () => {
+    const user = userEvent.setup();
+    const other = 'https://mysite.org/fhir/other';
+    renderStep({codeSystems: [SYSTEM, other], mappings: [...READY.mappings!, {system: other, code: 'OP', encounterType: TARGET}]});
+
+    await user.click(screen.getByRole('button', {name: 'Remove System'}));
+    const dialog = screen.getByRole('dialog', {name: 'Remove Code System'});
+    expect(within(dialog).getByText('Are you sure you want to remove this code system? Its mappings will also be removed.')).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', {name: 'Cancel'}));
+    expect(systems()).toHaveLength(2);
+    expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Remove System'}));
+
+    await user.click(screen.getByRole('button', {name: 'Remove System'}));
+    await user.click(screen.getByRole('button', {name: 'Delete'}));
+    expect(systems()).toHaveLength(1);
+    expect(document.activeElement).toBe(systems()[0]);
+  });
+
   it('adds a second code system and removes it with an undo', async () => {
     const user = userEvent.setup();
     renderStep(READY);
@@ -213,6 +233,29 @@ describe('EncounterStep', () => {
 
     await user.click(screen.getByRole('button', {name: 'Undo'}));
     expect(screen.getByRole('heading', {level: 2, name: 'Encounter.type Code System 2'})).toBeTruthy();
+  });
+
+  const codes = () => screen.getAllByRole('textbox', {name: /^Encounter\.type code, mapping/}) as HTMLInputElement[];
+  it('moves focus to the next mapping, or Add Mapping, after one is removed', async () => {
+    const user = userEvent.setup();
+    renderStep({codeSystems: [SYSTEM], mappings: ['A', 'B', 'C'].map(code => ({system: SYSTEM, code, encounterType: TARGET}))});
+
+    await user.click(screen.getByRole('button', {name: 'Remove mapping 2'}));
+    await waitFor(() => expect(document.activeElement).toBe(codes()[1]));
+    expect(codes()[1].value).toBe('C');
+
+    await user.click(screen.getByRole('button', {name: 'Remove mapping 2'}));
+    expect(document.activeElement).toBe(screen.getByRole('button', {name: 'Add Mapping'}));
+  });
+
+  it('moves focus to the remaining address after a code system is removed', async () => {
+    const user = userEvent.setup();
+    renderStep(READY);
+
+    await user.click(screen.getByRole('button', {name: 'Add Code System'}));
+    await user.click(screen.getByRole('button', {name: 'Remove System'}));
+
+    expect(document.activeElement).toBe(systems()[0]);
   });
 
   it('shows a code system that is not an https address once the field is left', async () => {

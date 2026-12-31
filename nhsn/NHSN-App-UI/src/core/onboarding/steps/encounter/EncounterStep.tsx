@@ -1,7 +1,7 @@
 import {useEffect, useState, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {EncounterTaskValues, OnboardingTaskState} from '../../../api/contracts';
-import {Alert, Button, Chip, Link, PageHeader} from '../../../fields';
+import {Alert, Button, Chip, Dialog, Link, PageHeader} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
@@ -36,7 +36,7 @@ import {
 } from './encounter.constants';
 import {EncounterCodeDialog} from './EncounterCodeDialog';
 import {EncounterGroupSection} from './EncounterGroupSection';
-import {addSystem, groupsOf, hasBlankSystem, mappingsFingerprint, removeRow, removeSystem} from './mappings';
+import {addSystem, groupsOf, hasBlankSystem, isBlankRow, mappingsFingerprint, removeRow, removeSystem} from './mappings';
 import type {EncounterStepProps} from './types';
 import './EncounterStep.css';
 
@@ -48,6 +48,8 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [issueRow, setIssueRow] = useState<{index: number} | null>(null);
   const lastShownRow = useRef(-1);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [focusSystem, setFocusSystem] = useState<{position: number} | null>(null);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [completedValues, setCompletedValues] = useState<EncounterTaskValues | null>(() =>
     task.status === TASK_COMPLETE ? task.values : null
@@ -116,6 +118,22 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
       onAction: () => form.update(ENCOUNTER_FIELD.MAPPINGS, () => before)
     });
   };
+
+  const removeSystemAt = (position: number) => {
+    withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, position));
+    setRemoving(null);
+    setFocusSystem({position});
+  };
+
+  const askToRemoveSystem = (position: number) =>
+    groups[position].rows.some(({row}) => !isBlankRow(row)) ? setRemoving(position) : removeSystemAt(position);
+
+  useEffect(() => {
+    if (focusSystem) {
+      const fields = form.rootRef.current?.querySelectorAll<HTMLInputElement>('[data-code-system] input') ?? [];
+      fields[Math.min(focusSystem.position, fields.length - 1)]?.focus();
+    }
+  }, [focusSystem]);
 
   /** The row with a problem may be on another page of its table; each table opens the page that holds it. */
   const revealRow = (problems: typeof check, after = -1) => {
@@ -229,7 +247,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
             position={position}
             issueRow={issueRow}
             onBrowse={() => setReferenceOpen(true)}
-            onRemoveSystem={at => withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, at))}
+            onRemoveSystem={askToRemoveSystem}
             onRemoveRow={index => withUndo(t('mapEncounterCodes.mappingRemoved'), current => removeRow(current, index))}
           />
         ))}
@@ -255,6 +273,29 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
           </p>
         </div>
       </main>
+      <Dialog
+        open={removing !== null}
+        title={t('mapEncounterCodes.confirmRemove.title')}
+        closeLabel={t('common:actions.close')}
+        onClose={() => setRemoving(null)}
+        footer={
+          <>
+            <Button
+              label={t('mapEncounterCodes.confirmRemove.cancel')}
+              variant={BUTTON_VARIANT.TERTIARY}
+              iconRight={null}
+              onClick={() => setRemoving(null)}
+            />
+            <Button
+              label={t('mapEncounterCodes.confirmRemove.confirm')}
+              iconLeft={ICON_NAME.TRASH}
+              iconRight={null}
+              onClick={() => removing !== null && removeSystemAt(removing)}
+            />
+          </>
+        }>
+        <p>{t('mapEncounterCodes.confirmRemove.body')}</p>
+      </Dialog>
       <EncounterCodeDialog
         open={referenceOpen}
         onClose={() => setReferenceOpen(false)}
