@@ -13,6 +13,7 @@ import type {HistoryAdapter} from './history';
 import {historyAction, writeHistory} from './historyAction';
 import {build, ownPath, parse} from './paths';
 import {getRoute, sameTarget, type GuardContext, type RouteTarget} from './routes';
+import {scrollToTop} from './scrollToTop';
 
 export interface NavigateIntent {
   to: RouteTarget | string;
@@ -91,6 +92,7 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
   const currentRef = useRef<RouteTarget>();
   const lockRef = useRef(false);
   const leaveGuardRef = useRef<LeaveGuard | null>(null);
+  const announcementRef = useRef<HTMLDivElement>(null);
 
   const tasks = useOnboardingTasks();
   const ready = !tasks.isPending;
@@ -107,6 +109,9 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
     currentRef.current = target;
     if (!changed) {
       return;
+    }
+    if (route) {
+      scrollToTop(announcementRef.current);
     }
     setRoute(target);
     const titleKey = getRoute(target.id).titleKey;
@@ -215,7 +220,7 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
   return (
     <>
       {value ? <RouterContext.Provider value={value}>{children}</RouterContext.Provider> : <NHSNLoadingIndicator />}
-      <div className="nhsn-link__visually-hidden" role="status">
+      <div ref={announcementRef} className="nhsn-link__visually-hidden" role="status">
         {announcement}
       </div>
     </>
