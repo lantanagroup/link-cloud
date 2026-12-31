@@ -339,7 +339,7 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(registry.versionsByRubricId(List.of(SEMVER_ORDER), null).get(SEMVER_ORDER))
                 .extracting(RubricVersion::getSemver).containsExactly("2.0.0", "1.9.0", "1.2.0");
         JsonNode ids = searchRubricIds(SEMVER_ORDER);
-        assertThat(textValues(ids.get(0).get("versions"))).containsExactly("2.0.0", "1.9.0", "1.2.0");
+        assertThat(ids.get(0).get("versions")).extracting(v -> v.get("semver").asText()).containsExactly("2.0.0", "1.9.0", "1.2.0");
     }
 
     @Test
@@ -431,7 +431,7 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
 
         JsonNode read = getVersionOk(CURRENCY_ONLY, "1.0.0");
         assertThat(read.get("rubricVersionId").asLong()).isEqualTo(fresh.getRubricVersionId());
-        assertThat(read.get("title").asText()).isEqualTo("Currency Reborn");
+        assertThat(read.get("description").asText()).isEqualTo("Currency Reborn");
         assertThat(read.get("status").asText()).isEqualTo("DRAFT");
     }
 
@@ -448,7 +448,7 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(rows.subList(0, 3)).extracting(RubricVersion::getDeletedBy)
                 .containsExactly("pat-1", "pat-2", "pat-3");
         assertThat(rows.get(3).isDeleted()).isFalse();
-        assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("title").asText()).isEqualTo("Round 3");
+        assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("description").asText()).isEqualTo("Round 3");
     }
 
     @Test
@@ -504,24 +504,24 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void theRubricTakesBackTheTitleOwnerAndUpdatedAtOfItsLatestLiveVersion() throws Exception {
         saveAs(CURRENCY_ONLY, "2.0.0", "Currency Two", "two-owner");
-        assertThat(getOk("/" + CURRENCY_ONLY).get("title").asText()).isEqualTo("Currency Two");
+        assertThat(getOk("/" + CURRENCY_ONLY).get("description").asText()).isEqualTo("Currency Two");
 
         softDeleted(CURRENCY_ONLY, "2.0.0", "pat");
 
         RubricVersion live = rows(CURRENCY_ONLY, "1.0.0").get(0);
         JsonNode rubric = getOk("/" + CURRENCY_ONLY);
-        assertThat(rubric.get("title").asText()).isEqualTo("Currency Only");
+        assertThat(rubric.get("description").asText()).isEqualTo("Currency Only");
         assertThat(rubric.get("owner").asText()).isEqualTo("cur-owner");
         assertThat(time(rubric, "updatedAt")).isAtSameInstantAs(live.getUpdatedAt());
         JsonNode version = getVersionOk(CURRENCY_ONLY, "1.0.0");
-        assertThat(version.get("rubricTitle").asText()).isEqualTo("Currency Only");
+        assertThat(version.get("rubricDescription").asText()).isEqualTo("Currency Only");
         assertThat(version.get("rubricOwner").asText()).isEqualTo("cur-owner");
         assertThat(textValues(getOk("/$owners"))).contains("cur-owner").doesNotContain("two-owner");
         // the search looks in the rubric's title and owner too, and finds nothing of the deleted version there
         assertThat(ids(searchOk("{\"search\":\"Currency Two\"}"))).doesNotContain(CURRENCY_ONLY);
         assertThat(ids(searchOk("{\"search\":\"two-owner\"}"))).doesNotContain(CURRENCY_ONLY);
         JsonNode listed = searchOk("{\"search\":\"" + CURRENCY_ONLY + "\"}").get("content").get(0);
-        assertThat(listed.get("rubricTitle").asText()).isEqualTo("Currency Only");
+        assertThat(listed.get("rubricDescription").asText()).isEqualTo("Currency Only");
         assertThat(listed.get("rubricOwner").asText()).isEqualTo("cur-owner");
     }
 
@@ -532,7 +532,7 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
         softDeleted(CURRENCY_ONLY, "1.0.0", "pat");
 
         JsonNode rubric = getOk("/" + CURRENCY_ONLY);
-        assertThat(rubric.get("title").asText()).isEqualTo("Currency Two");
+        assertThat(rubric.get("description").asText()).isEqualTo("Currency Two");
         assertThat(rubric.get("owner").asText()).isEqualTo("two-owner");
         assertThat(time(rubric, "updatedAt")).isAtSameInstantAs(rows(CURRENCY_ONLY, "2.0.0").get(0).getUpdatedAt());
     }
@@ -549,7 +549,7 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
         OffsetDateTime createdAt = time(rubric, "createdAt");
         assertThat(createdAt).isAfter(firstCreated).isAfterOrEqualTo(deletedAt);
         assertThat(time(rubric, "updatedAt")).isAfterOrEqualTo(createdAt);
-        assertThat(rubric.get("title").asText()).isEqualTo("Currency Back");
+        assertThat(rubric.get("description").asText()).isEqualTo("Currency Back");
         assertThat(rubric.get("owner").asText()).isEqualTo("back-owner");
         assertThat(semvers(rubric.get("versions"))).containsExactly("3.0.0");
         JsonNode listed = searchOk("{\"search\":\"" + CURRENCY_ONLY + "\"}").get("content").get(0);

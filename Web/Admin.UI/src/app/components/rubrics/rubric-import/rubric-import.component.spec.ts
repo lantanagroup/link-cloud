@@ -12,7 +12,7 @@ import { EDITOR_DEFINITION_STATE } from '../rubric-editor/rubric-editor-state';
 import { RubricImportComponent } from './rubric-import.component';
 
 const definition: IRubricDefinition = {
-  id: 'piqi.core', semver: '1.1.0', title: 'PIQI Core', owner: 'lcg',
+  id: 'piqi.core', semver: '1.1.0', description: 'PIQI Core', owner: 'lcg',
   dimensions: ['CONFORMANCE'],
   scoringPolicy: { type: 'piqi-pass-fail' },
   checks: [

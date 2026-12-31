@@ -63,10 +63,10 @@ export interface IRubricVersionSummary {
   /** When and by whom the definition last changed; a save that changes nothing leaves them. */
   updatedAt?: string;
   updatedBy?: string;
-  /** The version's own title and owner, from its definition; rubricTitle and rubricOwner are the rubric's. */
-  title?: string;
+  /** The version's own description and owner, from its definition; rubricDescription and rubricOwner are the rubric's. */
+  description?: string;
   owner?: string;
-  rubricTitle?: string;
+  rubricDescription?: string;
   rubricOwner?: string;
   /** For a retired version: whether it was a draft or published when it was retired. */
   retiredFrom?: RubricVersionStatus;
@@ -79,7 +79,7 @@ export interface IRubricVersionSummary {
 /** A rubric in the list. Its versions are newest first. */
 export interface IRubricSummary {
   rubricId: string;
-  title?: string;
+  description?: string;
   owner?: string;
   versions?: IRubricVersionSummary[];
   createdAt?: string;
@@ -94,7 +94,7 @@ export interface IRubricSearchRequest {
   owner?: string[];
   /** True to also keep the versions without an owner. */
   noOwner?: boolean;
-  /** Text in the rubric's id or owner, or a version's own owner. Titles are not searched. */
+  /** Text in the rubric's id or owner, or a version's own owner. Descriptions are not searched. */
   search?: string;
   /** Zero-based. */
   page?: number;
@@ -108,7 +108,7 @@ export interface IRubricSearchVersion {
   rubricVersionId: number;
   semver: string;
   status: RubricVersionStatus;
-  title?: string;
+  description?: string;
   owner?: string;
   dimensions?: RubricDimension[];
   updatedAt?: string;
@@ -118,7 +118,7 @@ export interface IRubricSearchVersion {
 
 export interface IRubricSearchResult {
   rubricId: string;
-  rubricTitle?: string;
+  rubricDescription?: string;
   rubricOwner?: string;
   versions: IRubricSearchVersion[];
   createdAt?: string;
@@ -134,7 +134,7 @@ export interface IRubricSearchPage extends IRubricPage<IRubricSearchResult> {
 /** A rubric that can be copied, with the versions to copy from. */
 export interface IRubricCopySource {
   rubricId: string;
-  versions: string[];
+  versions: { semver: string; description?: string }[];
 }
 
 export interface IRubricDetail extends IRubricSummary {
@@ -190,7 +190,7 @@ export interface IRubricCheckParameters {
 export interface IRubricDefinition {
   id: string;
   semver: string;
-  title?: string;
+  description?: string;
   owner?: string;
   dimensions: RubricDimension[];
   applicableContext?: IRubricApplicableContext;
@@ -214,10 +214,10 @@ export interface IRubricVersionDetail {
   /** When and by whom the definition last changed; a save that changes nothing leaves them. */
   updatedAt?: string;
   updatedBy?: string;
-  /** The version's own title and owner, from its definition; rubricTitle and rubricOwner are the rubric's. */
-  title?: string;
+  /** The version's own description and owner, from its definition; rubricDescription and rubricOwner are the rubric's. */
+  description?: string;
   owner?: string;
-  rubricTitle?: string;
+  rubricDescription?: string;
   rubricOwner?: string;
   /** For a retired version: whether it was a draft or published when it was retired. */
   retiredFrom?: RubricVersionStatus;
@@ -307,10 +307,10 @@ export interface IRubricSettings {
   rollups: string[];
   matchModes: string[];
   fhirResourceTypes: string[];
-  /** The limits on a rubric's id, title and owner. */
+  /** The limits on a rubric's id, description and owner. */
   idMinLength?: number;
   idMaxLength?: number;
-  titleMaxLength?: number;
+  descriptionMaxLength?: number;
   ownerMaxLength?: number;
   /** The limits on a version number, a check's code (and plug-in id), a terminology pattern and a workflow tag. */
   semverMaxLength?: number;
@@ -403,13 +403,13 @@ export interface IRubricFinding {
   overriddenSeverity?: RubricSeverity;
 }
 
-/** A row of a numeric score: `earned` is absent for an inconclusive row, which is not counted. */
+/** A row of a numeric score: `earnedWeight` is absent for an inconclusive row, which is not counted. */
 export interface IRubricScoreBreakdown {
   checkId?: string;
   dimension?: RubricDimension;
   weight?: number;
   status: RubricResultStatus;
-  earned?: number;
+  earnedWeight?: number;
 }
 
 /** What running a version against a sample found. A dry run saves none of it but the outcome. */
@@ -423,8 +423,12 @@ export interface IRubricRunResult {
     byDimension?: Partial<Record<RubricDimension, RubricResultStatus>>;
     /** The outcome of each check, under the check scorecard. */
     byCheck?: Record<string, RubricResultStatus>;
-    /** Numeric scoring only: the 0-100 score, absent when nothing could be scored. */
-    value?: number;
+    /** Numeric scoring only: the weight of the checks that counted, absent when nothing could be scored. */
+    totalWeight?: number;
+    /** Numeric scoring only: the points those checks earned, absent when nothing could be scored. */
+    totalEarnedWeight?: number;
+    /** Numeric scoring only: totalEarnedWeight ÷ totalWeight × 100, absent when nothing could be scored. */
+    valueInPercentage?: number;
     /** Numeric scoring only: one row per check or per dimension, the biggest loss first. */
     breakdown?: IRubricScoreBreakdown[];
   };
@@ -463,7 +467,7 @@ export interface IRubricCheckTestRun {
 export interface IRubricListQuery {
   /** Only rubrics with a version in this status. */
   status?: RubricVersionStatus;
-  /** Text to find in the rubric's id, title or owner. */
+  /** Text to find in the rubric's id, description or owner. */
   search?: string;
   /** Only rubrics with exactly this owner. */
   owner?: string;
@@ -472,7 +476,7 @@ export interface IRubricListQuery {
   /** Zero-based. */
   page?: number;
   size?: number;
-  /** A field of the rubric: `rubricId`, `title`, `owner` or `updatedAt`. */
+  /** A field of the rubric: `rubricId`, `description`, `owner` or `updatedAt`. */
   sortBy?: string;
   sortDirection?: 'asc' | 'desc';
 }

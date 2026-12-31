@@ -285,7 +285,7 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
       case 'new-version':
         return `New version of ${this.rubricId}`;
       default:
-        return `${this.definition.title || this.rubricId} · ${this.savedSemver ?? this.definition.semver}`;
+        return `${this.definition.description || this.rubricId} · ${this.savedSemver ?? this.definition.semver}`;
     }
   }
 
@@ -310,8 +310,8 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
     return this.settings?.idMaxLength ?? null;
   }
 
-  get titleMax(): number | null {
-    return this.settings?.titleMaxLength ?? null;
+  get descriptionMax(): number | null {
+    return this.settings?.descriptionMaxLength ?? null;
   }
 
   get ownerMax(): number | null {
@@ -410,7 +410,7 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
     });
   }
 
-  /** Copies another rubric's latest version in: its dimensions, applicable context, scoring and checks. The id, version, title and owner stay. */
+  /** Copies another rubric's latest version in: its dimensions, applicable context, scoring and checks. The id, version, description and owner stay. */
   copyFromChanged(rubricId: string): void {
     const latest = this.copySources.find(rubric => rubric.rubricId === rubricId)?.versions?.[0];
     if (!latest) {
@@ -711,7 +711,7 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
     const previousSemver = this.savedSemver;
     const previousChecksum = this.savedChecksum ?? undefined;
 
-    // A new rubric's id must not be taken. Saving under one would add this draft to that rubric, and its title and
+    // A new rubric's id must not be taken. Saving under one would add this draft to that rubric, and its description and
     // owner would become this draft's; If-None-Match only guards the version number. Checked on every save until
     // the first succeeds, since the id can be changed until then.
     const idFree: Observable<boolean> = this.idEditable
@@ -746,7 +746,7 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
         }
         const { version, leftBehind, keptChanged } = outcome;
         this.definition = cloneDefinition({ ...definition, semver: version.semver });
-        this.definition.title ??= '';
+        this.definition.description ??= '';
         this.definition.owner ??= '';
         this.saved = cloneDefinition(this.definition);
         this.savedChecksum = version.checksum;

@@ -108,7 +108,7 @@ export const RUBRIC_V2_TEXT = {
     terminologyAny: 'Codings against terminology',
     /** The field names the shared comparison (rubric-compare.ts) reports; Compare V2 rewords them with compare.fieldLabels. */
     compareFields: {
-      title: 'Title',
+      description: 'Description',
       owner: 'Owner',
       dimensions: 'Dimensions',
       scoring: 'Scoring',
@@ -395,7 +395,7 @@ export const RUBRIC_V2_TEXT = {
     columns: { check: 'Check', type: 'Type', dimension: 'Dimension', severity: 'Severity', tests: 'What it tests' },
     /** This page's words for what the shared comparison (rubric-compare.ts) calls each field. */
     fieldLabels: {
-      Title: 'Description',
+      Description: 'Description',
       Owner: 'Owner',
       Dimensions: 'Dimensions',
       Scoring: 'Scored by',
@@ -431,7 +431,7 @@ export const RUBRIC_V2_TEXT = {
       fields: {
         id: 'Rubric id',
         semver: 'Version',
-        title: 'Description',
+        description: 'Description',
         owner: 'Owner',
         dimensions: 'Dimensions',
         applicableContext: 'Applies to',
@@ -517,7 +517,7 @@ export const RUBRIC_V2_TEXT = {
   },
   import: {
     title: (semver: string) => `Import into draft v${semver}`,
-    replaces: 'Replaces this draft\'s title, owner, dimensions, context, scoring and checks with the pasted definition. '
+    replaces: 'Replaces this draft\'s description, owner, dimensions, context, scoring and checks with the pasted definition. '
       + 'Its id and version stay the same, and nothing is saved until you click Save draft.',
     label: 'Rubric definition',
     placeholder: 'Paste a rubric as YAML or JSON, or drop a .yaml / .json file here',
@@ -558,12 +558,12 @@ export const RUBRIC_V2_TEXT = {
     title: 'Overview',
     rubricId: 'Rubric id',
     version: 'Version',
-    /** The rubric's title, shown and edited as its description. */
-    titleField: 'Description',
+    /** The rubric's description. */
+    descriptionField: 'Description',
     required: '(required)',
     owner: 'Owner',
     optional: '(optional)',
-    titlePlaceholder: 'What this rubric checks, and for whom',
+    descriptionPlaceholder: 'What this rubric checks, and for whom',
     ownerPlaceholder: 'Team or person responsible',
     dimensions: 'This checklist scores',
     noDimensions: 'none selected',

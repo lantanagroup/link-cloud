@@ -87,9 +87,9 @@
               <div class="res-main">
                 <span [class]="'interp st-' + interpretation()">{{ resultLabel(interpretation()) }}</span>
                 @if (numeric()) {
-                  @if (run.score?.value !== undefined) {
+                  @if (run.score?.valueInPercentage !== undefined) {
                     <div class="fdef">{{ text.scoreFormula }}</div>
-                    <div class="formula">{{ totals().earned }} ÷ {{ totals().weight }} × 100 = {{ run.score?.value | number: '1.2-2' }}</div>
+                    <div class="formula">{{ totals().earned }} ÷ {{ totals().weight }} × 100 = {{ run.score?.valueInPercentage | number: '1.2-2' }}</div>
                     <div class="mute">{{ text.possibleNote }}</div>
                   }
                 } @else {

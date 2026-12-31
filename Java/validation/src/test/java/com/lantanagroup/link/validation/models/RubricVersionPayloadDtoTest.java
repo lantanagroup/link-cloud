@@ -22,7 +22,7 @@ class RubricVersionPayloadDtoTest {
 
     private static RubricVersionPayloadDto read(String title, String owner) throws Exception {
         ObjectNode body = JSON.createObjectNode().put("id", "piqi.core").put("semver", "1.0.0");
-        body.put("title", title);
+        body.put("description", title);
         body.put("owner", owner);
         return JSON.treeToValue(body, RubricVersionPayloadDto.class);
     }
@@ -30,7 +30,7 @@ class RubricVersionPayloadDtoTest {
     // the properties a save would refuse, of title and owner
     private static List<String> violations(RubricVersionPayloadDto payload) {
         return VALIDATOR.validate(payload).stream().map(v -> v.getPropertyPath().toString())
-                .filter(p -> p.equals("title") || p.equals("owner")).distinct().sorted().toList();
+                .filter(p -> p.equals("description") || p.equals("owner")).distinct().sorted().toList();
     }
 
     @Test
@@ -38,7 +38,7 @@ class RubricVersionPayloadDtoTest {
     void titleOfSeveralLines() throws Exception {
         RubricVersionPayloadDto payload = read("  Checks the vitals.\r\nRuns nightly.\rOwned by QA.\n  ", " QA team\r\n ");
 
-        assertThat(payload.getTitle()).isEqualTo("Checks the vitals.\nRuns nightly.\nOwned by QA.");
+        assertThat(payload.getDescription()).isEqualTo("Checks the vitals.\nRuns nightly.\nOwned by QA.");
         assertThat(payload.getOwner()).isEqualTo("QA team");
     }
 
@@ -47,7 +47,7 @@ class RubricVersionPayloadDtoTest {
     void blankIsNone() throws Exception {
         RubricVersionPayloadDto payload = read(" \r\n\t ", "   ");
 
-        assertThat(payload.getTitle()).isNull();
+        assertThat(payload.getDescription()).isNull();
         assertThat(payload.getOwner()).isNull();
         assertThat(violations(payload)).isEmpty();
     }
@@ -65,7 +65,7 @@ class RubricVersionPayloadDtoTest {
     @DisplayName("600 characters is the most a title takes, counted once cleaned: \\r\\n counts as one character")
     void titleLimitAfterCleaning() throws Exception {
         assertThat(violations(read("t".repeat(600), "o"))).isEmpty();
-        assertThat(violations(read("t".repeat(601), "o"))).containsExactly("title");
+        assertThat(violations(read("t".repeat(601), "o"))).containsExactly("description");
         // 300 lines of "t\r\n" is 900 characters as sent, 599 once cleaned (the last break is trimmed)
         assertThat(violations(read("t\r\n".repeat(300), "o"))).isEmpty();
         assertThat(violations(read("  " + "t".repeat(600) + "  ", "o"))).isEmpty();
@@ -85,13 +85,13 @@ class RubricVersionPayloadDtoTest {
         RubricVersionPayloadDto payload = new YAMLMapper().readValue("""
                 id: piqi.core
                 semver: "1.0.0"
-                title: "  First line\\r\\nSecond line  "
+                description: "  First line\\r\\nSecond line  "
                 owner: " qa "
                 """, RubricVersionPayloadDto.class);
 
-        assertThat(payload.getTitle()).isEqualTo("First line\nSecond line");
+        assertThat(payload.getDescription()).isEqualTo("First line\nSecond line");
         assertThat(payload.getOwner()).isEqualTo("qa");
-        assertThat(JSON.writeValueAsString(payload)).contains("\"title\":\"First line\\nSecond line\"",
+        assertThat(JSON.writeValueAsString(payload)).contains("\"description\":\"First line\\nSecond line\"",
                 "\"owner\":\"qa\"");
     }
 }

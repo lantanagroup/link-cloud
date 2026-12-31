@@ -4,7 +4,7 @@ import { compareDefinitions } from './rubric-compare';
 const base: IRubricDefinition = {
   id: 'piqi.core',
   semver: '1.0.0',
-  title: 'PIQI Core',
+  description: 'PIQI Core',
   owner: 'lcg',
   dimensions: ['CONFORMANCE'],
   scoringPolicy: { type: 'piqi-pass-fail' },
@@ -36,14 +36,14 @@ describe('compareDefinitions', () => {
 
   it('lists the rubric settings that differ, worded as the screens word them', () => {
     const result = compareDefinitions(base, changed(definition => {
-      definition.title = 'PIQI Core v2';
+      definition.description = 'PIQI Core v2';
       definition.dimensions = ['CONFORMANCE', 'TERMINOLOGY'];
       definition.scoringPolicy = { type: 'piqi-dimension-status', rollup: 'worst-of' };
       definition.applicableContext = { fhirResources: ['Patient', 'Encounter'] };
     }));
 
     expect(result.settings).toEqual([
-      { label: 'Title', before: 'PIQI Core', after: 'PIQI Core v2' },
+      { label: 'Description', before: 'PIQI Core', after: 'PIQI Core v2' },
       { label: 'Dimensions', before: 'Conformance', after: 'Conformance, Terminology' },
       { label: 'Scoring', before: 'Pass/fail', after: 'Dimension status, worst of' },
       { label: 'Resource types', before: '', after: 'Patient, Encounter' }

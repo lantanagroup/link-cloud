@@ -82,7 +82,7 @@ class RubricControllerTest {
                 {
                   "id": "%s",
                   "semver": "%s",
-                  "title": "Demo Rubric",
+                  "description": "Demo Rubric",
                   "owner": "qa",
                   "dimensions": ["CONFORMANCE"],
                   "scoringPolicy": { "type": "piqi-dimension-status", "rollup": "worst-of" },
@@ -228,9 +228,9 @@ class RubricControllerTest {
                             .content(validPayload("piqi.core", "1.0.0")))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("$.message").value("Rubric version registered"))
-                    .andExpect(jsonPath("$.data.rubricTitle").value("Demo Rubric"))
+                    .andExpect(jsonPath("$.data.rubricDescription").value("Demo Rubric"))
                     .andExpect(jsonPath("$.data.rubricOwner").value("qa"))
-                    .andExpect(jsonPath("$.data.title").value("Version title"))
+                    .andExpect(jsonPath("$.data.description").value("Version title"))
                     .andExpect(jsonPath("$.data.owner").value("Version owner"))
                     .andExpect(jsonPath("$.data.createdBy").value("qa"))
                     .andExpect(jsonPath("$.data.updatedBy").value("editor"))
@@ -456,7 +456,7 @@ class RubricControllerTest {
                     {
                       "id": "piqi.core",
                       "semver": "1.0.0",
-                      "title": "%s",
+                      "description": "%s",
                       "checks": [
                         { "id": "c1", "type": "FHIRPATH", "dimension": "CONFORMANCE",
                           "parameters": { "expression": "Patient.name.exists()" }, "ordinal": 0, "enabled": true }
@@ -493,7 +493,7 @@ class RubricControllerTest {
                     # demo rubric authored in YAML
                     id: %s
                     semver: "%s"
-                    title: Demo Rubric
+                    description: Demo Rubric
                     owner: qa
                     dimensions:
                       - CONFORMANCE
@@ -532,7 +532,7 @@ class RubricControllerTest {
             when(registry.register(any(), any(), any()))
                     .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validYamlPayload("piqi.core", "1.0.0")
-                    .replace("title: Demo Rubric", "title: " + "x".repeat(601));
+                    .replace("description: Demo Rubric", "description: " + "x".repeat(601));
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType("application/yaml")
                     .content(body), 400);
@@ -810,9 +810,9 @@ class RubricControllerTest {
                     .andExpect(jsonPath("$.data.rubricVersions[1].semver").value("1.0.0"))
                     .andExpect(jsonPath("$.data.rubricVersions[1].status").value("PUBLISHED"))
                     .andExpect(jsonPath("$.data.semver").value("1.0.0"))
-                    .andExpect(jsonPath("$.data.rubricTitle").value("Core"))
+                    .andExpect(jsonPath("$.data.rubricDescription").value("Core"))
                     .andExpect(jsonPath("$.data.rubricOwner").value("Team B"))
-                    .andExpect(jsonPath("$.data.title").value("Core v1"))
+                    .andExpect(jsonPath("$.data.description").value("Core v1"))
                     .andExpect(jsonPath("$.data.owner").value("Team A"))
                     .andExpect(jsonPath("$.data.updatedBy").value("editor"))
                     .andExpect(jsonPath("$.data.retiredFrom").doesNotExist());

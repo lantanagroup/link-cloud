@@ -318,7 +318,7 @@ export class RubricVersionViewComponent implements OnInit, OnDestroy {
   }
 
   get title(): string {
-    return this.definition?.title || this.rubricId;
+    return this.definition?.description || this.rubricId;
   }
 
   get enabledCheckCount(): number {

@@ -26,7 +26,7 @@ describe('new rubric panel import', () => {
 describe('new rubric panel copy', () => {
   it('searches as the id is typed, and asks nothing more when a rubric found is picked', fakeAsync(() => {
     const service = jasmine.createSpyObj<RubricService>('RubricService', ['searchCopySources']);
-    service.searchCopySources.and.returnValue(of([{ rubricId: 'labs-dq', versions: ['1.1.0', '1.0.0'] }]));
+    service.searchCopySources.and.returnValue(of([{ rubricId: 'labs-dq', versions: [{ semver: '1.1.0', description: 'Labs' }, { semver: '1.0.0' }] }]));
     TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: RubricService, useValue: service }] });
     const panel = TestBed.runInInjectionContext(() => TestBed.createComponent(NewRubricPanelComponent)).componentInstance;
 
@@ -37,6 +37,6 @@ describe('new rubric panel copy', () => {
     panel.searchSources('labs-dq');
     tick(300);
     expect(service.searchCopySources).toHaveBeenCalledTimes(1);
-    expect(panel.copySource?.versions).toEqual(['1.1.0', '1.0.0']);
+    expect(panel.copySource?.versions).toEqual([{ semver: '1.1.0', description: 'Labs' }, { semver: '1.0.0' }]);
   }));
 });

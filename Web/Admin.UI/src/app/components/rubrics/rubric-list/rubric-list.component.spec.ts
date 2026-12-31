@@ -12,7 +12,7 @@ function page(content: IRubricSummary[], overrides: Partial<IRubricPage<IRubricS
 
 const rubric: IRubricSummary = {
   rubricId: 'piqi.core',
-  title: 'PIQI Core',
+  description: 'PIQI Core',
   owner: 'lcg',
   versions: [
     { rubricVersionId: 3, rubricId: 'piqi.core', semver: '2.0.0', status: 'DRAFT', checksum: 'c' },

@@ -25,14 +25,14 @@ public class RubricVersionSummaryDto {
 
     private Long rubricVersionId;
     private String rubricId;
-    // the rubric's current title and owner, which track its most recently saved version. Left out where the
+    // the rubric's current description and owner, which track its most recently saved version. Left out where the
     // rubric was not read.
-    private String rubricTitle;
+    private String rubricDescription;
     private String rubricOwner;
     private String semver;
     private RubricVersionStatus status;
-    // this version's own title and owner
-    private String title;
+    // this version's own description and owner
+    private String description;
     private String owner;
     private String checksum;
     // Per-version declarative metadata (sourced from the rubric_version row, not the rubric).
@@ -64,7 +64,7 @@ public class RubricVersionSummaryDto {
     }
 
     /**
-     * @param rubric the version's rubric, for its current title and owner; null leaves them out
+     * @param rubric the version's rubric, for its current description and owner; null leaves them out
      */
     public static RubricVersionSummaryDto from(RubricVersion version, Rubric rubric, ObjectMapper objectMapper) {
         return from(version, rubric, objectMapper, null);
@@ -76,11 +76,11 @@ public class RubricVersionSummaryDto {
                 .checkCount(checkCount)
                 .rubricVersionId(version.getRubricVersionId())
                 .rubricId(version.getRubricId())
-                .rubricTitle(rubric != null ? rubric.getTitle() : null)
+                .rubricDescription(rubric != null ? rubric.getTitle() : null)
                 .rubricOwner(rubric != null ? rubric.getOwner() : null)
                 .semver(version.getSemver())
                 .status(version.getStatus())
-                .title(version.getTitle())
+                .description(version.getTitle())
                 .owner(version.getOwner())
                 .checksum(version.getChecksum())
                 .dimensions(RubricSummaryDto.parseDimensions(version.getDimensionsJson(), objectMapper))

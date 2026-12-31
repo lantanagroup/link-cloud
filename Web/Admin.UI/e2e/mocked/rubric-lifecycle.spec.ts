@@ -324,7 +324,7 @@ test.describe('comparing versions', () => {
       ...draftVersion,
       definition: {
         ...draftVersion.definition!,
-        title: 'ACH Monthly Bare-Minimum Requirements, revised',
+        description: 'ACH Monthly Bare-Minimum Requirements, revised',
         checks: draftVersion.definition!.checks.map(check => check.id === 'diagnosticreport-category-required'
           ? { ...check, severityOverride: 'WARNING', parameters: { ...check.parameters, expression: 'DiagnosticReport.category.count() = 1' } }
           : check),

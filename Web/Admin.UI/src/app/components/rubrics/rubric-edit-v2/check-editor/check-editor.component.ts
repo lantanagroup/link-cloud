@@ -35,7 +35,7 @@ export class CheckEditorComponent {
   readonly check = input.required<IRubricCheck>();
   /** Its place in the list, from 0; a new check is placed after the last. */
   readonly index = input.required<number>();
-  /** The rubric's dimensions; passed instead of the whole definition, so typing a title elsewhere does not touch every open check. */
+  /** The rubric's dimensions; passed instead of the whole definition, so typing a description elsewhere does not touch every open check. */
   readonly dimensions = input.required<RubricDimension[]>();
   /** The rubric is scored numerically, so the weight can be set. */
   readonly numeric = input(false);

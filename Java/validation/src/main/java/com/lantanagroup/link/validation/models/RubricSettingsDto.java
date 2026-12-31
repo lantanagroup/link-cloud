@@ -36,15 +36,18 @@ public class RubricSettingsDto {
     private int maxCombinatorChecks;
     private int maxCombinatorDepth;
     private int maxApplicableContextEntries;
-    // the limits on a rubric's id, title and owner
+    // the limits on a rubric's id, description and owner
     private int idMinLength;
     private int idMaxLength;
-    private int titleMaxLength;
+    private int descriptionMaxLength;
     private int ownerMaxLength;
     // the limits on a version's semver, a check's parameters.code, a terminology check's valueSetWhitelistRegex,
     // and each of applicableContext.workflowTags
     private int semverMaxLength;
     private int codeMaxLength;
+    // the longest text in a check's parameters (the expression, failureMessage and so on); code and
+    // valueSetWhitelistRegex have their own, shorter limits
+    private int checkTextMaxLength;
     private int regexMaxLength;
     private int workflowTagMaxLength;
 

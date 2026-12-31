@@ -103,7 +103,7 @@
                   <label for="rubricCopyFromField">Copy from</label>
                   <select id="rubricCopyFromField" [ngModel]="copyFrom" (ngModelChange)="copyFromChanged($event)" aria-describedby="rubricCopyFromHelp">
                     @for (source of copySources; track source.rubricId) {
-                      <option [ngValue]="source.rubricId">{{ source.title || source.rubricId }} · {{ source.rubricId }} v{{ source.versions?.[0]?.semver }}</option>
+                      <option [ngValue]="source.rubricId">{{ source.description || source.rubricId }} · {{ source.rubricId }} v{{ source.versions?.[0]?.semver }}</option>
                     }
                   </select>
                   <span id="rubricCopyFromHelp" class="rubric-editor-help">
@@ -146,12 +146,12 @@
               </div>
 
               <div class="rubric-editor-field rubric-editor-field--wide">
-                <label for="rubricTitleField">Title</label>
-                <input id="rubricTitleField" type="text" [(ngModel)]="definition.title" (ngModelChange)="onChanged()"
-                  [maxlength]="titleMax" autocomplete="off" [attr.aria-invalid]="errors('title').length > 0"
-                  aria-describedby="rubricTitleError">
-                <span id="rubricTitleError" class="rubric-editor-error">
-                  @for (error of errors('title'); track $index) { {{ error.message }} }
+                <label for="rubricDescriptionField">Description</label>
+                <input id="rubricDescriptionField" type="text" [(ngModel)]="definition.description" (ngModelChange)="onChanged()"
+                  [maxlength]="descriptionMax" autocomplete="off" [attr.aria-invalid]="errors('description').length > 0"
+                  aria-describedby="rubricDescriptionError">
+                <span id="rubricDescriptionError" class="rubric-editor-error">
+                  @for (error of errors('description'); track $index) { {{ error.message }} }
                 </span>
               </div>
 

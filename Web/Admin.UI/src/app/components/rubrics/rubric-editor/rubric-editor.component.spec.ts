@@ -15,7 +15,7 @@ import { EDITOR_DEFINITION_STATE } from './rubric-editor-state';
 import { RubricEditorComponent } from './rubric-editor.component';
 
 const stored: IRubricDefinition = {
-  id: 'piqi.core', semver: '1.1.0', title: 'PIQI Core', owner: 'lcg',
+  id: 'piqi.core', semver: '1.1.0', description: 'PIQI Core', owner: 'lcg',
   dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
   scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
   checks: [
@@ -187,11 +187,11 @@ describe('RubricEditorComponent', () => {
     beforeEach(() => open({ rubricId: 'piqi.core', semver: '1.1.0' }));
 
     it('knows there are unsaved changes, and when a change is undone', () => {
-      component.definition.title = 'Changed';
+      component.definition.description = 'Changed';
       component.onChanged();
       expect(component.dirty).toBeTrue();
 
-      component.definition.title = 'PIQI Core';
+      component.definition.description = 'PIQI Core';
       component.onChanged();
       expect(component.dirty).toBeFalse();
     });
@@ -417,7 +417,7 @@ describe('RubricEditorComponent', () => {
         expect(lastSave()[1]).toEqual({ mustNotExist: true });
 
         rubricService.getRubric.calls.reset();
-        component.definition.title = 'Changed';
+        component.definition.description = 'Changed';
         component.onChanged();
         component.save();
 
@@ -480,7 +480,7 @@ describe('RubricEditorComponent', () => {
       expect(component.definition.checks.map(check => check.id)).toEqual(['first', 'second']);
       expect(component.dirty).toBeFalse();
 
-      component.definition.title = 'Only the title changed';
+      component.definition.description = 'Only the description changed';
       component.onChanged();
       component.save();
 
@@ -489,14 +489,14 @@ describe('RubricEditorComponent', () => {
 
     it('a draft is saved against the checksum it was opened with, then against the one the save returned', () => {
       open({ rubricId: 'piqi.core', semver: '1.1.0' });
-      component.definition.title = 'Changed';
+      component.definition.description = 'Changed';
       component.onChanged();
 
       component.save();
       expect(lastSave()[1]).toEqual({ expectedChecksum: 'sum-1' });
       expect(component.notice).toBe('Draft saved.');
 
-      component.definition.title = 'Changed again';
+      component.definition.description = 'Changed again';
       component.onChanged();
       component.save();
       expect(lastSave()[1]).toEqual({ expectedChecksum: 'sum-2' });
@@ -554,7 +554,7 @@ describe('RubricEditorComponent', () => {
 
     it('a draft someone else changed is not saved; it can be reloaded or saved anyway', () => {
       open({ rubricId: 'piqi.core', semver: '1.1.0' });
-      component.definition.title = 'Mine';
+      component.definition.description = 'Mine';
       component.onChanged();
       rubricService.saveDraft.and.returnValue(throwError(() => new RubricApiError('changed', 412)));
 
@@ -576,13 +576,13 @@ describe('RubricEditorComponent', () => {
 
     it('reloading after a refused save takes the other person\'s version and drops the changes made here', () => {
       open({ rubricId: 'piqi.core', semver: '1.1.0' });
-      component.definition.title = 'Mine';
+      component.definition.description = 'Mine';
       component.onChanged();
-      rubricService.getVersion.and.returnValue(of({ ...version('DRAFT', { ...stored, title: 'Theirs' }), checksum: 'sum-9' }));
+      rubricService.getVersion.and.returnValue(of({ ...version('DRAFT', { ...stored, description: 'Theirs' }), checksum: 'sum-9' }));
 
       component.reload();
 
-      expect(component.definition.title).toBe('Theirs');
+      expect(component.definition.description).toBe('Theirs');
       expect(component.dirty).toBeFalse();
       component.definition.owner = 'changed';
       component.onChanged();
@@ -611,7 +611,7 @@ describe('RubricEditorComponent', () => {
 
     it('places the problems the service refuses a save with', () => {
       open({ rubricId: 'piqi.core', semver: '1.1.0' });
-      component.definition.title = 'Changed';
+      component.definition.description = 'Changed';
       component.onChanged();
       rubricService.saveDraft.and.returnValue(throwError(() =>
         new RubricApiError('Invalid rubric definition', 400, ['checks[second].parameters.valueSet: must be a canonical URL'])));
@@ -644,13 +644,13 @@ describe('RubricEditorComponent', () => {
     });
 
     it('replaces the draft with what the service read, unsaved', () => {
-      rubricService.validateText.and.returnValue(of({ valid: true, errors: [], definition: { ...stored, title: 'Pasted' } }));
+      rubricService.validateText.and.returnValue(of({ valid: true, errors: [], definition: { ...stored, description: 'Pasted' } }));
       component.pasteText = 'id: piqi.core';
 
       component.loadPasted();
 
       expect(rubricService.validateText).toHaveBeenCalledOnceWith('id: piqi.core', 'yaml');
-      expect(component.definition.title).toBe('Pasted');
+      expect(component.definition.description).toBe('Pasted');
       expect(component.dirty).toBeTrue();
       expect(component.pasteOpen).toBeFalse();
       expect(rubricService.saveDraft).not.toHaveBeenCalled();
@@ -754,7 +754,7 @@ describe('RubricEditorComponent', () => {
       component.onBeforeUnload(clean);
       expect(clean.defaultPrevented).toBeFalse();
 
-      component.definition.title = 'Changed';
+      component.definition.description = 'Changed';
       component.onChanged();
       const unsaved = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent;
       component.onBeforeUnload(unsaved);

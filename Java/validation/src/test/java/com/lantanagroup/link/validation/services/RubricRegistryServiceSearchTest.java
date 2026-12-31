@@ -125,9 +125,9 @@ class RubricRegistryServiceSearchTest {
     @Test
     @DisplayName("the title is not a sort field any more: a title sort is refused, and nothing is queried")
     void refusesATitleSort() {
-        assertThatThrownBy(() -> service.search(request("rubricTitle,asc", null, null)))
+        assertThatThrownBy(() -> service.search(request("rubricDescription,asc", null, null)))
                 .isInstanceOf(InvalidRubricRequestException.class)
-                .hasMessageStartingWith("Cannot sort by 'rubricTitle,asc'; use one of [rubricId, updatedAt]");
+                .hasMessageStartingWith("Cannot sort by 'rubricDescription,asc'; use one of [rubricId, updatedAt]");
 
         verifyNoInteractions(rubricRepository, versionRepository);
     }

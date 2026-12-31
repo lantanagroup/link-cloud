@@ -22,7 +22,7 @@ export function definitionFormat(text: string, fileName?: string | null): Rubric
 export const SAMPLE_DEFINITION: IRubricDefinition = {
   id: 'bundle-all-dimensions-v1',
   semver: '1.2.0',
-  title: 'All-dimensions demo rubric',
+  description: 'All-dimensions demo rubric',
   owner: 'qa',
   dimensions: ['CONFORMANCE', 'COMPLETENESS', 'TERMINOLOGY'],
   applicableContext: { fhirResources: ['Patient', 'Observation'], workflowTags: ['nhsn-dqm'] },

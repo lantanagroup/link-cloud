@@ -16,7 +16,7 @@ import java.util.List;
 public class RubricDetailDto {
 
     private String rubricId;
-    private String title;
+    private String description;
     private String owner;
     private String latestPublishedSemver;
     // All versions of this rubric, each carrying its own status and declarative metadata
@@ -30,7 +30,7 @@ public class RubricDetailDto {
                                        List<RubricVersionSummaryDto> versions) {
         return RubricDetailDto.builder()
                 .rubricId(rubric.getRubricId())
-                .title(rubric.getTitle())
+                .description(rubric.getTitle())
                 .owner(rubric.getOwner())
                 .latestPublishedSemver(latestPublishedSemver)
                 .versions(versions)

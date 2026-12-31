@@ -2,6 +2,8 @@ package com.lantanagroup.link.validation.controllers;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.lantanagroup.link.validation.entities.RubricVersion;
+import com.lantanagroup.link.validation.utils.StoredDefinitions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -13,8 +15,10 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -112,11 +116,11 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(r.getResponse().getHeader("Location")).endsWith("/" + id + "/versions/9.0.0");
         assertThat(d.get("rubricVersionId").asLong()).isPositive();
         assertThat(d.get("rubricId").asText()).isEqualTo(id);
-        assertThat(d.get("rubricTitle").asText()).isEqualTo(next.get("title").asText());
+        assertThat(d.get("rubricDescription").asText()).isEqualTo(next.get("description").asText());
         assertThat(d.get("rubricOwner").asText()).isEqualTo(next.get("owner").asText());
         assertThat(d.get("semver").asText()).isEqualTo("9.0.0");
         assertThat(d.get("status").asText()).isEqualTo("DRAFT");
-        assertThat(d.get("title").asText()).isEqualTo(next.get("title").asText());
+        assertThat(d.get("description").asText()).isEqualTo(next.get("description").asText());
         assertThat(d.get("owner").asText()).isEqualTo(next.get("owner").asText());
         assertThat(d.get("checksum").asText()).matches("[0-9a-f]{64}");
         assertThat(d.get("dimensions")).isEqualTo(next.get("dimensions"));
@@ -134,8 +138,8 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
         next.put("semver", "9.0.0");
         List<String> names = new ArrayList<>();
         created(put(DEVICE, next, "creator")).fieldNames().forEachRemaining(names::add);
-        assertThat(names).containsExactly("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver",
-                "status", "title", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy",
+        assertThat(names).containsExactly("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver",
+                "status", "description", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy",
                 "updatedAt", "updatedBy");
     }
 
@@ -161,15 +165,15 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void theRubricTitleAndOwnerInTheResponseAreTheOnesJustSentEvenWhenAnOlderVersionIsSaved() throws Exception {
         // vitals already has 2.1.0 ("Vitals Next"); saving an older 0.5.0 makes the rubric take that title
         ObjectNode older = sample(VITALS);
-        older.put("semver", "0.5.0").put("title", "Old vitals").put("owner", "old-owner");
+        older.put("semver", "0.5.0").put("description", "Old vitals").put("owner", "old-owner");
         JsonNode d = created(put(VITALS, older, "creator"));
-        assertThat(d.get("rubricTitle").asText()).isEqualTo("Old vitals");
+        assertThat(d.get("rubricDescription").asText()).isEqualTo("Old vitals");
         assertThat(d.get("rubricOwner").asText()).isEqualTo("old-owner");
-        assertThat(d.get("title").asText()).isEqualTo("Old vitals");
+        assertThat(d.get("description").asText()).isEqualTo("Old vitals");
         // and the get-version and search endpoints agree (search finds the rubric by its new owner; titles are not
         // searched)
-        assertThat(getVersionOk(VITALS, "2.0.0").get("rubricTitle").asText()).isEqualTo("Old vitals");
-        assertThat(rubricOf(searchOk("{\"search\":\"old-owner\"}"), VITALS).get("rubricTitle").asText())
+        assertThat(getVersionOk(VITALS, "2.0.0").get("rubricDescription").asText()).isEqualTo("Old vitals");
+        assertThat(rubricOf(searchOk("{\"search\":\"old-owner\"}"), VITALS).get("rubricDescription").asText())
                 .isEqualTo("Old vitals");
     }
 
@@ -183,16 +187,16 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void aVersionWithNoTitleOrOwnerLeavesThemOutAndTheRubricTitleIsItsId() throws Exception {
         JsonNode d = created(put("fresh-rubric", synthetic("fresh-rubric", "1.0.0", null, null, "CONFORMANCE"), "creator"));
-        assertThat(d.has("title")).isFalse();
+        assertThat(d.has("description")).isFalse();
         assertThat(d.has("owner")).isFalse();
         assertThat(d.has("rubricOwner")).isFalse();
-        assertThat(d.get("rubricTitle").asText()).isEqualTo("fresh-rubric");
+        assertThat(d.get("rubricDescription").asText()).isEqualTo("fresh-rubric");
     }
 
     @Test
     void aBrandNewRubricIsCreated() throws Exception {
         JsonNode d = created(put("brand-new", synthetic("brand-new", "1.0.0", "Brand new", "me", "CURRENCY"), "creator"));
-        assertThat(d.get("rubricTitle").asText()).isEqualTo("Brand new");
+        assertThat(d.get("rubricDescription").asText()).isEqualTo("Brand new");
         assertThat(searchOk("{\"search\":\"brand-new\"}").get("totalElements").asInt()).isEqualTo(1);
         assertThat(getVersionOk("brand-new", "1.0.0").get("checksum")).isEqualTo(d.get("checksum"));
     }
@@ -201,7 +205,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void specialCharactersAndUnicodeSurviveTheRoundTrip() throws Exception {
         JsonNode d = created(put("special-two", synthetic("special-two", "1.0.0", "100% “quoted” — 日本語", "O'Brien & Zoë",
                 "CONFORMANCE"), "creator"));
-        assertThat(d.get("title").asText()).isEqualTo("100% “quoted” — 日本語");
+        assertThat(d.get("description").asText()).isEqualTo("100% “quoted” — 日本語");
         assertThat(d.get("owner").asText()).isEqualTo("O'Brien & Zoë");
     }
 
@@ -245,7 +249,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void yamlContentTypesAreAccepted(String type) throws Exception {
         String yaml = SAMPLE_TEXT.get("ach-monthly-device-comprehensive.yaml").replaceFirst("(?m)^semver: .*$", "semver: 9.1.0");
         created(put(DEVICE, yaml, MediaType.parseMediaType(type), "creator", null, null));
-        assertThat(getVersionOk(DEVICE, "9.1.0").get("title").asText()).isEqualTo("ACH Monthly Device — Comprehensive");
+        assertThat(getVersionOk(DEVICE, "9.1.0").get("description").asText()).isEqualTo("ACH Monthly Device — Comprehensive");
     }
 
     @Test
@@ -290,15 +294,15 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
         setUpdatedAt(DEVICE, "1.0.0", "2001-01-01T00:00:00Z");
         JsonNode before = getVersionOk(DEVICE, "1.0.0");
         ObjectNode changed = sample(DEVICE);
-        changed.put("title", "A new title");
+        changed.put("description", "A new title");
         JsonNode d = created(put(DEVICE, changed, "editor"));
         assertThat(d.get("checksum")).isNotEqualTo(before.get("checksum"));
         assertThat(d.get("createdBy").asText()).isEqualTo("loader");
         assertThat(d.get("createdAt")).isEqualTo(before.get("createdAt"));
         assertThat(d.get("updatedBy").asText()).isEqualTo("editor");
         assertThat(time(d.get("updatedAt")).getYear()).isGreaterThan(2001);
-        assertThat(d.get("title").asText()).isEqualTo("A new title");
-        assertThat(d.get("rubricTitle").asText()).isEqualTo("A new title");
+        assertThat(d.get("description").asText()).isEqualTo("A new title");
+        assertThat(d.get("rubricDescription").asText()).isEqualTo("A new title");
         assertThat(d.get("rubricVersionId")).isEqualTo(before.get("rubricVersionId"));
     }
 
@@ -362,7 +366,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void aChangedSaveClearsTheDryRun(String status) throws Exception {
         setDryRun(DEVICE, "1.0.0", status);
         ObjectNode changed = sample(DEVICE);
-        changed.put("title", "Changed " + status);
+        changed.put("description", "Changed " + status);
         JsonNode d = created(put(DEVICE, changed, "editor"));
         assertThat(d.has("dryRunStatus")).isFalse();
         assertThat(d.has("dryRunCompletedAt")).isFalse();
@@ -373,7 +377,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void theChecksumFromE6WorksAsIfMatchOnTheNextSave() throws Exception {
         String checksum = getVersionOk(DEVICE, "1.0.0").get("checksum").asText();
         ObjectNode changed = sample(DEVICE);
-        changed.put("title", "Second edit");
+        changed.put("description", "Second edit");
         JsonNode d = created(put(DEVICE, changed.toString(), MediaType.APPLICATION_JSON, "editor", checksum, null));
         // the checksum moved, so the old one no longer works
         MvcResult stale = put(DEVICE, changed.toString(), MediaType.APPLICATION_JSON, "editor", checksum, null);
@@ -417,10 +421,10 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void aRefusedSaveChangesNothing() throws Exception {
         JsonNode before = getVersionOk(DEVICE, "1.0.0");
         ObjectNode changed = sample(DEVICE);
-        changed.put("title", "Should not be saved");
+        changed.put("description", "Should not be saved");
         problem(put(DEVICE, changed.toString(), MediaType.APPLICATION_JSON, "e", "\"nope\"", null), 412);
         assertThat(getVersionOk(DEVICE, "1.0.0")).isEqualTo(before);
-        assertThat(rubricRepository.findById(DEVICE).orElseThrow().getTitle()).isEqualTo(before.get("rubricTitle").asText());
+        assertThat(rubricRepository.findById(DEVICE).orElseThrow().getTitle()).isEqualTo(before.get("rubricDescription").asText());
     }
 
     @Test
@@ -439,7 +443,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void ifNoneMatchStarOnAnExistingDraftDoesNotChangeIt() throws Exception {
         JsonNode before = getVersionOk(DEVICE, "1.0.0");
         ObjectNode changed = sample(DEVICE);
-        changed.put("title", "Should not be saved");
+        changed.put("description", "Should not be saved");
         problem(put(DEVICE, changed.toString(), MediaType.APPLICATION_JSON, "e", null, "*"), 412);
         assertThat(getVersionOk(DEVICE, "1.0.0")).isEqualTo(before);
     }
@@ -480,7 +484,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     void aRefusedSaveOfAPublishedVersionChangesNothing() throws Exception {
         JsonNode before = getVersionOk(ENCOUNTER, "1.1.0");
         ObjectNode changed = sample(ENCOUNTER);
-        changed.put("title", "Should not be saved");
+        changed.put("description", "Should not be saved");
         problem(put(ENCOUNTER, changed, "e"), 409);
         assertThat(getVersionOk(ENCOUNTER, "1.1.0")).isEqualTo(before);
     }
@@ -548,40 +552,81 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void titleOf600IsFineAnd601Is400() throws Exception {
         ObjectNode ok = sample(DEVICE);
-        ok.put("semver", "9.4.0").put("title", "t".repeat(600));
+        ok.put("semver", "9.4.0").put("description", "t".repeat(600));
         JsonNode d = created(put(DEVICE, ok, "e"));
         // stored whole, in the version and in the rubric
-        assertThat(d.get("title").asText()).hasSize(600);
+        assertThat(d.get("description").asText()).hasSize(600);
         assertThat(rubricRepository.findById(DEVICE).orElseThrow().getTitle()).hasSize(600);
         ObjectNode bad = sample(DEVICE);
-        bad.put("semver", "9.4.1").put("title", "t".repeat(601));
+        bad.put("semver", "9.4.1").put("description", "t".repeat(601));
         assertThat(problem(put(DEVICE, bad, "e"), 400).get("errors").toString())
-                .contains("title: size must be between 0 and 600");
+                .contains("description: size must be between 0 and 600");
     }
 
     @Test
     void aTitleOfSeveralLinesIsStoredWithEachBreakAsNewlineAndItsEndsTrimmed() throws Exception {
         ObjectNode body = sample(DEVICE);
-        body.put("semver", "9.4.2").put("title", "  Checks devices.\r\nRuns nightly.\rOwned by QA.\n ")
+        body.put("semver", "9.4.2").put("description", "  Checks devices.\r\nRuns nightly.\rOwned by QA.\n ")
                 .put("owner", " qa\r\n");
         JsonNode d = created(put(DEVICE, body, "e"));
 
-        assertThat(d.get("title").asText()).isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
-        assertThat(d.get("rubricTitle").asText()).isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
+        assertThat(d.get("description").asText()).isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
+        assertThat(d.get("rubricDescription").asText()).isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
         assertThat(d.get("owner").asText()).isEqualTo("qa");
-        assertThat(getVersionOk(DEVICE, "9.4.2").get("title").asText())
+        assertThat(getVersionOk(DEVICE, "9.4.2").get("description").asText())
                 .isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
     }
 
     @Test
     void aTitleOrOwnerOfOnlyWhiteSpaceIsNoneAndTheRubricIsTitledByItsId() throws Exception {
         ObjectNode body = sample(DEVICE);
-        body.put("semver", "9.4.3").put("title", " \r\n\t ").put("owner", "   ");
+        body.put("semver", "9.4.3").put("description", " \r\n\t ").put("owner", "   ");
         JsonNode d = created(put(DEVICE, body, "e"));
 
-        assertThat(d.has("title")).isFalse();
+        assertThat(d.has("description")).isFalse();
         assertThat(d.has("owner")).isFalse();
-        assertThat(d.get("rubricTitle").asText()).isEqualTo(DEVICE);
+        assertThat(d.get("rubricDescription").asText()).isEqualTo(DEVICE);
+    }
+
+    @Test
+    void titleIsNoLongerAcceptedOnASave() throws Exception {
+        ObjectNode body = sample(DEVICE);
+        body.put("semver", "9.7.0");
+        body.set("title", body.remove("description"));
+
+        JsonNode p = problem(put(DEVICE, body, "e"), 400);
+
+        assertThat(p.get("errors").toString()).contains("unknown property 'title'");
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse(DEVICE, "9.7.0")).isEmpty();
+    }
+
+    @Test
+    void aDraftStoredUnderTheOldNameShowsDescriptionAndKeepsItsDryRunWhenSavedUnchanged() throws Exception {
+        ObjectNode body = sample(DEVICE);
+        body.put("semver", "9.7.1");
+        created(put(DEVICE, body, "e"));
+        // the row as a save before the rename wrote it: "title" in the definition, and that text's checksum
+        RubricVersion saved = versionRepository.findByRubricIdAndSemverAndDeletedFalse(DEVICE, "9.7.1").orElseThrow();
+        String oldDefinition = StoredDefinitions.beforeRename(saved.getDefinitionJson());
+        String oldChecksum = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(oldDefinition.getBytes(StandardCharsets.UTF_8)));
+        saved.setDefinitionJson(oldDefinition);
+        saved.setChecksum(oldChecksum);
+        versionRepository.saveAndFlush(saved);
+        setDryRun(DEVICE, "9.7.1", "ACCEPTABLE");
+
+        JsonNode read = getVersionOk(DEVICE, "9.7.1").get("definition");
+        assertThat(read.get("description")).isEqualTo(body.get("description"));
+        assertThat(read.has("title")).isFalse();
+
+        JsonNode again = created(put(DEVICE, body, "e"));
+        assertThat(again.get("checksum").asText()).isEqualToIgnoringCase(oldChecksum);
+        assertThat(again.get("dryRunStatus").asText()).isEqualTo("ACCEPTABLE");
+
+        body.put("description", "A changed description");
+        JsonNode changed = created(put(DEVICE, body, "e"));
+        assertThat(changed.get("checksum").asText()).isNotEqualToIgnoringCase(oldChecksum);
+        assertThat(changed.has("dryRunStatus")).isFalse();
     }
 
     @Test
@@ -703,7 +748,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void everyBrokenRuleIsListed() throws Exception {
         ObjectNode bad = sample(DEVICE);
-        bad.put("title", "t".repeat(700)).put("owner", "o".repeat(200)).put("semver", "x");
+        bad.put("description", "t".repeat(700)).put("owner", "o".repeat(200)).put("semver", "x");
         assertThat(problem(put(DEVICE, bad, "e"), 400).get("errors").size()).isGreaterThanOrEqualTo(3);
     }
 
@@ -730,7 +775,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void aBodyOverTheLimitIs400() throws Exception {
         ObjectNode big = sample(DEVICE);
-        big.put("semver", "9.6.0").put("title", "x".repeat(300_000));
+        big.put("semver", "9.6.0").put("description", "x".repeat(300_000));
         MvcResult r = put(DEVICE, big, "e");
         assertThat(r.getResponse().getStatus()).isEqualTo(400);
         assertThat(problem(r, 400).get("detail").asText()).contains("exceeds maximum size");
@@ -739,7 +784,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void aBodyJustUnderTheLimitIsNotRefusedForItsSize() throws Exception {
         ObjectNode big = sample(DEVICE);
-        big.put("semver", "9.6.1").put("title", "x".repeat(200));
+        big.put("semver", "9.6.1").put("description", "x".repeat(200));
         big.put("owner", "o");
         // a body well under 262144 bytes (the samples are 12-25 KB) is not refused for size
         assertThat(big.toString().getBytes(StandardCharsets.UTF_8).length).isLessThan(262_144);

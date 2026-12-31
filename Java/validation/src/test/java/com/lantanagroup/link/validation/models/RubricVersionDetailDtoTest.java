@@ -53,9 +53,9 @@ class RubricVersionDetailDtoTest {
 
         RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, rubric, objectMapper);
 
-        assertThat(dto.getRubricTitle()).isEqualTo("Core");
+        assertThat(dto.getRubricDescription()).isEqualTo("Core");
         assertThat(dto.getRubricOwner()).isEqualTo("Team B");
-        assertThat(dto.getTitle()).isEqualTo("Core v1");
+        assertThat(dto.getDescription()).isEqualTo("Core v1");
         assertThat(dto.getOwner()).isEqualTo("Team A");
         assertThat(dto.getCreatedAt()).isEqualTo(createdAt);
         assertThat(dto.getCreatedBy()).isEqualTo("creator");
@@ -87,8 +87,8 @@ class RubricVersionDetailDtoTest {
 
         assertThat(json.has("rubricId")).isTrue();
         assertThat(json.has("definition")).isFalse();
-        assertThat(json.has("title")).isFalse();
-        assertThat(json.has("rubricTitle")).isFalse();
+        assertThat(json.has("description")).isFalse();
+        assertThat(json.has("rubricDescription")).isFalse();
         assertThat(json.has("retiredFrom")).isFalse();
         assertThat(json.has("dryRunStatus")).isFalse();
         assertThat(json.has("checks")).isFalse();

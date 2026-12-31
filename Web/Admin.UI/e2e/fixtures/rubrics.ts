@@ -82,7 +82,7 @@ export const bareMinimumVersions: IRubricVersionSummary[] = [
 
 export const bareMinimumRubric: IRubricDetail = {
   rubricId: 'bare-minimum-requirements',
-  title: 'ACH Monthly Bare-Minimum Requirements',
+  description: 'ACH Monthly Bare-Minimum Requirements',
   owner: 'lcg',
   latestPublishedSemver: '1.1.0',
   versions: bareMinimumVersions,
@@ -93,7 +93,7 @@ export const bareMinimumRubric: IRubricDetail = {
 /** A rubric that only has a draft: nothing published yet. */
 export const draftOnlyRubric: IRubricSummary = {
   rubricId: 'cross-measure-patient',
-  title: 'Cross-Measure Patient',
+  description: 'Cross-Measure Patient',
   owner: 'lantana',
   versions: [
     {
@@ -157,7 +157,7 @@ export function rubricPage(content: IRubricSummary[], overrides: Partial<IRubric
 export const publishedDefinition: IRubricDefinition = {
   id: 'bare-minimum-requirements',
   semver: '1.1.0',
-  title: 'ACH Monthly Bare-Minimum Requirements',
+  description: 'ACH Monthly Bare-Minimum Requirements',
   owner: 'lcg',
   dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
   applicableContext: { fhirResources: ['DiagnosticReport', 'Patient'], workflowTags: ['nhsn-dqm'] },

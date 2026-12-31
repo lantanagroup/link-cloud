@@ -77,7 +77,7 @@ class RubricRegistryServiceManagementTest {
         return RubricVersionPayloadDto.builder()
                 .id("piqi.core")
                 .semver("1.0.0")
-                .title("PIQI Core")
+                .description("PIQI Core")
                 .checks(List.of(CheckDto.builder()
                         .id("c1").type(CheckType.FHIRPATH).dimension(PiqiDimension.CONFORMANCE).ordinal(1).enabled(true)
                         .build()))

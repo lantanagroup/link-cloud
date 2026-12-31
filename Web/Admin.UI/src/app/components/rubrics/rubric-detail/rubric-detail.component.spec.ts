@@ -8,7 +8,7 @@ import { RubricDetailComponent } from './rubric-detail.component';
 
 const rubric: IRubricDetail = {
   rubricId: 'piqi.core',
-  title: 'PIQI Core',
+  description: 'PIQI Core',
   owner: 'lcg',
   latestPublishedSemver: '1.1.0',
   versions: [
@@ -146,13 +146,13 @@ describe('RubricDetailComponent', () => {
     fixture.detectChanges();
     expect(component.notFound).toBeTrue();
 
-    rubricService.getRubric.and.returnValue(of({ ...rubric, rubricId: 'other', title: 'Other' }));
+    rubricService.getRubric.and.returnValue(of({ ...rubric, rubricId: 'other', description: 'Other' }));
     params.next(convertToParamMap({ rubricId: 'other' }));
     fixture.detectChanges();
 
     expect(rubricService.getRubric.calls.mostRecent().args).toEqual(['other']);
     expect(component.notFound).toBeFalse();
-    expect(component.rubric?.title).toBe('Other');
+    expect(component.rubric?.description).toBe('Other');
   });
 
   describe('what it offers for each version', () => {

@@ -4,7 +4,7 @@
       <div class="rubric-banner-kicker">
         Configuration &gt; <a routerLink="/rubrics">Validation Rubrics</a>
       </div>
-      <h2 class="rubric-banner-heading">{{ rubric?.title || rubricId }}</h2>
+      <h2 class="rubric-banner-heading">{{ rubric?.description || rubricId }}</h2>
       @if (rubric) {
         <div class="rubric-banner-meta">
           <span class="rubric-mono">{{ rubric.rubricId }}</span>

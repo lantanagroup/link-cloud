@@ -30,6 +30,7 @@ import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.records.RubricSearchSort;
+import com.lantanagroup.link.validation.utils.StoredDefinitions;
 import com.lantanagroup.link.validation.records.RubricVersionKey;
 import com.lantanagroup.link.validation.records.RubricVersionRef;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
@@ -125,9 +126,6 @@ public class RubricRegistryService {
         // "01.2.3" and "1.2.3" are the same version — normalize before it's ever looked up or stored
         payload.setSemver(Semver.normalize(payload.getSemver()));
 
-        String definitionJson = writeJson(payload);
-        String checksum = sha256(definitionJson);
-
         // re-registering a DRAFT replaces it in place. published/retired versions are
         // immutable, callers have to bump the semver
         Optional<RubricVersion> existing =
@@ -137,12 +135,14 @@ public class RubricRegistryService {
                     payload.getId(), payload.getSemver(), existing.get().getStatus());
         }
         checkPrecondition(precondition, payload, existing);
+        String definitionJson = definitionToStore(payload, existing);
+        String checksum = sha256(definitionJson);
 
         // The rubric row is identity only (id, title, owner). Declarative metadata (dimensions,
         // applicableContext, scoringPolicy) is version-scoped and lives on the
         // rubric_version row below. Refresh title/owner on each register so they track the newest
         // register instead of freezing at the first version.
-        String title = rubricTitle(payload.getId(), payload.getTitle());
+        String title = rubricTitle(payload.getId(), payload.getDescription());
         Rubric rubric = rubricRepository.findById(payload.getId()).orElse(null);
         if (rubric == null) {
             rubric = rubricRepository.save(Rubric.builder()
@@ -177,7 +177,7 @@ public class RubricRegistryService {
             OffsetDateTime updatedAt = DateTimeUtils.now();
             int updated = rubricVersionRepository.replaceDraftIfUnchanged(version.getRubricVersionId(),
                     RubricVersionStatus.DRAFT, expectedChecksum, checksum, definitionJson, dimensionsJson,
-                    applicableContextJson, scoringPolicyJson, payload.getTitle(), payload.getOwner(),
+                    applicableContextJson, scoringPolicyJson, payload.getDescription(), payload.getOwner(),
                     updatedAt, actor);
             if (updated == 0) {
                 throw lostDraftRace(payload, version.getRubricVersionId());
@@ -194,7 +194,7 @@ public class RubricRegistryService {
             version.setDimensionsJson(dimensionsJson);
             version.setApplicableContextJson(applicableContextJson);
             version.setScoringPolicyJson(scoringPolicyJson);
-            version.setTitle(payload.getTitle());
+            version.setTitle(payload.getDescription());
             version.setOwner(payload.getOwner());
             // soft-delete the old checks, the new payload's checks replace them
             rubricCheckRepository.softDeleteByRubricVersionId(version.getRubricVersionId());
@@ -208,7 +208,7 @@ public class RubricRegistryService {
                     .dimensionsJson(writeJson(payload.getDimensions()))
                     .applicableContextJson(writeJson(payload.getApplicableContext()))
                     .scoringPolicyJson(writeJson(payload.getScoringPolicy()))
-                    .title(payload.getTitle())
+                    .title(payload.getDescription())
                     .owner(payload.getOwner())
                     .createdBy(actor)
                     .updatedBy(actor)
@@ -412,7 +412,18 @@ public class RubricRegistryService {
                 LogUtils.sanitize(rubricId), LogUtils.sanitize(normalizedSemver), LogUtils.sanitize(deletedBy));
     }
 
-    // a rubric is titled by its version's title, or by its id when the version has none
+    // A draft saved while the description was called title is stored under that name. Sent again with nothing changed,
+    // it is still that definition: it keeps its stored form and checksum, and with them its dry run.
+    private String definitionToStore(RubricVersionPayloadDto payload, Optional<RubricVersion> existing) {
+        String definitionJson = writeJson(payload);
+        if (payload.getDescription() == null || existing.isEmpty()) {
+            return definitionJson;
+        }
+        String beforeRename = StoredDefinitions.beforeRename(definitionJson);
+        return sha256(beforeRename).equalsIgnoreCase(existing.get().getChecksum()) ? beforeRename : definitionJson;
+    }
+
+    // a rubric is titled by its version's description, or by its id when the version has none
     private static String rubricTitle(String rubricId, String versionTitle) {
         return versionTitle != null ? versionTitle : rubricId;
     }
@@ -465,7 +476,8 @@ public class RubricRegistryService {
     public DefinitionPreview preview(RubricVersionPayloadDto payload) {
         definitionValidator.validate(payload);
         payload.setSemver(Semver.normalize(payload.getSemver()));
-        return new DefinitionPreview(sha256(writeJson(payload)), existingVersion(payload).orElse(null),
+        Optional<RubricVersion> existing = existingVersion(payload);
+        return new DefinitionPreview(sha256(definitionToStore(payload, existing)), existing.orElse(null),
                 rubricExists(payload.getId()));
     }
 
@@ -658,14 +670,16 @@ public class RubricRegistryService {
         }
         Page<String> ids = rubricRepository.findIdsLike(RubricSpecifications.containsPattern(text),
                 PageRequest.of(paging.pageOrDefault(), paging.sizeOrDefault()));
-        Map<String, List<String>> semversById = new HashMap<>();
+        Map<String, List<RubricIdVersionsDto.Version>> versionsById = new HashMap<>();
         if (ids.hasContent()) {
             for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdIn(ids.getContent())) {
-                semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+                versionsById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>())
+                        .add(new RubricIdVersionsDto.Version(ref.semver(), ref.description()));
             }
         }
-        return PagedData.from(ids, id -> new RubricIdVersionsDto(id, semversById.getOrDefault(id, List.of()).stream()
-                .sorted(Semver.valueComparator().reversed()).toList()));
+        return PagedData.from(ids, id -> new RubricIdVersionsDto(id, versionsById.getOrDefault(id, List.of()).stream()
+                .sorted(Comparator.comparing(RubricIdVersionsDto.Version::semver, Semver.valueComparator()).reversed())
+                .toList()));
     }
 
     /** Every owner a rubric has, in order, for a filter to offer. */

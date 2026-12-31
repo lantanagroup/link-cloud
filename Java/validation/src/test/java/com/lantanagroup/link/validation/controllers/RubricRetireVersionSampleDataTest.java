@@ -132,7 +132,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(data.get("dimensions")).isEqualTo(definition.get("dimensions"));
         assertThat(data.get("scoringPolicy")).isEqualTo(definition.get("scoringPolicy"));
         assertThat(data.path("applicableContext")).isEqualTo(definition.path("applicableContext"));
-        assertThat(data.path("title")).isEqualTo(before.path("title"));
+        assertThat(data.path("description")).isEqualTo(before.path("description"));
         assertThat(data.path("owner")).isEqualTo(before.path("owner"));
         assertThat(instant(data.get("createdAt"))).isEqualTo(instant(before.get("createdAt")));
         assertThat(data.get("createdBy").asText()).isEqualTo(before.get("createdBy").asText());
@@ -179,15 +179,15 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     void theResponseHoldsOnlyTheFieldsTheContractListsAndNoNulls() throws Exception {
         JsonNode data = publishedThenRetired(CURRENCY_ONLY, "1.0.0", "pat");
 
-        List<String> allowed = List.of("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status",
-                "title", "owner", "checksum", "dimensions", "applicableContext", "scoringPolicy", "createdAt",
+        List<String> allowed = List.of("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver", "status",
+                "description", "owner", "checksum", "dimensions", "applicableContext", "scoringPolicy", "createdAt",
                 "createdBy", "updatedAt", "updatedBy", "publishedAt", "publishedBy", "retiredAt", "retiredBy",
                 "retiredFrom", "dryRunCompletedAt", "dryRunStatus");
         List<String> names = new ArrayList<>();
         data.fieldNames().forEachRemaining(names::add);
         assertThat(names).isSubsetOf(allowed);
-        assertThat(names).contains("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status",
-                "title", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy", "updatedAt",
+        assertThat(names).contains("rubricVersionId", "rubricId", "rubricDescription", "rubricOwner", "semver", "status",
+                "description", "owner", "checksum", "dimensions", "scoringPolicy", "createdAt", "createdBy", "updatedAt",
                 "updatedBy", "retiredAt", "retiredBy", "retiredFrom");
         data.fields().forEachRemaining(e -> assertThat(e.getValue().isNull()).as(e.getKey()).isFalse());
         assertThat(data.has("checkCount")).isFalse();
@@ -200,16 +200,16 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
         assertThat(data.get("rubricOwner").asText()).isEqualTo("Team A");
         assertThat(data.get("owner").asText()).isEqualTo("Team B");
-        assertThat(data.get("rubricTitle").asText()).isEqualTo("Vitals Check");
+        assertThat(data.get("rubricDescription").asText()).isEqualTo("Vitals Check");
     }
 
     @Test
     void aVersionWithNoTitleOrOwnerLeavesThemOut() throws Exception {
         JsonNode data = publishedThenRetired(UNTITLED, "1.0.0", "pat");
 
-        assertThat(data.has("title")).isFalse();
+        assertThat(data.has("description")).isFalse();
         assertThat(data.has("owner")).isFalse();
-        assertThat(data.get("rubricTitle").asText()).isEqualTo(UNTITLED);
+        assertThat(data.get("rubricDescription").asText()).isEqualTo(UNTITLED);
         assertThat(data.has("rubricOwner")).isFalse();
     }
 
@@ -270,7 +270,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
                 .content(json(synthetic(CURRENCY_ONLY, "1.0.0", "Changed", "cur-owner", "CURRENCY")))).andReturn(), 409);
         problem(mvc.perform(delete(BASE + "/" + CURRENCY_ONLY + "/versions/1.0.0")).andReturn(), 409);
         problem(mvc.perform(post(BASE + "/" + CURRENCY_ONLY + "/versions/1.0.0/$publish")).andReturn(), 409);
-        assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("title").asText()).isEqualTo("Currency Only");
+        assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("description").asText()).isEqualTo("Currency Only");
     }
 
     // ---- the semver in the path -------------------------------------------------------------------------------

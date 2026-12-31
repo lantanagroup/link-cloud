@@ -177,7 +177,7 @@ export class RubricDryRunComponent implements OnInit, OnDestroy {
   }
 
   get title(): string {
-    return this.version?.definition?.title || this.rubricId;
+    return this.version?.definition?.description || this.rubricId;
   }
 
   get statusChipClass(): string {

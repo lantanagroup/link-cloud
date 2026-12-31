@@ -26,11 +26,11 @@
       @for (issue of issuesOf('owner'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
     <div class="detail wide">
-      <label for="ov-title">{{ text.titleField }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
-      <textarea id="ov-title" class="input text" rows="3" [attr.maxlength]="titleMax()" [value]="definition().title ?? ''"
-                [placeholder]="readOnly() ? '' : text.titlePlaceholder" [disabled]="readOnly()" [class.invalid]="issuesOf('title').length"
-                (input)="setText('title', $any($event.target).value)"></textarea>
-      @for (issue of issuesOf('title'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+      <label for="ov-description">{{ text.descriptionField }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
+      <textarea id="ov-description" class="input text" rows="3" [attr.maxlength]="descriptionMax()" [value]="definition().description ?? ''"
+                [placeholder]="readOnly() ? '' : text.descriptionPlaceholder" [disabled]="readOnly()" [class.invalid]="issuesOf('description').length"
+                (input)="setText('description', $any($event.target).value)"></textarea>
+      @for (issue of issuesOf('description'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
   </div>
 

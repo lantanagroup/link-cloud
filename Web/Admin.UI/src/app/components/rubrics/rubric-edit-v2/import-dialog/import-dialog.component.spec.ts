@@ -20,7 +20,7 @@ describe('ImportDialogComponent', () => {
     id: 'piqi.patient', semver: '1.2.0', dimensions: ['CONFORMANCE'], scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' }, checks: []
   };
   const clean = {
-    id: 'other', semver: '2.0.0', title: 'Imported', dimensions: ['COMPLETENESS'], scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
+    id: 'other', semver: '2.0.0', description: 'Imported', dimensions: ['COMPLETENESS'], scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [{ id: 'has-name', type: 'COMPLETENESS', dimension: 'COMPLETENESS', severityOverride: 'WARNING', parameters: { expression: 'Patient.name.exists()' } }]
   };
 
@@ -65,7 +65,7 @@ describe('ImportDialogComponent', () => {
     button('Load into draft').click();
     tick(300);
     expect(result.done).toBeTrue();
-    expect(result.value?.title).toBe('Imported');
+    expect(result.value?.description).toBe('Imported');
     tick(500);
   }));
 

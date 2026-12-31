@@ -19,7 +19,7 @@ const FIELD = RUBRIC_V2_TEXT.labels.compareFields;
 const LIST_SETTINGS = [FIELD.dimensions, FIELD.resourceTypes, FIELD.workflowTags].map(key => LABEL[key]);
 
 /** The order of the rubric's settings, and of what changed in a check; anything else follows. */
-const SETTING_ORDER = [FIELD.title, FIELD.owner, FIELD.dimensions, FIELD.resourceTypes, FIELD.workflowTags, FIELD.scoring,
+const SETTING_ORDER = [FIELD.description, FIELD.owner, FIELD.dimensions, FIELD.resourceTypes, FIELD.workflowTags, FIELD.scoring,
   FIELD.acceptable, FIELD.withWarnings, FIELD.warningCredit].map(key => LABEL[key]);
 const CHECK_ORDER = [FIELD.type, FIELD.dimension, FIELD.severity, FIELD.weight, FIELD.enabled].map(key => LABEL[key]);
 
@@ -79,7 +79,7 @@ export class RubricCompareV2Component extends RubricCompareComponent {
   }
 
   get title(): string {
-    return this.rubric?.title || this.rubricId;
+    return this.rubric?.description || this.rubricId;
   }
 
   isList(change: RubricChange): boolean {

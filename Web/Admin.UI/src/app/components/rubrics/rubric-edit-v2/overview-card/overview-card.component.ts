@@ -21,7 +21,7 @@ import { hasRollup, isNumericScoring, rollups, scoringTypes, withScoringType } f
 type ContextList = 'fhirResources' | 'workflowTags';
 
 /**
- * The Overview card: id and version (fixed once saved), title, owner, the dimensions it scores, what it applies to,
+ * The Overview card: id and version (fixed once saved), description, owner, the dimensions it scores, what it applies to,
  * and how it is scored. Presentational: every edit is emitted as the whole changed definition (`definitionChange`),
  * and the page puts it in the store. For a published or retired version every input is disabled.
  */
@@ -47,7 +47,7 @@ export class OverviewCardComponent {
 
   protected readonly text = RUBRIC_V2_TEXT.overview;
   /** The service's limits, from its settings; without them the box takes any length and the service judges it on save. */
-  protected readonly titleMax = computed(() => this.settings()?.titleMaxLength ?? null);
+  protected readonly descriptionMax = computed(() => this.settings()?.descriptionMaxLength ?? null);
   protected readonly ownerMax = computed(() => this.settings()?.ownerMaxLength ?? null);
   private readonly maxTag = computed(() => this.settings()?.workflowTagMaxLength ?? null);
   /** One over the limit, so a too-long tag can be typed and the reason shown, rather than cut off without a word. */
@@ -105,7 +105,7 @@ export class OverviewCardComponent {
     return issuesFor(this.issues(), field);
   }
 
-  protected setText(field: 'id' | 'semver' | 'title' | 'owner', value: string): void {
+  protected setText(field: 'id' | 'semver' | 'description' | 'owner', value: string): void {
     this.emit({ [field]: value });
   }
 

@@ -22,7 +22,7 @@ function definition(rubricId: string): string {
   return [
     `id: ${rubricId}`,
     'semver: 1.0.0',
-    'title: UI smoke test rubric',
+    'description: UI smoke test rubric',
     'owner: ui-smoke',
     'dimensions:',
     '- CONFORMANCE',
