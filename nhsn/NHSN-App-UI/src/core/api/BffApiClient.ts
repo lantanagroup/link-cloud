@@ -1,6 +1,7 @@
 import type {ApiClient} from './ApiClient';
 import {HttpClient, pollOperation, RESPONSE_TYPE, type Operation} from './http';
 import {cachedReference} from './referenceCache';
+import {taskPayload} from './taskPayload';
 import type {
   Acknowledgement,
   AcquisitionLogEntry,
@@ -129,7 +130,7 @@ export class BffApiClient implements ApiClient {
     rowVersion: string | null,
     options?: {keepalive?: boolean}
   ): Promise<TaskSaved> {
-    const {data} = await this.http.put<TaskSaved>(taskPath(task), values, {
+    const {data} = await this.http.put<TaskSaved>(taskPath(task), taskPayload(task, values), {
       headers: ifMatch(rowVersion),
       keepalive: options?.keepalive
     });

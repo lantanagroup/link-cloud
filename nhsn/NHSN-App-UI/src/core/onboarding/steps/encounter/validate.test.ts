@@ -75,6 +75,31 @@ describe('validateEncounter', () => {
     expect(isCheckComplete(check)).toBe(true);
   });
 
+  it('flags a repeated code system address on the later system only, ignoring case and spaces', () => {
+    const check = validateEncounter({...COMPLETE, codeSystems: [SYSTEM, ` ${SYSTEM.toUpperCase().replace('HTTPS', 'https')} `]});
+
+    expect(check.errors).toEqual({'codeSystems[1]': TASK_ERROR.duplicateRow});
+  });
+
+  it('takes blank addresses and a trailing slash as different, as the BFF does', () => {
+    expect(validateEncounter({...COMPLETE, codeSystems: [SYSTEM, `${SYSTEM}/`]}).errors).toEqual({});
+    expect(validateEncounter({codeSystems: ['', '']}).errors).toEqual({});
+  });
+
+  it('does not call the same code a duplicate across two systems sharing an address', () => {
+    const row = COMPLETE.mappings![0];
+    const check = validateEncounter({
+      codeSystems: [SYSTEM, SYSTEM],
+      systemIds: ['system-0', 'system-1'],
+      mappings: [
+        {...row, systemId: 'system-0'},
+        {...row, systemId: 'system-1'}
+      ]
+    });
+
+    expect(check.errors).toEqual({'codeSystems[1]': TASK_ERROR.duplicateRow});
+  });
+
   it('refuses text that is too long and lists that are too long', () => {
     const long = 'x'.repeat(257);
     const check = validateEncounter({

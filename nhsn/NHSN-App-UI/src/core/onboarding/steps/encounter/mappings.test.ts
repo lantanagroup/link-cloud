@@ -28,7 +28,7 @@ const VALUES: EncounterTaskValues = {
 
 describe('encounter mappings', () => {
   it('starts with one blank group', () => {
-    expect(groupsOf({})).toEqual([{system: '', rows: []}]);
+    expect(groupsOf({})).toEqual([{id: 'system-0', system: '', rows: []}]);
   });
 
   it('groups rows by their system, keeping the flat index', () => {
@@ -59,7 +59,8 @@ describe('encounter mappings', () => {
 
     expect(next).toEqual({
       codeSystems: [''],
-      mappings: [{system: '', code: 'IP'}]
+      systemIds: ['system-0'],
+      mappings: [{system: '', systemId: 'system-0', code: 'IP'}]
     });
   });
 
@@ -79,6 +80,46 @@ describe('encounter mappings', () => {
 
     expect(next.codeSystems).toEqual([B]);
     expect(next.mappings?.map(row => row.code)).toEqual(['2']);
+  });
+
+  it('keeps each row with its system while two addresses match, and after they differ again', () => {
+    const same = setSystem(VALUES, 1, A);
+    const added = patchRow(same, 1, same.mappings!.length, {code: 'OP'});
+    const back = setSystem(added, 1, B);
+
+    expect(groupsOf(added).map(group => group.rows.map(({row}) => row.code))).toEqual([['1', '3'], ['2', 'OP']]);
+    expect(back.mappings?.map(row => row.system)).toEqual([A, B, A, B]);
+  });
+
+  it('keeps the ids in step with the systems when one is removed or added', () => {
+    const [first, second] = groupsOf(addSystem(VALUES)).map(group => group.id);
+    const next = removeSystem(addSystem(VALUES), 0);
+
+    expect(next.systemIds).toHaveLength(next.codeSystems!.length);
+    expect(next.systemIds?.[0]).toBe(second);
+    expect(next.systemIds).not.toContain(first);
+    expect(new Set(addSystem(next).systemIds).size).toBe(3);
+  });
+
+  it('keeps creation order when the addresses sort the other way, before and after a reload', () => {
+    const z = 'https://z.org/fhir';
+    const a = 'https://a.org/fhir';
+    const loaded: EncounterTaskValues = {
+      codeSystems: [z, a],
+      mappings: [
+        {system: a, code: 'OP'},
+        {system: z, code: 'IP'}
+      ]
+    };
+    const systems = (values: EncounterTaskValues) => groupsOf(values).map(group => group.system);
+    const edited = patchRow(loaded, 1, 0, {code: 'ER'});
+
+    expect(systems(loaded)).toEqual([z, a]);
+    expect(edited.codeSystems).toEqual([z, a]);
+    expect(addSystem(edited).codeSystems).toEqual([z, a, '']);
+    expect(removeSystem(addSystem(edited), 2).codeSystems).toEqual([z, a]);
+    expect(removeSystem(edited, 0).codeSystems).toEqual([a]);
+    expect(systems({codeSystems: edited.codeSystems, mappings: edited.mappings?.map(({systemId: _, ...row}) => row)})).toEqual([z, a]);
   });
 
   it('writes and reads a reference code', () => {

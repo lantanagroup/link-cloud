@@ -17,6 +17,7 @@ export interface GroupRow {
 }
 
 export interface EncounterGroup {
+  id: string;
   system: string;
   rows: GroupRow[];
 }

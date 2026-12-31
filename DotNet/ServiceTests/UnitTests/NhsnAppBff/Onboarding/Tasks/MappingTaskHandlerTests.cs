@@ -168,6 +168,52 @@ public class MappingTaskHandlerTests
         workflow.EncounterCodeSystems.Should().Equal("urn:local", "urn:other");
     }
 
+    // The screen shows one card per code system in this order, so it must survive a save and reload.
+    [Fact]
+    public async Task Encounter_CodeSystemsKeepCreationOrderThroughSaveAndReload()
+    {
+        _encounterService.Setup(s => s.GetAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([
+                new EncounterMapping { System = "https://a.org/fhir", Code = "OP", EncounterType = "AMB" },
+                new EncounterMapping { System = "https://z.org/fhir", Code = "IP", EncounterType = "IMP" }
+            ]);
+        var evaluation = _encounter.Evaluate(Json(new EncounterTaskValues
+        {
+            CodeSystems = ["https://z.org/fhir", "https://a.org/fhir"]
+        }));
+
+        var workflow = _encounter.CaptureWorkflowFields(evaluation, OnboardingTaskWorkflow.Empty);
+        var reloaded = await _encounter.ReadFromLinkAsync(TaskRows.FacilityId, workflow);
+
+        reloaded.ValuesJson.GetProperty("codeSystems").EnumerateArray().Select(system => system.GetString())
+            .Should().Equal("https://z.org/fhir", "https://a.org/fhir");
+    }
+
+    // The UI refuses addresses differing only in case; this covers a save that did not come from it.
+    [Fact]
+    public void Encounter_CaseDuplicateCodeSystems_KeepTheFirstAndDropBlanks()
+    {
+        var evaluation = _encounter.Evaluate(Json(new EncounterTaskValues
+        {
+            CodeSystems = ["urn:Zed", " ", "urn:alpha", "urn:zed"]
+        }));
+
+        var workflow = _encounter.CaptureWorkflowFields(evaluation, OnboardingTaskWorkflow.Empty);
+
+        workflow.EncounterCodeSystems.Should().Equal("urn:Zed", "urn:alpha");
+    }
+
+    [Fact]
+    public void Encounter_CodeSystemOrderDoesNotChangeTheDataHash()
+    {
+        EncounterTaskValues Values(params string[] systems) => new() { CodeSystems = systems };
+
+        var forward = _encounter.Evaluate(Json(Values("urn:z", "urn:a")));
+        var reversed = _encounter.Evaluate(Json(Values("urn:a", "urn:z")));
+
+        forward.DataHash.Should().Be(reversed.DataHash);
+    }
+
     [Fact]
     public async Task Encounter_ReadFromLink_TakesCodeSystemsFromTheWorkflow()
     {

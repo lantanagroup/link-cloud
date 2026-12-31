@@ -76,12 +76,14 @@ public abstract class OnboardingTaskHandler<TValues> : IOnboardingTaskHandler
 
     // Trimmed, distinct (ignoring case) and sorted - for lists whose order means nothing.
     protected static IReadOnlyList<string> CanonicalSet(IEnumerable<string?>? values) =>
+        DistinctInOrder(values).Order(StringComparer.Ordinal).ToList();
+
+    protected static IReadOnlyList<string> DistinctInOrder(IEnumerable<string?>? values) =>
         (values ?? [])
             .Select(value => value?.Trim())
             .OfType<string>()
             .Where(value => value.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.Ordinal)
             .ToList();
 
     protected static string? Trimmed(string? value) =>

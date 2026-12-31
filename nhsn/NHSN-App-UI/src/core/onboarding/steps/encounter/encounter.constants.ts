@@ -4,6 +4,8 @@ import type {ErrorMessageKey} from './types';
 
 export const ENCOUNTER_STEP = 2;
 
+export const SYSTEM_ID_PREFIX = 'system-';
+
 /** The position of the first code system, which the task always needs. */
 export const FIRST_GROUP = 0;
 
@@ -64,7 +66,8 @@ export function cellPath(index: number, field: string): string {
 
 const SYSTEM_ERRORS: Partial<Record<string, ErrorMessageKey>> = {
   [REQUIRED_CODE]: {key: 'mapEncounterCodes.errors.systemRequired'},
-  [TASK_ERROR.invalidUrl]: {key: 'mapEncounterCodes.errors.systemInvalid'}
+  [TASK_ERROR.invalidUrl]: {key: 'mapEncounterCodes.errors.systemInvalid'},
+  [TASK_ERROR.duplicateRow]: {key: 'mapEncounterCodes.errors.systemDuplicate'}
 };
 
 const CODE_ERRORS: Partial<Record<string, ErrorMessageKey>> = {

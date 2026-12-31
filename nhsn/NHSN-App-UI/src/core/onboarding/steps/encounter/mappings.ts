@@ -1,6 +1,6 @@
 import type {EncounterCode, EncounterTaskRow, EncounterTaskValues} from '../../../api/contracts';
 import {trimmed} from '../../tasks/taskCheck';
-import {TARGET_SEPARATOR} from './encounter.constants';
+import {SYSTEM_ID_PREFIX, TARGET_SEPARATOR} from './encounter.constants';
 import type {EncounterGroup, TargetReference} from './types';
 
 const text = (value: string | undefined): string => value?.trim() ?? '';
@@ -19,50 +19,65 @@ export function parseTarget(encounterType: string | undefined): TargetReference 
   return at < 0 ? {system: '', code: value} : {system: value.slice(0, at), code: value.slice(at + 1)};
 }
 
-/**
- * The screen's view of the flat values: one group per local code system, in `codeSystems` order,
- * with the rows whose `system` equals it. A row under an unlisted system gets a group of its own,
- * and a blank row belongs to the first blank group. Never empty, so a new task shows one group.
- */
 export function groupsOf(values: EncounterTaskValues): EncounterGroup[] {
   const mappings = values.mappings ?? [];
-  const systems = [...(values.codeSystems ?? [])];
-  mappings.forEach(row => {
-    const system = text(row.system);
-    if (!systems.some(known => text(known) === system)) {
-      systems.push(system);
+  const taken = new Set([...(values.systemIds ?? []), ...mappings.map(row => row.systemId)]);
+  let next = 0;
+  const newId = (): string => {
+    while (taken.has(`${SYSTEM_ID_PREFIX}${next}`)) {
+      next++;
     }
-  });
-  if (systems.length === 0) {
-    systems.push('');
-  }
-  const groups: EncounterGroup[] = systems.map(system => ({
+    const id = `${SYSTEM_ID_PREFIX}${next}`;
+    taken.add(id);
+    return id;
+  };
+
+  const groups: EncounterGroup[] = (values.codeSystems ?? []).map((system, position) => ({
+    id: values.systemIds?.[position] ?? newId(),
     system,
     rows: []
   }));
   mappings.forEach((row, index) => {
-    const owner = groups.find(group => text(group.system) === text(row.system));
-    owner?.rows.push({row, index});
+    let owner = groups.find(group => (row.systemId ? group.id === row.systemId : text(group.system) === text(row.system)));
+    if (!owner) {
+      owner = {id: row.systemId ?? newId(), system: text(row.system), rows: []};
+      groups.push(owner);
+    }
+    owner.rows.push({row, index});
   });
+  if (groups.length === 0) {
+    groups.push({id: newId(), system: '', rows: []});
+  }
   return groups;
 }
 
-function normalized(values: EncounterTaskValues, groups: EncounterGroup[], mappings = values.mappings ?? []): EncounterTaskValues {
+function owned(values: EncounterTaskValues): {groups: EncounterGroup[]; mappings: EncounterTaskRow[]} {
+  const groups = groupsOf(values);
+  const mappings = [...(values.mappings ?? [])];
+  groups.forEach(group =>
+    group.rows.forEach(({index}) => {
+      mappings[index] = {...mappings[index], systemId: group.id};
+    })
+  );
+  return {groups, mappings};
+}
+
+function normalized(values: EncounterTaskValues, groups: EncounterGroup[], mappings: EncounterTaskRow[]): EncounterTaskValues {
   return {
     ...values,
     codeSystems: groups.map(group => group.system),
+    systemIds: groups.map(group => group.id),
     mappings
   };
 }
 
 export function setSystem(values: EncounterTaskValues, position: number, system: string): EncounterTaskValues {
-  const groups = groupsOf(values);
-  const owned = new Set(groups[position].rows.map(({index}) => index));
-  const mappings = (values.mappings ?? []).map((row, index) => (owned.has(index) ? {...row, system} : row));
+  const {groups, mappings} = owned(values);
+  const {id} = groups[position];
   return normalized(
     values,
     groups.map((group, at) => (at === position ? {...group, system} : group)),
-    mappings
+    mappings.map(row => (row.systemId === id ? {...row, system} : row))
   );
 }
 
@@ -73,10 +88,9 @@ export function patchRow(
   index: number,
   patch: Partial<EncounterTaskRow>
 ): EncounterTaskValues {
-  const groups = groupsOf(values);
-  const mappings = [...(values.mappings ?? [])];
+  const {groups, mappings} = owned(values);
   if (index >= mappings.length) {
-    mappings.push({system: groups[position].system, ...patch});
+    mappings.push({system: groups[position].system, systemId: groups[position].id, ...patch});
   } else {
     mappings[index] = {...mappings[index], ...patch};
   }
@@ -84,46 +98,38 @@ export function patchRow(
 }
 
 export function addRow(values: EncounterTaskValues, position: number): EncounterTaskValues {
-  const groups = groupsOf(values);
-  const mappings = [...(values.mappings ?? [])];
-  const needsBlank = groups[position].rows.length === 0;
-  mappings.push({
-    system: groups[position].system,
-    code: '',
-    encounterType: ''
-  });
-  if (needsBlank) {
-    mappings.push({
-      system: groups[position].system,
-      code: '',
-      encounterType: ''
-    });
+  const {groups, mappings} = owned(values);
+  const {id, system, rows} = groups[position];
+  const blank = {system, systemId: id, code: '', encounterType: ''};
+  mappings.push(blank);
+  if (rows.length === 0) {
+    mappings.push({...blank});
   }
   return normalized(values, groups, mappings);
 }
 
 export function removeRow(values: EncounterTaskValues, index: number): EncounterTaskValues {
-  const groups = groupsOf(values);
+  const {groups, mappings} = owned(values);
   return normalized(
     values,
     groups,
-    (values.mappings ?? []).filter((_, at) => at !== index)
+    mappings.filter((_, at) => at !== index)
   );
 }
 
 export function addSystem(values: EncounterTaskValues): EncounterTaskValues {
-  const groups = groupsOf(values);
-  return normalized(values, [...groups, {system: '', rows: []}]);
+  const {groups, mappings} = owned(values);
+  const added = groupsOf({...normalized(values, groups, mappings), codeSystems: [...groups.map(group => group.system), '']});
+  return normalized(values, added, mappings);
 }
 
 export function removeSystem(values: EncounterTaskValues, position: number): EncounterTaskValues {
-  const groups = groupsOf(values);
-  const dropped = new Set(groups[position].rows.map(({index}) => index));
-  const mappings = (values.mappings ?? []).filter((_, index) => !dropped.has(index));
+  const {groups, mappings} = owned(values);
+  const {id} = groups[position];
   return normalized(
     values,
     groups.filter((_, at) => at !== position),
-    mappings
+    mappings.filter(row => row.systemId !== id)
   );
 }
 

@@ -1372,6 +1372,7 @@
     "errors": {
       "systemRequired": "Enter the Encounter.type Code System. It is a web address.",
       "systemInvalid": "Use a web address that starts with https://.",
+      "systemDuplicate": "Code system already added",
       "codeRequired": "Enter the Encounter.type code.",
       "targetRequired": "Missing CPT or SNOMED code. Select one, or clear this mapping.",
       "duplicate": "Code {{code}} is mapped twice in this code system. Remove one.",

@@ -577,10 +577,12 @@ export interface EncounterTaskRow {
   code?: string;
   display?: string;
   encounterType?: string;
+  systemId?: string;
 }
 
 export interface EncounterTaskValues {
   codeSystems?: string[];
+  systemIds?: string[];
   mappings?: EncounterTaskRow[];
 }
 
