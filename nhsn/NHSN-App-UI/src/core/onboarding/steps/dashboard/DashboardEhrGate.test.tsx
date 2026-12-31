@@ -82,6 +82,20 @@ describe('DashboardEhrGate', () => {
     expect(router.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.FACILITY}});
   });
 
+  it('moves between EHR systems with the arrow keys without saving', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const select = vi.spyOn(client, 'selectVendor');
+    renderGate(undefined, client);
+
+    vi.stubGlobal('CSS', {escape: (value: string) => value});
+    (await screen.findByRole('radio', {name: 'Epic'})).focus();
+    await user.keyboard('{ArrowRight}');
+    expect((screen.getByRole('radio', {name: 'Cerner'}) as HTMLInputElement).checked).toBe(true);
+    expect(select).not.toHaveBeenCalled();
+    expect(router.navigate).not.toHaveBeenCalled();
+  });
+
   it('starts with Facility Details once an EHR system is chosen', async () => {
     const user = userEvent.setup();
     renderGate('Epic');

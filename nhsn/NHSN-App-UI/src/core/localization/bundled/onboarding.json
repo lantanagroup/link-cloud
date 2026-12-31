@@ -558,6 +558,7 @@
     "saved": "EHR system set to {{ehr}}. Worksheets and instructions are tailored to {{ehr}}.",
     "saveFailed": "Your EHR system couldn’t be saved. Choose it again to retry.",
     "changeTitle": "Change your EHR system",
+    "confirm": "Switch EHR",
     "changeBody": "Switching EHR changes the fields in every task. Answers that only apply to the old EHR are cleared.",
     "changeRecheck": "Once you switch, these need a re-check: Set Up Server Connection, Configure Patient of Interest List, Map MRN Rules if your sample patients came from the census, Test FHIR Reports and FHIR Report Status.",
     "optionDescription": "FHIR R4 server · {{ehr}} patient lists",
