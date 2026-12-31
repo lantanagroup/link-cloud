@@ -108,6 +108,7 @@ public class RubricSettingsService {
                 .ownerMaxLength(RubricVersionPayloadDto.OWNER_MAX_LENGTH)
                 .semverMaxLength(RubricVersionPayloadDto.SEMVER_MAX_LENGTH)
                 .codeMaxLength(RubricDefinitionValidator.MAX_CODE_LENGTH)
+                .checkTextMaxLength(RubricDefinitionValidator.MAX_TEXT_PARAMETER_LENGTH)
                 .regexMaxLength(RubricDefinitionValidator.MAX_WHITELIST_REGEX_LENGTH)
                 .workflowTagMaxLength(ApplicableContextValidator.MAX_WORKFLOW_TAG_LENGTH)
                 .checkTypes(Arrays.stream(CheckType.values()).map(this::describe).toList())

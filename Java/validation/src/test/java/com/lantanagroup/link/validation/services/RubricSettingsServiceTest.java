@@ -174,6 +174,8 @@ class RubricSettingsServiceTest {
         RubricSettingsDto s = settings();
         assertThat(s.getSemverMaxLength()).isEqualTo(32).isEqualTo(RubricVersionPayloadDto.SEMVER_MAX_LENGTH);
         assertThat(s.getCodeMaxLength()).isEqualTo(128).isEqualTo(RubricDefinitionValidator.MAX_CODE_LENGTH);
+        assertThat(s.getCheckTextMaxLength()).isEqualTo(4000)
+                .isEqualTo(RubricDefinitionValidator.MAX_TEXT_PARAMETER_LENGTH);
         assertThat(s.getRegexMaxLength()).isEqualTo(512).isEqualTo(RubricDefinitionValidator.MAX_WHITELIST_REGEX_LENGTH);
         assertThat(s.getWorkflowTagMaxLength()).isEqualTo(128)
                 .isEqualTo(ApplicableContextValidator.MAX_WORKFLOW_TAG_LENGTH);
@@ -235,7 +237,7 @@ class RubricSettingsServiceTest {
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("dryRunRequiredForPublish",
                 "pipelineRubricId", "pipelineEnabled", "pipelineShadowEnabled", "maxChecks", "maxPayloadBytes",
                 "testChecksMaxPayloadBytes", "maxProfiles", "maxCombinatorChecks", "maxCombinatorDepth", "maxApplicableContextEntries",
-                "idMinLength", "idMaxLength", "descriptionMaxLength", "ownerMaxLength", "semverMaxLength", "codeMaxLength",
+                "idMinLength", "idMaxLength", "descriptionMaxLength", "ownerMaxLength", "semverMaxLength", "codeMaxLength", "checkTextMaxLength",
                 "regexMaxLength", "workflowTagMaxLength", "checkTypes", "dimensions",
                 "dimensionDetails", "severities", "scoringPolicies", "rollups", "rollupDetails", "severityDetails",
                 "versionStatuses", "dryRunResults", "numericScoringDefaults", "numericRanges", "matchModes",
