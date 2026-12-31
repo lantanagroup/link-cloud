@@ -67,16 +67,17 @@ export function HslocMappingsSection({rows, tableRef, table, mappingsError, onOp
           onBlur={() => rows.leaveCell(index, HSLOC_ROW_FIELD.HSLOC)}
         />
       ),
-      [HSLOC_COLUMN.REMOVE]: (
-        <span className="nhsn-link__mapping-remove">
-          <Button
-            kind={BUTTON_KIND.ICON}
-            icon={ICON_NAME.TRASH}
-            label={t('mapLocationCodes.mappings.removeRow', {n, code: row.sourceCode ?? ''})}
-            onClick={() => rows.removeRow(index)}
-          />
-        </span>
-      )
+      [HSLOC_COLUMN.REMOVE]:
+        rows.mappings.length > 1 ? (
+          <span className="nhsn-link__mapping-remove">
+            <Button
+              kind={BUTTON_KIND.ICON}
+              icon={ICON_NAME.TRASH}
+              label={t('mapLocationCodes.mappings.removeRow', {n, code: row.sourceCode ?? ''})}
+              onClick={() => rows.removeRow(index)}
+            />
+          </span>
+        ) : null
     };
   });
 

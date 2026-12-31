@@ -147,21 +147,20 @@ describe('HslocStep', () => {
     await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
     await user.type(screen.getByRole('textbox', {name: 'Your (local) Code, mapping 1'}), '3W');
 
-    expect((screen.getByRole('button', {name: 'Remove mapping 1 (3W)'}) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByRole('button', {name: 'Remove mapping 1 (3W)'})).toBeNull();
   });
 
-  it('removes the only mapping, shows the empty table, and asks for one on Next', async () => {
+  it('shows Remove only while there is more than one row', async () => {
     const user = userEvent.setup();
     renderStep([mapping(1)]);
 
-    await user.click(screen.getByRole('button', {name: 'Remove mapping 1 (W1)'}));
+    expect(screen.queryByRole('button', {name: 'Remove mapping 1 (W1)'})).toBeNull();
 
-    expect(screen.queryByRole('textbox', {name: 'Your (local) Code, mapping 1'})).toBeNull();
-    expect(screen.getByText('No mappings yet. Select Add Mapping to start.')).toBeTruthy();
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+    expect(screen.getByRole('button', {name: 'Remove mapping 1 (W1)'})).toBeTruthy();
 
-    await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
-    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
-    expect(stub.navigate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', {name: /^Remove mapping 2/}));
+    expect(screen.queryByRole('button', {name: /^Remove mapping/})).toBeNull();
   });
 
   it('on Next with no mappings, says one is needed and stays', async () => {
