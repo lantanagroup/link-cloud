@@ -29,7 +29,7 @@
         <button type="button" class="filter-menu__link" [disabled]="allShownChosen()" (click)="selectAll()">Select all</button>
         <button type="button" class="filter-menu__link" [disabled]="!draft().length" (click)="draft.set([])">Clear all</button>
       </span>
-      <button type="button" class="filter-menu__done" (click)="apply()">Done</button>
+      <button type="button" class="filter-menu__done" [disabled]="!changed()" (click)="apply()">Done</button>
     </div>
   </div>
 }

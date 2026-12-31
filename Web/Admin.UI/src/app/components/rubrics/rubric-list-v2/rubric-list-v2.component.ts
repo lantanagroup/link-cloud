@@ -245,7 +245,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   dimensionPopover: string | null = null;
   /** Where it opens, fixed to the window so the table's scrolling box cannot cut it off. */
   popoverAt = { top: 0, left: 0 };
-  /** Rows the user expanded or collapsed by hand; the rest follow the status filter. */
+  /** Rows the user expanded or collapsed by hand since the search or a filter last changed; the rest follow the status filter. */
   expanded: Record<string, boolean> = {};
   duplicating: string | null = null;
 
@@ -394,7 +394,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       cleared = true;
     }
     if (cleared) {
-      this.reload();
+      this.filtersChanged();
     } else {
       this.remember();
     }
@@ -493,8 +493,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   }
 
   /**
-   * Open only with more than one version to list: a filter can leave a rubric opened by hand with one version, which
-   * its own row already shows (the choice is kept for when more versions match again).
+   * Open only with more than one version to list: a rubric opened by hand can be left with one version, which its own
+   * row already shows.
    */
   isOpen(rubric: IRubricSearchResult): boolean {
     if ((rubric.versions?.length ?? 0) < 2) {
@@ -515,23 +515,23 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   setDimensionFilter(list: RubricDimension[]): void {
     this.dimensionFilter = list;
-    this.reload();
+    this.filtersChanged();
   }
 
   setOwnerFilter(list: string[]): void {
     this.ownerFilter = list;
-    this.reload();
+    this.filtersChanged();
   }
 
   setStatusFilter(list: RubricVersionStatus[]): void {
     this.statusFilter = list;
-    this.reload();
+    this.filtersChanged();
   }
 
   /** Waits for typing to pause before asking the API. */
   searchChanged(): void {
     clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.reload(), SEARCH_DELAY_MS);
+    this.searchTimer = setTimeout(() => this.filtersChanged(), SEARCH_DELAY_MS);
   }
 
   clearAll(): void {
@@ -540,12 +540,12 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.statusFilter = [];
     this.dimensionFilter = [];
     this.ownerFilter = [];
-    this.reload();
+    this.filtersChanged();
   }
 
   clearSearch(): void {
     this.search = '';
-    this.reload();
+    this.filtersChanged();
   }
 
   /** 1st click ascending, 2nd descending, 3rd back to the default order. */
@@ -567,6 +567,12 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       delete this.held?.page;
       this.load();
     }
+  }
+
+  /** A new search or filter starts with no row opened or closed by hand; sorting and paging keep them. */
+  private filtersChanged(): void {
+    this.expanded = {};
+    this.reload();
   }
 
   /** Back to the first page, and asks again. */

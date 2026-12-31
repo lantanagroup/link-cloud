@@ -149,6 +149,31 @@ describe('rubric list v2', () => {
       expect(list.isOpen(rubric(2))).withContext('the choice is kept').toBeTrue();
     });
 
+    it('forgets the rows opened by hand when the search or a filter changes, and keeps them when sorting or paging', fakeAsync(() => {
+      const list = TestBed.createComponent(RubricListV2Component).componentInstance;
+      const saved = () => JSON.parse(sessionStorage.getItem(LIST_STATE_KEY)!).expanded;
+      const keeps: [string, () => void][] = [
+        ['sort', () => list.sortBy('rubricId')], ['page size', () => list.reload()],
+        ['page', () => { list.pages = 2; list.goTo(2); }]
+      ];
+      const forgets: [string, () => void][] = [
+        ['status', () => list.setStatusFilter(['DRAFT'])], ['dimension', () => list.setDimensionFilter(['CONFORMANCE'])],
+        ['owner', () => list.setOwnerFilter(['me'])], ['search', () => { list.searchChanged(); tick(1000); }],
+        ['clear search', () => list.clearSearch()], ['clear all', () => list.clearAll()],
+        ['hidden column', () => { list.statusFilter = ['DRAFT']; list.shownColumns = []; list.columnsChanged(); }]
+      ];
+      for (const [name, change] of keeps) {
+        list.expanded = { a: true };
+        change();
+        expect(saved()).withContext(name).toEqual({ a: true });
+      }
+      for (const [name, change] of forgets) {
+        list.expanded = { a: false };
+        change();
+        expect(saved()).withContext(name).toEqual({});
+      }
+    }));
+
     it('clears the filter of a column that is hidden, and keeps the others', fakeAsync(() => {
       service.getSettings.and.returnValue(of(settings));
       const fixture = TestBed.createComponent(RubricListV2Component);
